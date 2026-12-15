@@ -42,4 +42,18 @@ pub enum ErrorCode {
     WrongPlayer,
     #[msg("signer is not allowed to do this")]
     Unauthorized,
+    #[msg("duel is not waiting for randomness")]
+    DuelNotPending,
+    #[msg("VRF callback does not match the pending request")]
+    RequestMismatch,
+    #[msg("crank account does not match the expected PDA")]
+    InvalidCrank,
+    #[msg("a pack is already being opened")]
+    PackPending,
+    #[msg("no pack is being opened")]
+    NoPackPending,
+    #[msg("collection is full")]
+    CollectionFull,
+    #[msg("VRF request has not timed out yet")]
+    VrfNotTimedOut,
 }

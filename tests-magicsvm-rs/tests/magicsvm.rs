@@ -1,12 +1,19 @@
 use {
-    anchor_lang::{prelude::Pubkey, AccountDeserialize, InstructionData, ToAccountMetas},
+    anchor_lang::{
+        prelude::{Instructions, Pubkey},
+        solana_program::sysvar::SysvarId,
+        AccountDeserialize, InstructionData, ToAccountMetas,
+    },
     candle_clash::{
-        accounts, instruction,
+        accounts,
+        duel::{bot_deck, pack_cards},
+        instruction,
         oracle::{FEEDS, FEED_LAZER_IDS, MAX_PRICE_AGE_SECONDS},
-        Arena, Card, DuelSlot, Pick, Player, ARENA_SEED, ASSET_BTC, ASSET_COUNT, ASSET_ETH,
-        ASSET_SOL, DECK_SIZE, DIRECTION_LONG, DIRECTION_SHORT, DUEL_DURATION_S, DUEL_RESOLVED,
-        DUEL_RUNNING, MAX_CARDS, NO_DUEL, PLAYER_SEED, RARITY_COMMON, SETTLE_GRACE_S,
-        STARTING_CHIPS, WINNER_A, WINNER_B, WINNER_TIE,
+        settle_crank_rent, Arena, Card, DuelSlot, Pick, Player, ARENA_SEED, ASSET_BTC, ASSET_COUNT,
+        ASSET_ETH, ASSET_SOL, CRANK_FUNDED_DUELS, CRANK_ITERATIONS, CRANK_LEAD_S, DECK_SIZE,
+        DIRECTION_LONG, DIRECTION_SHORT, DUEL_DURATION_S, DUEL_PENDING_VRF, DUEL_RESOLVED,
+        DUEL_RUNNING, ER_SLOTS_PER_SEC, MAX_CARDS, NO_DUEL, PACK_PRICE, PLAYER_SEED, RARITY_COMMON,
+        SETTLE_GRACE_S, STARTING_CHIPS, VRF_TIMEOUT_S, WINNER_A, WINNER_B, WINNER_TIE, WINNER_VOID,
     },
     magicsvm::{MagicSVM, TransactionTarget},
     solana_address::{address, Address},
@@ -49,6 +56,10 @@ const ERR_STALE_PRICE: u32 = 6006;
 const ERR_INSUFFICIENT_CHIPS: u32 = 6009;
 const ERR_DUEL_NOT_RUNNING: u32 = 6016;
 const ERR_DUEL_NOT_FINISHED: u32 = 6017;
+const ERR_DUEL_NOT_PENDING: u32 = 6020;
+const ERR_PACK_PENDING: u32 = 6023;
+const ERR_COLLECTION_FULL: u32 = 6025;
+const ERR_VRF_NOT_TIMED_OUT: u32 = 6026;
 
 fn program_id() -> Address {
     program_id_from_idl(env!("CARGO_MANIFEST_DIR"), "candle_clash.json")
@@ -446,10 +457,23 @@ fn init_player_creates_player_with_starter_cards() {
         .is_err());
 }
 
-// ---------------------------------------------------------------- Day 2: duels
+// ------------------------------------------------- duels: VRF bot deck + crank settle
+
+const VRF_PROGRAM_ID: Address = address!("Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz");
+const EPHEMERAL_QUEUE: Address = address!("5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc");
+const SLOT_HASHES: Address = address!("SysvarS1otHashes111111111111111111111111111");
+const HYDRA_EPHEMERAL_ID: Address = address!("eHyd5BU8QffvHi4GnXwxrK4WpS7pM2x9UGKHBWii7mf");
+const EPHEMERAL_VAULT_ID: Address = address!("MagicVau1t999999999999999999999999999999999");
+const MAGIC_PROGRAM_ID: Address = address!("Magic11111111111111111111111111111111111111");
+const HYDRA_TRIGGER: u8 = 1;
 
 const BOT_RESERVE: u64 = 1_000_000;
 const STAKE: u64 = 100;
+/// Pinned VRF output; distinct bytes so every chunk matters.
+const RANDOMNESS: [u8; 32] = [
+    42, 7, 199, 3, 88, 150, 61, 12, 240, 5, 77, 33, 190, 101, 9, 64, 18, 222, 140, 56, 97, 2, 173,
+    81, 36, 210, 125, 14, 69, 251, 160, 28,
+];
 
 fn delegate_ix_accounts(account: Address) -> (Pubkey, Pubkey, Pubkey) {
     (
@@ -479,17 +503,28 @@ fn player_address(user: &Address) -> Address {
     pda(&[PLAYER_SEED, user.as_ref()], &program_id())
 }
 
+fn program_identity() -> Pubkey {
+    as_pubkey(&pda(&[b"identity"], &program_id()))
+}
+
+fn er_slot(svm: &MagicSVM) -> u64 {
+    svm.ephemeral().get_sysvar::<Clock>().slot
+}
+
 struct World {
     svm: MagicSVM,
     admin: Keypair,
     user: Keypair,
 }
 
-/// Feeds live on the ER, Arena + Player created on base and delegated.
-/// The user keypair is fixed so the deterministic bot deck is reproducible.
+/// Feeds live on the ER, Arena + Player created on base and delegated,
+/// Hydra loaded. The VRF randomness is pinned so bot decks / packs are known.
 fn duel_world() -> World {
     let (mut svm, admin) = setup();
-    let user = Keypair::new_from_array([7u8; 32]);
+    svm.add_program_from_file(HYDRA_EPHEMERAL_ID, fixture("hydra_ephemeral.so"))
+        .unwrap();
+    svm.set_vrf_randomness(Some(RANDOMNESS));
+    let user = Keypair::new();
     svm.airdrop(&user.pubkey(), LAMPORTS_PER_SOL).unwrap();
     let validator = svm.validator_identity();
     let arena = arena_address();
@@ -564,18 +599,14 @@ fn duel_world() -> World {
         vec![init_player, delegate_player],
         "init + delegate player",
     );
-    assert_eq!(
-        svm.get_account_for(TransactionTarget::Base, &arena)
-            .unwrap()
-            .owner,
-        DELEGATION_PROGRAM_ID
-    );
-    assert_eq!(
-        svm.get_account_for(TransactionTarget::Base, &player)
-            .unwrap()
-            .owner,
-        DELEGATION_PROGRAM_ID
-    );
+    for account in [arena, player] {
+        assert_eq!(
+            svm.get_account_for(TransactionTarget::Base, &account)
+                .unwrap()
+                .owner,
+            DELEGATION_PROGRAM_ID
+        );
+    }
     World { svm, admin, user }
 }
 
@@ -586,7 +617,11 @@ fn start_ix(user: &Address, picks: [Pick; DECK_SIZE], stake: u64) -> Instruction
             authority: as_pubkey(user),
             player: as_pubkey(&player_address(user)),
             arena: as_pubkey(&arena_address()),
-            feeds: feeds_accounts(canonical_feeds()),
+            oracle_queue: as_pubkey(&EPHEMERAL_QUEUE),
+            program_identity: program_identity(),
+            vrf_program: as_pubkey(&VRF_PROGRAM_ID),
+            slot_hashes: as_pubkey(&SLOT_HASHES),
+            system_program: anchor_lang::system_program::ID,
         },
     )
 }
@@ -601,6 +636,59 @@ fn settle_ix(payer: &Address, user: &Address, slot: u8) -> Instruction {
             feeds: feeds_accounts(canonical_feeds()),
         },
     )
+}
+
+/// The crank's scheduled instruction, exactly as the program stores it.
+fn crank_settle_ix(user: &Address, slot: u8) -> Instruction {
+    client_ix(
+        instruction::CrankSettleDuel { slot },
+        accounts::CrankSettleDuel {
+            player: as_pubkey(&player_address(user)),
+            arena: as_pubkey(&arena_address()),
+            feeds: feeds_accounts(canonical_feeds()),
+            instructions_sysvar: Instructions::id(),
+        },
+    )
+}
+
+/// What a Hydra cranker sends: `Trigger` followed by the scheduled instruction.
+fn crank_run(crank: Pubkey, cranker: &Address, user: &Address, slot: u8) -> Vec<Instruction> {
+    vec![
+        Instruction {
+            program_id: HYDRA_EPHEMERAL_ID,
+            accounts: vec![
+                AccountMeta::new(as_address(crank), false),
+                AccountMeta::new(*cranker, true),
+                AccountMeta::new_readonly(as_address(Instructions::id()), false),
+            ],
+            data: vec![HYDRA_TRIGGER],
+        },
+        crank_settle_ix(user, slot),
+    ]
+}
+
+fn try_er(svm: &mut MagicSVM, signer: &Keypair, ixs: &[Instruction]) -> Result<(), String> {
+    svm.expire_blockhash_for(TransactionTarget::Ephemeral);
+    let tx = sign_tx(
+        &[signer],
+        ixs,
+        svm.latest_blockhash_for(TransactionTarget::Ephemeral),
+    );
+    svm.send_transaction_to(TransactionTarget::Ephemeral, tx)
+        .map(|_| ())
+        .map_err(|f| format!("{:?}", f.err))
+}
+
+/// Advances one slot so MagicSVM fulfils pending VRF requests; returns callback results.
+fn fulfill_vrf(svm: &mut MagicSVM) -> Vec<Result<(), String>> {
+    let slot = svm.get_sysvar::<Clock>().slot;
+    svm.warp_to_slot(slot + 1)
+        .into_iter()
+        .map(|r| {
+            r.map(|_| ())
+                .map_err(|f| format!("{:?} {:#?}", f.err, f.meta.logs))
+        })
+        .collect()
 }
 
 fn er_player(svm: &MagicSVM, user: &Address) -> Player {
@@ -665,61 +753,190 @@ fn find_end_prices(
     );
 }
 
-/// Starts a duel and returns (slot, slot state on the ER).
-fn start(w: &mut World, directions: [i8; DECK_SIZE], stake: u64) -> (u8, DuelSlot) {
+/// Requests a duel (no VRF fulfilment yet). Returns the slot.
+fn request(w: &mut World, directions: [i8; DECK_SIZE], stake: u64) -> u8 {
     let ret = send_ok(
         &mut w.svm,
         TransactionTarget::Ephemeral,
         &w.user,
         start_ix(&w.user.pubkey(), picks(directions), stake),
     );
-    let slot = ret[0];
-    let duel = er_arena(&w.svm).duels[slot as usize];
-    (slot, duel)
+    ret[0]
 }
 
-/// Warps past the duel, posts `end` on the ER and settles (payer = admin, i.e. "anyone").
-fn finish(w: &mut World, slot: u8, end: [i64; ASSET_COUNT]) {
-    warp_clock(&mut w.svm, DUEL_DURATION_S as i64);
-    update_feeds_on_er(&mut w.svm, &w.admin, end);
-    let ix = settle_ix(&w.admin.pubkey(), &w.user.pubkey(), slot);
-    send_ok(&mut w.svm, TransactionTarget::Ephemeral, &w.admin, ix);
+/// Requests a duel and lets the VRF callback start it.
+/// Returns (slot, slot state, ER slot at which the duel started).
+fn start(w: &mut World, directions: [i8; DECK_SIZE], stake: u64) -> (u8, DuelSlot, u64) {
+    let slot = request(w, directions, stake);
+    let results = fulfill_vrf(&mut w.svm);
+    assert_eq!(results.len(), 1, "one VRF callback");
+    results[0].clone().expect("bot deck callback");
+    let started_at = er_slot(&w.svm);
+    (slot, er_arena(&w.svm).duels[slot as usize], started_at)
 }
+
+/// First slot at which the duel's crank may run.
+fn crank_start_slot(started_at: u64) -> u64 {
+    started_at + (DUEL_DURATION_S as u64 - CRANK_LEAD_S) * ER_SLOTS_PER_SEC
+}
+
+/// Warps past the duel, posts `end` on the ER and runs the crank like a cranker would.
+fn finish_by_crank(
+    w: &mut World,
+    slot: u8,
+    duel: &DuelSlot,
+    started_at: u64,
+    end: [i64; ASSET_COUNT],
+) {
+    warp_clock(&mut w.svm, DUEL_DURATION_S as i64);
+    w.svm.warp_to_slot(crank_start_slot(started_at));
+    update_feeds_on_er(&mut w.svm, &w.admin, end);
+    let run = crank_run(duel.crank, &w.admin.pubkey(), &w.user.pubkey(), slot);
+    try_er(&mut w.svm, &w.admin, &run).expect("crank run");
+}
+
+// ------------------------------------------------------------------ 1) VRF bot deck
 
 #[test]
-fn start_duel_locks_stake_and_records_state() {
+fn duel_starts_only_when_vrf_callback_arrives() {
     let mut w = duel_world();
-    let (slot, duel) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
     let user = w.user.pubkey();
+    let slot = request(&mut w, [DIRECTION_LONG; 3], STAKE);
 
-    assert_eq!(duel.status, DUEL_RUNNING);
-    assert_eq!(as_address(duel.player_a), user);
-    assert_eq!(duel.player_b, Default::default());
-    assert_eq!(duel.stake, STAKE);
-    assert_eq!(duel.start_price, PRICES);
-    assert_eq!(duel.duration_s, DUEL_DURATION_S);
+    // Requested: stake locked, but no deck and no start prices yet.
+    let pending = er_arena(&w.svm).duels[slot as usize];
+    assert_eq!(pending.status, DUEL_PENDING_VRF);
+    assert_eq!(pending.start_price, [0; ASSET_COUNT]);
+    assert_eq!(pending.cards_b, [Card::default(); DECK_SIZE]);
+    assert_eq!(as_address(pending.player_a), user);
+    assert_eq!(pending.stake, STAKE);
     assert_eq!(
-        duel.cards_a.map(|c| c.asset),
+        pending.cards_a.map(|c| c.asset),
         [ASSET_SOL, ASSET_BTC, ASSET_ETH]
     );
-    for (i, (c, p)) in duel.cards_b.iter().zip(&duel.deck_b).enumerate() {
-        assert_eq!(p.card_idx as usize, i);
-        assert!((c.asset as usize) < ASSET_COUNT);
-        assert_eq!(c.rarity, RARITY_COMMON);
-    }
-
     let p = er_player(&w.svm, &user);
     assert_eq!(p.chips, STARTING_CHIPS - STAKE);
     assert_eq!(p.active_slot, slot);
     assert_eq!(er_arena(&w.svm).bot_reserve, BOT_RESERVE - STAKE);
+
+    // Prices move while waiting for randomness: start prices come from the callback.
+    let mut later = PRICES;
+    later[ASSET_SOL as usize] += 7_000_000;
+    update_feeds_on_er(&mut w.svm, &w.admin, later);
+
+    let results = fulfill_vrf(&mut w.svm);
+    assert_eq!(results.len(), 1);
+    results[0].clone().expect("callback");
+
+    let running = er_arena(&w.svm).duels[slot as usize];
+    assert_eq!(running.status, DUEL_RUNNING);
+    assert_eq!(
+        running.start_price, later,
+        "start prices read in the callback"
+    );
+    let (cards_b, deck_b) = bot_deck(RANDOMNESS);
+    assert_eq!(
+        running.cards_b, cards_b,
+        "bot deck comes from the VRF output"
+    );
+    assert_eq!(running.deck_b, deck_b);
+    assert_eq!(running.duration_s, DUEL_DURATION_S);
+    assert_eq!(
+        running.crank,
+        candle_clash::settle_crank_address(&as_pubkey(&arena_address()), slot, running.request_id)
+    );
+    // The crank exists, owned by Hydra.
+    let crank = w
+        .svm
+        .get_account_for(TransactionTarget::Ephemeral, &as_address(running.crank))
+        .expect("crank created");
+    assert_eq!(crank.owner, HYDRA_EPHEMERAL_ID);
 }
+
+#[test]
+fn spoofed_bot_deck_callback_is_rejected() {
+    let mut w = duel_world();
+    let slot = request(&mut w, [DIRECTION_LONG; 3], STAKE);
+    let duel = er_arena(&w.svm).duels[slot as usize];
+    let attacker = Keypair::new();
+    w.svm.airdrop(&attacker.pubkey(), LAMPORTS_PER_SOL).unwrap();
+
+    let spoof = client_ix(
+        instruction::BotDeckCallback {
+            randomness: [0; 32],
+            slot,
+            request_id: duel.request_id,
+        },
+        accounts::BotDeckCallback {
+            vrf_program_identity: as_pubkey(&attacker.pubkey()),
+            arena: as_pubkey(&arena_address()),
+            feeds: feeds_accounts(canonical_feeds()),
+            crank: duel.crank,
+            vault: as_pubkey(&EPHEMERAL_VAULT_ID),
+            magic_program: as_pubkey(&MAGIC_PROGRAM_ID),
+            hydra_program: as_pubkey(&HYDRA_EPHEMERAL_ID),
+        },
+    );
+    assert!(try_er(&mut w.svm, &attacker, &[spoof]).is_err());
+    assert_eq!(
+        er_arena(&w.svm).duels[slot as usize].status,
+        DUEL_PENDING_VRF
+    );
+}
+
+#[test]
+fn pending_duel_refunds_after_vrf_timeout_and_late_callback_fails() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    let slot = request(&mut w, [DIRECTION_LONG; 3], STAKE);
+    let cancel = || {
+        client_ix(
+            instruction::CancelPendingDuel { slot },
+            accounts::CancelPendingDuel {
+                authority: as_pubkey(&user),
+                player: as_pubkey(&player_address(&user)),
+                arena: as_pubkey(&arena_address()),
+            },
+        )
+    };
+    warp_clock(&mut w.svm, VRF_TIMEOUT_S - 1);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        cancel(),
+        ERR_VRF_NOT_TIMED_OUT,
+    );
+    warp_clock(&mut w.svm, 1);
+    send_ok(&mut w.svm, TransactionTarget::Ephemeral, &w.user, cancel());
+
+    let p = er_player(&w.svm, &user);
+    assert_eq!(p.chips, STARTING_CHIPS);
+    assert_eq!(p.active_slot, NO_DUEL);
+    assert_eq!(er_arena(&w.svm).bot_reserve, BOT_RESERVE);
+    let d = er_arena(&w.svm).duels[slot as usize];
+    assert_eq!((d.status, d.winner), (DUEL_RESOLVED, WINNER_VOID));
+
+    // The oracle delivers late: rejected, nothing changes.
+    update_feeds_on_er(&mut w.svm, &w.admin, PRICES);
+    let results = fulfill_vrf(&mut w.svm);
+    assert_eq!(results.len(), 1);
+    let err = results[0].clone().unwrap_err();
+    assert!(
+        err.contains(&format!("Custom({ERR_DUEL_NOT_PENDING})")),
+        "{err}"
+    );
+    assert_eq!(er_player(&w.svm, &user).chips, STARTING_CHIPS);
+}
+
+// ------------------------------------------------------------- scoring (via crank)
 
 #[test]
 fn duel_won_pays_double_stake() {
     let mut w = duel_world();
-    let (slot, duel) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    let (slot, duel, at) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
     let (end, a, b) = find_end_prices(&duel, |a, b, _| a > b);
-    finish(&mut w, slot, end);
+    finish_by_crank(&mut w, slot, &duel, at, end);
 
     let resolved = er_arena(&w.svm).duels[slot as usize];
     assert_eq!(resolved.status, DUEL_RESOLVED);
@@ -731,7 +948,7 @@ fn duel_won_pays_double_stake() {
     assert_eq!(p.active_slot, NO_DUEL);
     assert_eq!(er_arena(&w.svm).bot_reserve, BOT_RESERVE - STAKE);
 
-    // Settling twice must fail.
+    // Manual settle after the crank: already resolved.
     let ix = settle_ix(&w.admin.pubkey(), &w.user.pubkey(), slot);
     send_err(
         &mut w.svm,
@@ -745,9 +962,9 @@ fn duel_won_pays_double_stake() {
 #[test]
 fn duel_lost_pays_bot_reserve() {
     let mut w = duel_world();
-    let (slot, duel) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    let (slot, duel, at) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
     let (end, a, b) = find_end_prices(&duel, |a, b, _| a < b);
-    finish(&mut w, slot, end);
+    finish_by_crank(&mut w, slot, &duel, at, end);
 
     let resolved = er_arena(&w.svm).duels[slot as usize];
     assert_eq!((resolved.score_a, resolved.score_b), (a, b));
@@ -761,9 +978,8 @@ fn duel_lost_pays_bot_reserve() {
 #[test]
 fn duel_tie_refunds_stake() {
     let mut w = duel_world();
-    let (slot, duel) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
-    // Prices unchanged: both scores 0.
-    finish(&mut w, slot, duel.start_price);
+    let (slot, duel, at) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    finish_by_crank(&mut w, slot, &duel, at, duel.start_price);
 
     let resolved = er_arena(&w.svm).duels[slot as usize];
     assert_eq!((resolved.score_a, resolved.score_b), (0, 0));
@@ -777,15 +993,14 @@ fn duel_tie_refunds_stake() {
 #[test]
 fn short_wins_when_price_falls() {
     let mut w = duel_world();
-    let (slot, duel) = start(&mut w, [DIRECTION_SHORT; 3], STAKE);
-    // Only falls (or flat); at least one of the player's assets drops.
+    let (slot, duel, at) = start(&mut w, [DIRECTION_SHORT; 3], STAKE);
     let (end, a, b) = find_end_prices(&duel, |a, b, moves| {
         moves.iter().all(|m| *m <= 0)
             && duel.cards_a.iter().any(|c| moves[c.asset as usize] < 0)
             && a > 0
             && a > b
     });
-    finish(&mut w, slot, end);
+    finish_by_crank(&mut w, slot, &duel, at, end);
 
     let resolved = er_arena(&w.svm).duels[slot as usize];
     assert!(resolved.score_a > 0, "SHORT must score positive on a drop");
@@ -795,29 +1010,6 @@ fn short_wins_when_price_falls() {
         er_player(&w.svm, &w.user.pubkey()).chips,
         STARTING_CHIPS + STAKE
     );
-}
-
-#[test]
-fn settle_before_duration_fails() {
-    let mut w = duel_world();
-    let (slot, duel) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
-    warp_clock(&mut w.svm, DUEL_DURATION_S as i64 - 1);
-    update_feeds_on_er(&mut w.svm, &w.admin, duel.start_price);
-    let ix = settle_ix(&w.admin.pubkey(), &w.user.pubkey(), slot);
-    send_err(
-        &mut w.svm,
-        TransactionTarget::Ephemeral,
-        &w.admin,
-        ix,
-        ERR_DUEL_NOT_FINISHED,
-    );
-
-    // One second later it settles.
-    warp_clock(&mut w.svm, 1);
-    update_feeds_on_er(&mut w.svm, &w.admin, duel.start_price);
-    let ix = settle_ix(&w.admin.pubkey(), &w.user.pubkey(), slot);
-    send_ok(&mut w.svm, TransactionTarget::Ephemeral, &w.admin, ix);
-    assert_eq!(er_arena(&w.svm).duels[slot as usize].status, DUEL_RESOLVED);
 }
 
 #[test]
@@ -840,19 +1032,262 @@ fn stake_above_chips_fails() {
     assert_eq!(p.active_slot, NO_DUEL);
 }
 
+// ------------------------------------------------------------- 3) crank settlement
+
 #[test]
-fn late_settle_forfeits_player() {
+fn crank_settles_only_at_end_and_only_through_hydra() {
     let mut w = duel_world();
-    let (slot, duel) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
-    // Even with a winning price path, settling after the grace window is a loss.
+    let user = w.user.pubkey();
+    let admin = w.admin.pubkey();
+    let (slot, duel, at) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    let run = crank_run(duel.crank, &admin, &user, slot);
+
+    // Direct call (no Hydra Trigger): rejected.
+    let direct = try_er(&mut w.svm, &w.admin, &[crank_settle_ix(&user, slot)]).unwrap_err();
+    assert!(direct.contains("IncorrectAuthority"), "{direct}");
+
+    // Before the crank's first slot: Hydra refuses the trigger.
+    assert!(try_er(&mut w.svm, &w.admin, &run).is_err());
+
+    // Due slot but duel time not over (slot clock ran faster than wall clock): no-op.
+    w.svm.warp_to_slot(crank_start_slot(at));
+    warp_clock(&mut w.svm, DUEL_DURATION_S as i64 - 1);
+    update_feeds_on_er(&mut w.svm, &w.admin, duel.start_price);
+    try_er(&mut w.svm, &w.admin, &run).expect("early crank run is a no-op");
+    assert_eq!(er_arena(&w.svm).duels[slot as usize].status, DUEL_RUNNING);
+
+    // Manual settle before the end also fails.
+    let ix = settle_ix(&admin, &user, slot);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.admin,
+        ix,
+        ERR_DUEL_NOT_FINISHED,
+    );
+
+    // An instruction appended after the crank's own is not authenticated.
+    w.svm.warp_to_slot(er_slot(&w.svm) + 20);
+    warp_clock(&mut w.svm, 1);
+    update_feeds_on_er(&mut w.svm, &w.admin, duel.start_price);
+    let mut appended = run.clone();
+    appended.push(crank_settle_ix(&user, slot));
+    let err = try_er(&mut w.svm, &w.admin, &appended).unwrap_err();
+    assert!(err.contains("IncorrectAuthority"), "{err}");
+
+    // Next interval, duel over: the crank settles it.
+    try_er(&mut w.svm, &w.admin, &run).expect("crank settles");
+    let d = er_arena(&w.svm).duels[slot as usize];
+    assert_eq!((d.status, d.winner), (DUEL_RESOLVED, WINNER_TIE));
+
+    // Later runs are harmless no-ops.
+    w.svm.warp_to_slot(er_slot(&w.svm) + 20);
+    update_feeds_on_er(&mut w.svm, &w.admin, duel.start_price);
+    try_er(&mut w.svm, &w.admin, &run).expect("post-settle run is a no-op");
+    assert_eq!(er_player(&w.svm, &user).chips, STARTING_CHIPS);
+}
+
+#[test]
+fn manual_settle_works_within_grace_if_crank_fails() {
+    let mut w = duel_world();
+    let (slot, duel, _) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    let (end, a, b) = find_end_prices(&duel, |a, b, _| a > b);
+    warp_clock(&mut w.svm, DUEL_DURATION_S as i64 + SETTLE_GRACE_S);
+    update_feeds_on_er(&mut w.svm, &w.admin, end);
+    let ix = settle_ix(&w.admin.pubkey(), &w.user.pubkey(), slot);
+    send_ok(&mut w.svm, TransactionTarget::Ephemeral, &w.admin, ix);
+    let d = er_arena(&w.svm).duels[slot as usize];
+    assert_eq!((d.score_a, d.score_b, d.winner), (a, b, WINNER_A));
+}
+
+#[test]
+fn settle_after_grace_is_void_and_refunds() {
+    let mut w = duel_world();
+    let (slot, duel, _) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    // Even with a winning price path, a late settle scores nothing.
     let (end, _, _) = find_end_prices(&duel, |a, b, _| a > b);
     warp_clock(&mut w.svm, DUEL_DURATION_S as i64 + SETTLE_GRACE_S + 1);
     update_feeds_on_er(&mut w.svm, &w.admin, end);
     let ix = settle_ix(&w.admin.pubkey(), &w.user.pubkey(), slot);
     send_ok(&mut w.svm, TransactionTarget::Ephemeral, &w.admin, ix);
 
-    assert_eq!(er_arena(&w.svm).duels[slot as usize].winner, WINNER_B);
+    let d = er_arena(&w.svm).duels[slot as usize];
+    assert_eq!((d.status, d.winner), (DUEL_RESOLVED, WINNER_VOID));
     let p = er_player(&w.svm, &w.user.pubkey());
-    assert_eq!(p.chips, STARTING_CHIPS - STAKE);
-    assert_eq!(p.losses, 1);
+    assert_eq!(p.chips, STARTING_CHIPS);
+    assert_eq!((p.wins, p.losses, p.duels_played), (0, 0, 0));
+    assert_eq!(p.active_slot, NO_DUEL);
+    assert_eq!(er_arena(&w.svm).bot_reserve, BOT_RESERVE);
+}
+
+#[test]
+fn arena_is_funded_for_crank_rent_and_pays_it() {
+    let mut w = duel_world();
+    let arena = arena_address();
+    let before = w
+        .svm
+        .get_account_for(TransactionTarget::Ephemeral, &arena)
+        .unwrap()
+        .lamports;
+    assert!(before >= settle_crank_rent() * CRANK_FUNDED_DUELS);
+    start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    let after = w
+        .svm
+        .get_account_for(TransactionTarget::Ephemeral, &arena)
+        .unwrap()
+        .lamports;
+    assert_eq!(before - after, settle_crank_rent());
+    let _ = CRANK_ITERATIONS;
+}
+
+// ------------------------------------------------------------------- 2) packs
+
+fn open_pack_ix(user: &Address) -> Instruction {
+    client_ix(
+        instruction::OpenPack {},
+        accounts::OpenPack {
+            authority: as_pubkey(user),
+            player: as_pubkey(&player_address(user)),
+            oracle_queue: as_pubkey(&EPHEMERAL_QUEUE),
+            program_identity: program_identity(),
+            vrf_program: as_pubkey(&VRF_PROGRAM_ID),
+            slot_hashes: as_pubkey(&SLOT_HASHES),
+            system_program: anchor_lang::system_program::ID,
+        },
+    )
+}
+
+fn cancel_pack_ix(user: &Address) -> Instruction {
+    client_ix(
+        instruction::CancelPack {},
+        accounts::CancelPack {
+            authority: as_pubkey(user),
+            player: as_pubkey(&player_address(user)),
+        },
+    )
+}
+
+fn open_pack(w: &mut World) {
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        open_pack_ix(&w.user.pubkey()),
+    );
+    let results = fulfill_vrf(&mut w.svm);
+    assert_eq!(results.len(), 1);
+    results[0].clone().expect("pack callback");
+}
+
+#[test]
+fn open_pack_adds_three_vrf_cards() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        open_pack_ix(&user),
+    );
+
+    let p = er_player(&w.svm, &user);
+    assert_eq!(p.chips, STARTING_CHIPS - PACK_PRICE);
+    assert!(p.pending_pack);
+    assert_eq!(p.card_count, 3, "no cards before the callback");
+
+    // A second pack while one is pending is refused.
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        open_pack_ix(&user),
+        ERR_PACK_PENDING,
+    );
+
+    let results = fulfill_vrf(&mut w.svm);
+    assert_eq!(results.len(), 1);
+    results[0].clone().expect("pack callback");
+    let p = er_player(&w.svm, &user);
+    assert!(!p.pending_pack);
+    assert_eq!(p.card_count, 6);
+    assert_eq!(p.cards[3..6], pack_cards(&RANDOMNESS));
+    for c in &p.cards[3..6] {
+        assert!((c.asset as usize) < ASSET_COUNT);
+        assert!(c.rarity <= 3);
+    }
+}
+
+#[test]
+fn collection_is_capped_at_sixteen_cards() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    for _ in 0..4 {
+        open_pack(&mut w); // 3 + 4 * 3 = 15 cards
+    }
+    let p = er_player(&w.svm, &user);
+    assert_eq!(p.card_count, 15);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        open_pack_ix(&user),
+        ERR_COLLECTION_FULL,
+    );
+    let p = er_player(&w.svm, &user);
+    assert_eq!(
+        p.chips,
+        STARTING_CHIPS - 4 * PACK_PRICE,
+        "no charge for a refused pack"
+    );
+    assert!(p.card_count as usize <= MAX_CARDS);
+}
+
+#[test]
+fn open_pack_needs_chips() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    // Lock almost every chip in a duel, leaving fewer than PACK_PRICE.
+    request(&mut w, [DIRECTION_LONG; 3], STARTING_CHIPS - PACK_PRICE + 1);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        open_pack_ix(&user),
+        ERR_INSUFFICIENT_CHIPS,
+    );
+}
+
+#[test]
+fn pack_refund_after_timeout_and_late_callback_fails() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        open_pack_ix(&user),
+    );
+    warp_clock(&mut w.svm, VRF_TIMEOUT_S - 1);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        cancel_pack_ix(&user),
+        ERR_VRF_NOT_TIMED_OUT,
+    );
+    warp_clock(&mut w.svm, 1);
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        cancel_pack_ix(&user),
+    );
+    let p = er_player(&w.svm, &user);
+    assert_eq!(p.chips, STARTING_CHIPS);
+    assert!(!p.pending_pack);
+
+    let results = fulfill_vrf(&mut w.svm);
+    assert_eq!(results.len(), 1);
+    assert!(results[0].is_err(), "late pack callback must fail");
+    assert_eq!(er_player(&w.svm, &user).card_count, 3);
 }

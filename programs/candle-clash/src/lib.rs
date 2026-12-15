@@ -1,6 +1,20 @@
 use anchor_lang::prelude::*;
-use ephemeral_rollups_sdk::anchor::{delegate, ephemeral};
+use anchor_lang::solana_program::sysvar::SysvarId;
+use anchor_lang::system_program::{transfer, Transfer};
+use ephemeral_rollups_sdk::anchor::{delegate, ephemeral, vrf, vrf_callback};
+use ephemeral_rollups_sdk::consts::{EPHEMERAL_VAULT_ID, MAGIC_PROGRAM_ID};
 use ephemeral_rollups_sdk::cpi::DelegateConfig;
+use ephemeral_rollups_sdk::crank::hydra::{
+    ephemeral as hydra_cpi, find_ephemeral_crank_pda, hydra_crank_caller, CreateArgs,
+};
+use ephemeral_rollups_sdk::ephemeral_accounts::rent as ephemeral_rent;
+use ephemeral_rollups_sdk::vrf::consts::{program_identity_pubkey, DEFAULT_EPHEMERAL_QUEUE};
+use ephemeral_rollups_sdk::vrf::instructions::{
+    create_request_randomness_ix_const, RequestRandomnessParams,
+};
+use ephemeral_rollups_sdk::vrf::types::SerializableAccountMeta;
+use hydra_api::instruction::{SchedMeta, ScheduledIx};
+use hydra_api::state::{crank_account_size, region_len_for};
 
 pub mod duel;
 mod error;
@@ -14,6 +28,80 @@ declare_id!("5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC");
 
 pub const PLAYER_SEED: &[u8] = b"player";
 pub const ARENA_SEED: &[u8] = b"arena";
+
+/// Scoped VRF requester identity, derived at compile time (SDK 0.18+).
+const PROGRAM_IDENTITY: Pubkey = program_identity_pubkey(&crate::ID);
+
+/// Accounts of the scheduled `crank_settle_duel`: player, arena, 5 feeds, ix sysvar.
+pub const SETTLE_CRANK_METAS: usize = 3 + ASSET_COUNT;
+/// 8-byte discriminator + `slot: u8`.
+pub const SETTLE_CRANK_DATA_LEN: usize = 9;
+
+/// Ephemeral rent the Arena pays per settle crank.
+pub fn settle_crank_rent() -> u64 {
+    ephemeral_rent(
+        crank_account_size(region_len_for(SETTLE_CRANK_METAS, SETTLE_CRANK_DATA_LEN)) as u32,
+    )
+}
+
+/// Crank seed for one duel: unique per (slot, request id).
+pub fn crank_seed(slot: u8, request_id: u64) -> [u8; 32] {
+    let mut seed = [0u8; 32];
+    seed[0] = b'd';
+    seed[1] = slot;
+    seed[2..10].copy_from_slice(&request_id.to_le_bytes());
+    seed
+}
+
+/// Settle crank PDA: `[b"crank", arena, seed]` under the Hydra ephemeral program.
+pub fn settle_crank_address(arena: &Pubkey, slot: u8, request_id: u64) -> Pubkey {
+    let (crank, _) = find_ephemeral_crank_pda(&arena.to_bytes(), &crank_seed(slot, request_id));
+    Pubkey::new_from_array(crank.to_bytes())
+}
+
+pub fn player_address(authority: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[PLAYER_SEED, authority.as_ref()], &crate::ID).0
+}
+
+/// The instruction the crank runs, byte-for-byte as stored in the crank.
+/// No signers and no crank account (Hydra rules); the ix sysvar authenticates.
+fn scheduled_settle(
+    player: &Pubkey,
+    arena: &Pubkey,
+    slot: u8,
+) -> ([SchedMeta; SETTLE_CRANK_METAS], Vec<u8>) {
+    let f = &oracle::FEEDS;
+    (
+        [
+            SchedMeta::writable(player.to_bytes()),
+            SchedMeta::writable(arena.to_bytes()),
+            SchedMeta::readonly(f[0].to_bytes()),
+            SchedMeta::readonly(f[1].to_bytes()),
+            SchedMeta::readonly(f[2].to_bytes()),
+            SchedMeta::readonly(f[3].to_bytes()),
+            SchedMeta::readonly(f[4].to_bytes()),
+            SchedMeta::readonly(Instructions::id().to_bytes()),
+        ],
+        anchor_lang::InstructionData::data(&instruction::CrankSettleDuel { slot }),
+    )
+}
+
+fn meta(pubkey: Pubkey, is_writable: bool) -> SerializableAccountMeta {
+    SerializableAccountMeta {
+        pubkey,
+        is_signer: false,
+        is_writable,
+    }
+}
+
+/// Mixes caller-side entropy into the VRF request (the oracle output stays unpredictable).
+fn caller_seed(authority: &Pubkey, request_id: u64) -> [u8; 32] {
+    let mut seed = authority.to_bytes();
+    for (b, r) in seed.iter_mut().zip(request_id.to_le_bytes()) {
+        *b ^= r;
+    }
+    seed
+}
 
 #[ephemeral]
 #[program]
@@ -36,6 +124,8 @@ pub mod candle_clash {
         player.duels_played = 0;
         player.pending_pack = false;
         player.active_slot = NO_DUEL;
+        player.pack_request_id = 0;
+        player.pack_requested_at = 0;
         player.bump = ctx.bumps.player;
         Ok(())
     }
@@ -55,8 +145,24 @@ pub mod candle_clash {
         Ok(())
     }
 
-    /// Base layer, once. Creates the shared Arena with a bot chip reserve.
+    /// Base layer, once. Creates the shared Arena with a bot chip reserve and
+    /// funds it with the ephemeral rent of `CRANK_FUNDED_DUELS` settle cranks
+    /// (the delegated Arena sponsors every duel's crank on the ER).
     pub fn init_arena(ctx: Context<InitArena>, bot_reserve: u64) -> Result<()> {
+        let crank_fund = settle_crank_rent()
+            .checked_mul(CRANK_FUNDED_DUELS)
+            .ok_or(ErrorCode::MathOverflow)?;
+        transfer(
+            CpiContext::new(
+                ctx.accounts.system_program.key(),
+                Transfer {
+                    from: ctx.accounts.authority.to_account_info(),
+                    to: ctx.accounts.arena.to_account_info(),
+                },
+            ),
+            crank_fund,
+        )?;
+
         let arena = &mut ctx.accounts.arena;
         arena.authority = ctx.accounts.authority.key();
         arena.bot_reserve = bot_reserve;
@@ -103,156 +209,341 @@ pub mod candle_clash {
         Ok(prices)
     }
 
-    /// ER. Locks `stake` chips (and the same amount from the bot reserve),
-    /// builds the bot deck and records start prices in a free arena slot.
-    /// Returns the slot index.
+    /// ER. Locks `stake` chips (and the same from the bot reserve), reserves a
+    /// slot and requests VRF. The duel does NOT start here: no prices are read
+    /// until `bot_deck_callback` delivers the randomness. Returns the slot.
     pub fn start_duel_vs_bot(
         ctx: Context<StartDuelVsBot>,
         picks: [Pick; DECK_SIZE],
         stake: u64,
     ) -> Result<u8> {
-        let clock = Clock::get()?;
-        let player = &mut ctx.accounts.player;
-        let arena = &mut ctx.accounts.arena;
+        let now = Clock::get()?.unix_timestamp;
+        let arena_key = ctx.accounts.arena.key();
+        let (idx, request_id, authority) = {
+            let player = &mut ctx.accounts.player;
+            let arena = &mut ctx.accounts.arena;
 
-        require!(player.active_slot == NO_DUEL, ErrorCode::AlreadyInDuel);
-        require!(stake > 0, ErrorCode::InvalidStake);
-        require!(stake <= player.chips, ErrorCode::InsufficientChips);
-        require!(arena.bot_reserve >= stake, ErrorCode::ReserveTooLow);
+            require!(player.active_slot == NO_DUEL, ErrorCode::AlreadyInDuel);
+            require!(stake > 0, ErrorCode::InvalidStake);
+            require!(stake <= player.chips, ErrorCode::InsufficientChips);
+            require!(arena.bot_reserve >= stake, ErrorCode::ReserveTooLow);
 
-        let mut cards_a = [Card::default(); DECK_SIZE];
-        for (i, pick) in picks.iter().enumerate() {
-            require!(
-                pick.card_idx < player.card_count
-                    && (pick.card_idx as usize) < MAX_CARDS
-                    && (pick.direction == DIRECTION_LONG || pick.direction == DIRECTION_SHORT),
-                ErrorCode::InvalidPick
-            );
-            require!(
-                picks[..i].iter().all(|p| p.card_idx != pick.card_idx),
-                ErrorCode::DuplicatePick
-            );
-            cards_a[i] = player.cards[pick.card_idx as usize];
-        }
+            let mut cards_a = [Card::default(); DECK_SIZE];
+            for (i, pick) in picks.iter().enumerate() {
+                require!(
+                    pick.card_idx < player.card_count
+                        && (pick.card_idx as usize) < MAX_CARDS
+                        && (pick.direction == DIRECTION_LONG || pick.direction == DIRECTION_SHORT),
+                    ErrorCode::InvalidPick
+                );
+                require!(
+                    picks[..i].iter().all(|p| p.card_idx != pick.card_idx),
+                    ErrorCode::DuplicatePick
+                );
+                cards_a[i] = player.cards[pick.card_idx as usize];
+            }
 
-        let idx = arena
-            .duels
-            .iter()
-            .position(|d| d.status == DUEL_FREE || d.status == DUEL_RESOLVED)
-            .ok_or(ErrorCode::NoFreeSlot)?;
+            let idx = arena
+                .duels
+                .iter()
+                .position(|d| d.status == DUEL_FREE || d.status == DUEL_RESOLVED)
+                .ok_or(ErrorCode::NoFreeSlot)?;
 
-        let start_price = ctx.accounts.feeds.read_all(clock.unix_timestamp)?;
+            arena.nonce = arena.nonce.checked_add(1).ok_or(ErrorCode::MathOverflow)?;
+            let request_id = arena.nonce;
 
-        arena.nonce = arena.nonce.checked_add(1).ok_or(ErrorCode::MathOverflow)?;
-        let (cards_b, deck_b) =
-            duel::bot_deck(duel::bot_seed(&player.authority, arena.nonce, clock.slot));
+            player.chips = player
+                .chips
+                .checked_sub(stake)
+                .ok_or(ErrorCode::InsufficientChips)?;
+            arena.bot_reserve = arena
+                .bot_reserve
+                .checked_sub(stake)
+                .ok_or(ErrorCode::ReserveTooLow)?;
+            player.active_slot = idx as u8;
 
-        player.chips = player
-            .chips
-            .checked_sub(stake)
-            .ok_or(ErrorCode::InsufficientChips)?;
-        arena.bot_reserve = arena
-            .bot_reserve
-            .checked_sub(stake)
-            .ok_or(ErrorCode::ReserveTooLow)?;
-        player.active_slot = idx as u8;
-
-        arena.duels[idx] = DuelSlot {
-            status: DUEL_RUNNING,
-            player_a: player.authority,
-            player_b: Pubkey::default(),
-            deck_a: picks,
-            deck_b,
-            cards_a,
-            cards_b,
-            stake,
-            start_price,
-            start_ts: clock.unix_timestamp,
-            duration_s: DUEL_DURATION_S,
-            score_a: 0,
-            score_b: 0,
-            winner: WINNER_TIE,
+            arena.duels[idx] = DuelSlot {
+                status: DUEL_PENDING_VRF,
+                player_a: player.authority,
+                player_b: Pubkey::default(),
+                deck_a: picks,
+                deck_b: [Pick::default(); DECK_SIZE],
+                cards_a,
+                cards_b: [Card::default(); DECK_SIZE],
+                stake,
+                start_price: [0; ASSET_COUNT],
+                start_ts: now,
+                duration_s: DUEL_DURATION_S,
+                score_a: 0,
+                score_b: 0,
+                winner: WINNER_TIE,
+                request_id,
+                crank: settle_crank_address(&arena_key, idx as u8, request_id),
+            };
+            (idx as u8, request_id, player.authority)
         };
-        msg!("duel started slot={} stake={}", idx, stake);
-        Ok(idx as u8)
+
+        let mut callback_args = vec![idx];
+        callback_args.extend_from_slice(&request_id.to_le_bytes());
+        let mut metas = vec![meta(arena_key, true)];
+        metas.extend(oracle::FEEDS.iter().map(|f| meta(*f, false)));
+        metas.extend([
+            meta(settle_crank_address(&arena_key, idx, request_id), true),
+            meta(EPHEMERAL_VAULT_ID, true),
+            meta(MAGIC_PROGRAM_ID, false),
+            meta(
+                Pubkey::new_from_array(hydra_api::ephemeral::ID.to_bytes()),
+                false,
+            ),
+        ]);
+        let ix = create_request_randomness_ix_const(
+            RequestRandomnessParams {
+                payer: ctx.accounts.authority.key(),
+                oracle_queue: ctx.accounts.oracle_queue.key(),
+                callback_program_id: crate::ID,
+                callback_discriminator: instruction::BotDeckCallback::DISCRIMINATOR.to_vec(),
+                caller_seed: caller_seed(&authority, request_id),
+                accounts_metas: Some(metas),
+                callback_args: Some(callback_args),
+            },
+            PROGRAM_IDENTITY,
+        );
+        ctx.accounts
+            .invoke_signed_vrf(&ctx.accounts.authority.to_account_info(), &ix)?;
+        msg!(
+            "duel requested slot={} request={} stake={}",
+            idx,
+            request_id,
+            stake
+        );
+        Ok(idx)
     }
 
-    /// ER. Permissionless. After `duration_s`, reads end prices, scores both
-    /// decks and pays out: winner gets 2*stake, tie refunds both sides.
-    /// Past the grace window player A forfeits (no waiting for a good price).
-    pub fn settle_duel(ctx: Context<SettleDuel>, slot: u8) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
+    /// ER, VRF callback (authenticated by `#[vrf_callback]`). Builds the bot
+    /// deck from the randomness, reads start prices NOW (the duel starts here)
+    /// and creates the Hydra crank that settles it after `duration_s`.
+    pub fn bot_deck_callback(
+        ctx: Context<BotDeckCallback>,
+        randomness: [u8; 32],
+        slot: u8,
+        request_id: u64,
+    ) -> Result<()> {
         let idx = slot as usize;
         require!(idx < ARENA_SLOTS, ErrorCode::InvalidSlot);
+        let clock = Clock::get()?;
+        let arena_key = ctx.accounts.arena.key();
+        let arena_bump = ctx.accounts.arena.bump;
 
+        let player_a = {
+            let duel = &ctx.accounts.arena.duels[idx];
+            // Binds this callback to exactly one live request; a late or
+            // duplicate fulfilment (after cancel/retry) fails here.
+            require!(duel.status == DUEL_PENDING_VRF, ErrorCode::DuelNotPending);
+            require!(duel.request_id == request_id, ErrorCode::RequestMismatch);
+            require_keys_eq!(
+                ctx.accounts.crank.key(),
+                duel.crank,
+                ErrorCode::InvalidCrank
+            );
+            duel.player_a
+        };
+
+        let start_price = ctx.accounts.feeds.read_all(clock.unix_timestamp)?;
+        let (cards_b, deck_b) = duel::bot_deck(randomness);
+        {
+            let duel = &mut ctx.accounts.arena.duels[idx];
+            duel.cards_b = cards_b;
+            duel.deck_b = deck_b;
+            duel.start_price = start_price;
+            duel.start_ts = clock.unix_timestamp;
+            duel.status = DUEL_RUNNING;
+        }
+
+        let (metas, data) = scheduled_settle(&player_address(&player_a), &arena_key, slot);
+        let lead_slots = (DUEL_DURATION_S as u64)
+            .checked_sub(CRANK_LEAD_S)
+            .and_then(|s| s.checked_mul(ER_SLOTS_PER_SEC))
+            .ok_or(ErrorCode::MathOverflow)?;
+        hydra_cpi::create(
+            &ctx.accounts.arena.to_account_info(),
+            &ctx.accounts.crank.to_account_info(),
+            &ctx.accounts.vault.to_account_info(),
+            &ctx.accounts.magic_program.to_account_info(),
+            &CreateArgs {
+                seed: crank_seed(slot, request_id),
+                // The Arena PDA can cancel/close it later.
+                authority: arena_key.to_bytes(),
+                start_slot: clock
+                    .slot
+                    .checked_add(lead_slots)
+                    .ok_or(ErrorCode::MathOverflow)?,
+                interval_slots: CRANK_INTERVAL_SLOTS,
+                remaining: CRANK_ITERATIONS,
+                priority_tip: 0,
+                cu_limit: 0,
+                scheduled: &[ScheduledIx {
+                    program_id: crate::ID.to_bytes(),
+                    metas: &metas,
+                    data: &data,
+                }],
+            },
+            &[&[ARENA_SEED, &[arena_bump]]],
+        )?;
+        msg!("duel started slot={} request={}", slot, request_id);
+        Ok(())
+    }
+
+    /// ER, run only by this duel's Hydra crank. Settles once the duel is over;
+    /// earlier runs (and runs after it is resolved) are no-ops so the crank can
+    /// fire on a slot schedule without knowing the exact slot time.
+    pub fn crank_settle_duel(ctx: Context<CrankSettleDuel>, slot: u8) -> Result<()> {
+        let idx = slot as usize;
+        require!(idx < ARENA_SLOTS, ErrorCode::InvalidSlot);
+        let caller = hydra_crank_caller(&ctx.accounts.instructions_sysvar.to_account_info(), 0)?
+            .ok_or(ProgramError::IncorrectAuthority)?;
+        let duel = ctx.accounts.arena.duels[idx];
+        if duel.status != DUEL_RUNNING || duel.crank != caller {
+            msg!("crank run ignored: duel not running for this crank");
+            return Ok(());
+        }
+        let now = Clock::get()?.unix_timestamp;
+        if now < duel.start_ts.saturating_add(duel.duration_s as i64) {
+            msg!("crank run ignored: duel not finished");
+            return Ok(());
+        }
+        let feeds = &ctx.accounts.feeds;
+        duel::resolve(
+            &mut ctx.accounts.arena,
+            &mut ctx.accounts.player,
+            idx,
+            now,
+            || feeds.read_all(now),
+        )
+    }
+
+    /// ER. Manual fallback, callable by anyone, if the crank did not run.
+    /// Within the grace window it scores normally; after it the duel is void.
+    pub fn settle_duel(ctx: Context<SettleDuel>, slot: u8) -> Result<()> {
+        let idx = slot as usize;
+        require!(idx < ARENA_SLOTS, ErrorCode::InvalidSlot);
+        let now = Clock::get()?.unix_timestamp;
+        let feeds = &ctx.accounts.feeds;
+        duel::resolve(
+            &mut ctx.accounts.arena,
+            &mut ctx.accounts.player,
+            idx,
+            now,
+            || feeds.read_all(now),
+        )
+    }
+
+    /// ER. The player gets both stakes back if the bot-deck VRF callback has
+    /// not arrived `VRF_TIMEOUT_S` after the request. A late callback then fails.
+    pub fn cancel_pending_duel(ctx: Context<CancelPendingDuel>, slot: u8) -> Result<()> {
+        let idx = slot as usize;
+        require!(idx < ARENA_SLOTS, ErrorCode::InvalidSlot);
+        let now = Clock::get()?.unix_timestamp;
         let arena = &mut ctx.accounts.arena;
         let player = &mut ctx.accounts.player;
         let duel = arena.duels[idx];
-        require!(duel.status == DUEL_RUNNING, ErrorCode::DuelNotRunning);
-        require_keys_eq!(player.authority, duel.player_a, ErrorCode::WrongPlayer);
-        require!(player.active_slot == slot, ErrorCode::WrongPlayer);
-
-        let end_ts = duel
-            .start_ts
-            .checked_add(duel.duration_s as i64)
-            .ok_or(ErrorCode::MathOverflow)?;
-        require!(now >= end_ts, ErrorCode::DuelNotFinished);
-        let deadline = end_ts
-            .checked_add(SETTLE_GRACE_S)
-            .ok_or(ErrorCode::MathOverflow)?;
-
-        let (score_a, score_b, winner) = if now > deadline {
-            (0, 0, WINNER_B)
-        } else {
-            let end_price = ctx.accounts.feeds.read_all(now)?;
-            let a = duel::deck_score(&duel.cards_a, &duel.deck_a, &duel.start_price, &end_price)?;
-            let b = duel::deck_score(&duel.cards_b, &duel.deck_b, &duel.start_price, &end_price)?;
-            (a, b, duel::winner(a, b))
-        };
-
-        let pot = duel.stake.checked_mul(2).ok_or(ErrorCode::MathOverflow)?;
-        let (to_player, to_reserve) = match winner {
-            WINNER_A => (pot, 0),
-            WINNER_B => (0, pot),
-            _ => (duel.stake, duel.stake),
-        };
+        require!(duel.status == DUEL_PENDING_VRF, ErrorCode::DuelNotPending);
+        require_keys_eq!(duel.player_a, player.authority, ErrorCode::WrongPlayer);
+        require!(
+            now >= duel.start_ts.saturating_add(VRF_TIMEOUT_S),
+            ErrorCode::VrfNotTimedOut
+        );
         player.chips = player
             .chips
-            .checked_add(to_player)
+            .checked_add(duel.stake)
             .ok_or(ErrorCode::MathOverflow)?;
         arena.bot_reserve = arena
             .bot_reserve
-            .checked_add(to_reserve)
-            .ok_or(ErrorCode::MathOverflow)?;
-
-        match winner {
-            WINNER_A => player.wins = player.wins.checked_add(1).ok_or(ErrorCode::MathOverflow)?,
-            WINNER_B => {
-                player.losses = player
-                    .losses
-                    .checked_add(1)
-                    .ok_or(ErrorCode::MathOverflow)?
-            }
-            _ => {}
-        }
-        player.duels_played = player
-            .duels_played
-            .checked_add(1)
+            .checked_add(duel.stake)
             .ok_or(ErrorCode::MathOverflow)?;
         player.active_slot = NO_DUEL;
-
         let d = &mut arena.duels[idx];
-        d.score_a = score_a;
-        d.score_b = score_b;
-        d.winner = winner;
         d.status = DUEL_RESOLVED;
-        msg!(
-            "duel settled slot={} a={} b={} winner={}",
-            slot,
-            score_a,
-            score_b,
-            winner
+        d.winner = WINNER_VOID;
+        Ok(())
+    }
+
+    /// ER. Charges `PACK_PRICE` chips and requests VRF; the cards are created
+    /// by `open_pack_callback`.
+    pub fn open_pack(ctx: Context<OpenPack>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let (request_id, authority) = {
+            let player = &mut ctx.accounts.player;
+            require!(!player.pending_pack, ErrorCode::PackPending);
+            require!(
+                (player.card_count as usize) + PACK_SIZE <= MAX_CARDS,
+                ErrorCode::CollectionFull
+            );
+            require!(player.chips >= PACK_PRICE, ErrorCode::InsufficientChips);
+            player.chips -= PACK_PRICE;
+            player.pending_pack = true;
+            player.pack_request_id = player
+                .pack_request_id
+                .checked_add(1)
+                .ok_or(ErrorCode::MathOverflow)?;
+            player.pack_requested_at = now;
+            (player.pack_request_id, player.authority)
+        };
+
+        let ix = create_request_randomness_ix_const(
+            RequestRandomnessParams {
+                payer: ctx.accounts.authority.key(),
+                oracle_queue: ctx.accounts.oracle_queue.key(),
+                callback_program_id: crate::ID,
+                callback_discriminator: instruction::OpenPackCallback::DISCRIMINATOR.to_vec(),
+                caller_seed: caller_seed(&authority, request_id),
+                accounts_metas: Some(vec![meta(ctx.accounts.player.key(), true)]),
+                callback_args: Some(request_id.to_le_bytes().to_vec()),
+            },
+            PROGRAM_IDENTITY,
         );
+        ctx.accounts
+            .invoke_signed_vrf(&ctx.accounts.authority.to_account_info(), &ix)?;
+        msg!("pack requested request={}", request_id);
+        Ok(())
+    }
+
+    /// ER, VRF callback. Adds 3 cards (rarity 70/22/7/1 %) to the collection.
+    pub fn open_pack_callback(
+        ctx: Context<OpenPackCallback>,
+        randomness: [u8; 32],
+        request_id: u64,
+    ) -> Result<()> {
+        let player = &mut ctx.accounts.player;
+        require!(player.pending_pack, ErrorCode::NoPackPending);
+        require!(
+            player.pack_request_id == request_id,
+            ErrorCode::RequestMismatch
+        );
+        let start = player.card_count as usize;
+        require!(start + PACK_SIZE <= MAX_CARDS, ErrorCode::CollectionFull);
+        for (i, card) in duel::pack_cards(&randomness).into_iter().enumerate() {
+            player.cards[start + i] = card;
+        }
+        player.card_count += PACK_SIZE as u8;
+        player.pending_pack = false;
+        msg!("pack opened request={}", request_id);
+        Ok(())
+    }
+
+    /// ER. Refunds a pack whose VRF callback has not arrived after `VRF_TIMEOUT_S`.
+    pub fn cancel_pack(ctx: Context<CancelPack>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let player = &mut ctx.accounts.player;
+        require!(player.pending_pack, ErrorCode::NoPackPending);
+        require!(
+            now >= player.pack_requested_at.saturating_add(VRF_TIMEOUT_S),
+            ErrorCode::VrfNotTimedOut
+        );
+        player.chips = player
+            .chips
+            .checked_add(PACK_PRICE)
+            .ok_or(ErrorCode::MathOverflow)?;
+        player.pending_pack = false;
         Ok(())
     }
 }
@@ -343,8 +634,10 @@ pub struct ReadPrices<'info> {
     pub feeds: PriceFeeds<'info>,
 }
 
+#[vrf]
 #[derive(Accounts)]
 pub struct StartDuelVsBot<'info> {
+    #[account(mut)]
     pub authority: Signer<'info>,
     #[account(
         mut,
@@ -355,7 +648,93 @@ pub struct StartDuelVsBot<'info> {
     pub player: Account<'info, Player>,
     #[account(mut, seeds = [ARENA_SEED], bump = arena.bump)]
     pub arena: Box<Account<'info, Arena>>,
+    /// CHECK: delegated VRF queue (the request runs on the ER).
+    #[account(mut, address = DEFAULT_EPHEMERAL_QUEUE)]
+    pub oracle_queue: UncheckedAccount<'info>,
+}
+
+/// Account order after `vrf_program_identity` must match the request metas.
+#[vrf_callback]
+#[derive(Accounts)]
+pub struct BotDeckCallback<'info> {
+    #[account(mut, seeds = [ARENA_SEED], bump = arena.bump)]
+    pub arena: Box<Account<'info, Arena>>,
     pub feeds: PriceFeeds<'info>,
+    /// CHECK: settle crank PDA, checked against DuelSlot.crank; created by Hydra.
+    #[account(mut)]
+    pub crank: UncheckedAccount<'info>,
+    /// CHECK: ephemeral rent vault.
+    #[account(mut, address = EPHEMERAL_VAULT_ID)]
+    pub vault: UncheckedAccount<'info>,
+    /// CHECK: Magic program.
+    #[account(address = MAGIC_PROGRAM_ID)]
+    pub magic_program: UncheckedAccount<'info>,
+    /// CHECK: Hydra ephemeral program, invoked via CPI.
+    #[account(address = hydra_api::ephemeral::ID)]
+    pub hydra_program: UncheckedAccount<'info>,
+}
+
+/// Scheduled by the Hydra crank: no signer allowed. Order must match `scheduled_settle`.
+#[derive(Accounts)]
+pub struct CrankSettleDuel<'info> {
+    #[account(mut, seeds = [PLAYER_SEED, player.authority.as_ref()], bump = player.bump)]
+    pub player: Account<'info, Player>,
+    #[account(mut, seeds = [ARENA_SEED], bump = arena.bump)]
+    pub arena: Box<Account<'info, Arena>>,
+    pub feeds: PriceFeeds<'info>,
+    /// CHECK: instructions sysvar, read to authenticate the Hydra crank.
+    #[account(address = Instructions::id())]
+    pub instructions_sysvar: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
+pub struct CancelPendingDuel<'info> {
+    pub authority: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [PLAYER_SEED, authority.key().as_ref()],
+        bump = player.bump,
+        has_one = authority @ ErrorCode::Unauthorized
+    )]
+    pub player: Account<'info, Player>,
+    #[account(mut, seeds = [ARENA_SEED], bump = arena.bump)]
+    pub arena: Box<Account<'info, Arena>>,
+}
+
+#[vrf]
+#[derive(Accounts)]
+pub struct OpenPack<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [PLAYER_SEED, authority.key().as_ref()],
+        bump = player.bump,
+        has_one = authority @ ErrorCode::Unauthorized
+    )]
+    pub player: Account<'info, Player>,
+    /// CHECK: delegated VRF queue (the request runs on the ER).
+    #[account(mut, address = DEFAULT_EPHEMERAL_QUEUE)]
+    pub oracle_queue: UncheckedAccount<'info>,
+}
+
+#[vrf_callback]
+#[derive(Accounts)]
+pub struct OpenPackCallback<'info> {
+    #[account(mut, seeds = [PLAYER_SEED, player.authority.as_ref()], bump = player.bump)]
+    pub player: Account<'info, Player>,
+}
+
+#[derive(Accounts)]
+pub struct CancelPack<'info> {
+    pub authority: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [PLAYER_SEED, authority.key().as_ref()],
+        bump = player.bump,
+        has_one = authority @ ErrorCode::Unauthorized
+    )]
+    pub player: Account<'info, Player>,
 }
 
 #[derive(Accounts)]

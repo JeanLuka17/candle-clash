@@ -23,9 +23,29 @@ pub const NO_DUEL: u8 = u8::MAX;
 pub const DECK_SIZE: usize = 3;
 pub const ARENA_SLOTS: usize = 8;
 pub const DUEL_DURATION_S: u16 = 60;
-/// After `start_ts + duration + SETTLE_GRACE_S` the duel is forfeited by player A,
-/// so nobody can wait for a favourable price before settling.
-pub const SETTLE_GRACE_S: i64 = 30;
+/// The Hydra crank settles right after `start_ts + duration`. A manual
+/// `settle_duel` is the fallback only within this window; after it the duel is
+/// void (stakes refunded) so no caller gains from picking a late price.
+pub const SETTLE_GRACE_S: i64 = 10;
+/// A pending VRF request (duel or pack) can be cancelled and refunded after this.
+pub const VRF_TIMEOUT_S: i64 = 30;
+
+pub const PACK_PRICE: u64 = 100;
+pub const PACK_SIZE: usize = 3;
+/// Cumulative rarity thresholds out of 100: 70 / 22 / 7 / 1 %.
+pub const RARITY_CUMULATIVE_PCT: [u32; 4] = [70, 92, 99, 100];
+
+/// ER slots per second measured on devnet-as (2026-12-15: ~100, i.e. 10 ms).
+/// Only used to place the settle crank; settle itself checks unix time.
+pub const ER_SLOTS_PER_SEC: u64 = 100;
+/// The crank starts this many seconds before the duel ends and then runs every
+/// `CRANK_INTERVAL_SLOTS`; early runs are no-ops, so slot-time drift is tolerated.
+pub const CRANK_LEAD_S: u64 = 2;
+pub const CRANK_INTERVAL_SLOTS: u64 = 20;
+/// Iterations cover lead + grace at ER_SLOTS_PER_SEC (75 * 20 slots = 15 s).
+pub const CRANK_ITERATIONS: u64 = 75;
+/// Duels whose crank rent `init_arena` pre-funds on the Arena (the crank sponsor).
+pub const CRANK_FUNDED_DUELS: u64 = 1_000;
 
 pub const DIRECTION_LONG: i8 = 1;
 pub const DIRECTION_SHORT: i8 = -1;
@@ -34,10 +54,14 @@ pub const DUEL_FREE: u8 = 0;
 pub const DUEL_WAITING: u8 = 1;
 pub const DUEL_RUNNING: u8 = 2;
 pub const DUEL_RESOLVED: u8 = 3;
+/// Stake locked, waiting for the VRF callback that builds the bot deck and starts the clock.
+pub const DUEL_PENDING_VRF: u8 = 4;
 
 pub const WINNER_TIE: u8 = 0;
 pub const WINNER_A: u8 = 1;
 pub const WINNER_B: u8 = 2;
+/// Settled after the grace window (or VRF timeout): stakes refunded, no stats.
+pub const WINNER_VOID: u8 = 3;
 
 #[derive(
     AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, PartialEq, Eq, Debug, InitSpace,
@@ -75,6 +99,9 @@ pub struct Player {
     pub pending_pack: bool,
     /// Arena slot of the player's running duel, or `NO_DUEL`.
     pub active_slot: u8,
+    /// Id of the last pack VRF request; the callback must match it.
+    pub pack_request_id: u64,
+    pub pack_requested_at: i64,
     pub bump: u8,
 }
 
@@ -104,12 +131,17 @@ pub struct DuelSlot {
     pub cards_b: [Card; DECK_SIZE],
     pub stake: u64,
     pub start_price: [i64; ASSET_COUNT],
+    /// While PENDING_VRF: request time. From the callback on: duel start time.
     pub start_ts: i64,
     pub duration_s: u16,
     pub score_a: i64,
     pub score_b: i64,
-    /// 0 tie, 1 player A, 2 player B / bot. Valid when status == RESOLVED.
+    /// 0 tie, 1 player A, 2 player B / bot, 3 void. Valid when status == RESOLVED.
     pub winner: u8,
+    /// VRF request id (Arena.nonce at request); the callback must match it.
+    pub request_id: u64,
+    /// Hydra crank allowed to settle this duel.
+    pub crank: Pubkey,
 }
 
 /// Shared duel table. PDA seeds: [b"arena"]. Created and delegated once on base,
