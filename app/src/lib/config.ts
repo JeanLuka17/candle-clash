@@ -69,3 +69,13 @@ export const SESSION_VALIDITY_S = 24 * 60 * 60;
 export const SESSION_TOPUP_LAMPORTS = 5_000_000;
 /** Devnet base drops transactions without a priority fee under load; the ER needs none. */
 export const PRIORITY_MICROLAMPORTS = 20_000;
+
+/**
+ * Devnet SOL needed to enter: onboarding measured at 0,0096 SOL (rent for the
+ * Player, delegation records and session token, plus the 0,005 session top-up
+ * and fees); the margin covers rebroadcasts with a priority fee.
+ */
+export const MIN_SOL = 0.015;
+/** One-click airdrop through the base RPC (MagicBlock's devnet RPC serves airdrops; api.devnet's is closed). */
+export const AIRDROP_SOL = 1;
+export const FAUCET_URL = "https://faucet.solana.com";

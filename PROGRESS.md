@@ -1,6 +1,6 @@
 # Candle Clash — Progreso
 
-Estado al 15 dic 2026 (6c commiteado en a44aa6c: poder por tabla, desplegado y verificado; IDL subido. Día 6d sin commit: movimiento en centésimas de bps en programa, tests y UI; desplegado y verificado en devnet). Especificación: [SPEC.md](SPEC.md).
+Estado al 15 dic 2026 (6d commiteado en 5bbb109. Día 7, preparar la entrega, sin commit: Vercel, onboarding para jueces, README "Try it", PITCH_FACTS.md, precios de BONK/PEPE con todos los dígitos). Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
 
@@ -183,6 +183,24 @@ Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-dev
 - Verificado con un duelo real (código de `app/src/lib`): on-chain −385 / 347 (−3,85 / +3,47 pts),
   recalculado por la UI igual; ganó el bot. SOL LONG +0,0045 % (0,45 bps) sumó +0,64 pts, que antes
   habría sido 0. Settle [`45v8SkU3…`](https://explorer.solana.com/tx/45v8SkU3ZdKyLHeVanvjqneykw1DXeEpPLQaLpFHmL2s1jhpYrkfU8uA5TsKKMR8Liy9pKL591faLXgGF1ipSK5V?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F).
+
+### Día 7 — entrega
+- Vercel: `app/vercel.json` (framework vite, `yarn install --frozen-lockfile`, `yarn build`, `dist`, cache
+  inmutable para `/assets`, headers básicos). En Vercel: Root Directory = `app`, sin variables de entorno.
+  Chunks separados `solana` / `react` / app (el chunk de Solana carga sin `Buffer` global: probado).
+  Bundle revisado: sin claves; `VITE_*` se inlinea, así que nunca poner secretos ahí.
+- Onboarding: `FundsCheck` aparece si el saldo de devnet < `MIN_SOL` (0,015; el onboarding mide 0,009562).
+  Phantom no expone su red: el saldo de devnet es la señal. Botón "Pedir 1 SOL de devnet" con
+  `requestAirdrop` sobre `rpc.magicblock.app/devnet` (llega en 1,5–2,7 s; el faucet RPC de
+  `api.devnet.solana.com` responde 410). Fallback: faucet.solana.com con botón para copiar la dirección.
+  El saldo se sondea cada 4 s mientras falte. Los errores de "sin fondos" agregan la pista.
+  Guía de 3 pasos en la portada. Probado con el build de producción en jsdom (Phantom simulada):
+  sin Phantom, portada, wallet sin SOL → airdrop real → botón de firmar habilitado.
+- `fmtPrice`: BONK/PEPE muestran todos los dígitos del entero crudo (`0,0₅18113`), antes 4 cifras.
+- README: "Try it" (URL de Vercel como placeholder `YOUR-APP`), sección de balance por volatilidad con
+  `analysis/charts/readme_decisive.svg` (`python3 analysis/readme_chart.py`), conteo de tests 27 + 9.
+- `PITCH_FACTS.md`: latencias, CU, costos y simulaciones medidos el 15 dic, con firmas de ejemplo.
+- Falta: desplegar en Vercel y reemplazar `YOUR-APP` en el README; probar en un navegador real con Phantom.
 
 ## Lecciones de devnet
 

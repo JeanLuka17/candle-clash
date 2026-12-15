@@ -5,7 +5,7 @@ import { DuelBuilder } from "./components/DuelBuilder";
 import { LiveDuel } from "./components/LiveDuel";
 import { Onboarding } from "./components/Onboarding";
 import { base, explorerTx, waitFor, type SentTx } from "./lib/chain";
-import { DUEL_PENDING_VRF, NO_DUEL } from "./lib/config";
+import { AIRDROP_SOL, DUEL_PENDING_VRF, FAUCET_URL, MIN_SOL, NO_DUEL } from "./lib/config";
 import {
   cancelPack,
   cancelPendingDuel,
@@ -33,6 +33,19 @@ type TrackedDuel = { slot: number; requestId: bigint; chipsBefore: bigint | null
 const short = (k: PublicKey) => `${k.toBase58().slice(0, 4)}…${k.toBase58().slice(-4)}`;
 const nowS = () => Math.floor(Date.now() / 1000);
 
+/** Adds a next step to errors that mean "no devnet SOL" (e.g. Phantom on Mainnet, or a new wallet). */
+const withHint = (msg: string) =>
+  /no record of a prior credit|insufficient (funds|lamports)/i.test(msg)
+    ? `${msg} — Te falta SOL en devnet: usa "Pedir 1 SOL de devnet" o ${FAUCET_URL}.`
+    : msg;
+
+/** Short reason for a failed airdrop (the RPC answers 429 when its limit is reached). */
+const airdropReason = (e: unknown) => {
+  const msg = (e as Error).message ?? String(e);
+  if (/429|limit|too many/i.test(msg)) return "límite de airdrops alcanzado, prueba en un rato";
+  return msg.length > 120 ? `${msg.slice(0, 120)}…` : msg;
+};
+
 export default function App() {
   const phantom = getPhantom();
   const [wallet, setWallet] = useState<PublicKey | null>(null);
@@ -47,6 +60,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [tracked, setTracked] = useState<TrackedDuel | null>(null);
+  const [airdropBusy, setAirdropBusy] = useState(false);
+  const [airdropError, setAirdropError] = useState<string | null>(null);
   const [now, setNow] = useState(nowS());
   const logId = useRef(0);
 
@@ -99,8 +114,50 @@ export default function App() {
     setSession(null);
     setSessionLive(false);
     setTracked(null);
+    setSol(null);
+    setAirdropError(null);
     if (wallet) refreshBase(wallet).catch((e) => setError(e.message));
   }, [wallet, refreshBase]);
+
+  // While the wallet lacks devnet SOL, follow its balance (web faucet, another tab).
+  const lowSol = sol !== null && sol < MIN_SOL;
+  useEffect(() => {
+    if (!wallet || !lowSol) return;
+    const t = setInterval(() => {
+      base.getBalance(wallet, "confirmed").then((l) => setSol(l / LAMPORTS_PER_SOL), () => {});
+    }, 4000);
+    return () => clearInterval(t);
+  }, [wallet, lowSol]);
+
+  const doAirdrop = async () => {
+    if (!wallet) return;
+    setAirdropBusy(true);
+    setAirdropError(null);
+    try {
+      const before = await base.getBalance(wallet, "confirmed");
+      const sig = await base.requestAirdrop(wallet, AIRDROP_SOL * LAMPORTS_PER_SOL);
+      const t0 = Date.now();
+      const after = await waitFor(
+        "el airdrop",
+        60,
+        async () => {
+          const b = await base.getBalance(wallet, "confirmed");
+          return b > before ? b : null;
+        },
+        1000,
+      );
+      setSol(after / LAMPORTS_PER_SOL);
+      addLog(
+        `Airdrop de ${AIRDROP_SOL} SOL de devnet en ${((Date.now() - t0) / 1000).toFixed(1)} s`,
+        { sig, network: "base", label: "airdrop" },
+        "ok",
+      );
+    } catch (e) {
+      setAirdropError(airdropReason(e));
+    } finally {
+      setAirdropBusy(false);
+    }
+  };
 
   // ------------------------------------------------------- ER state polling
   const refreshEr = useCallback(async () => {
@@ -141,7 +198,7 @@ export default function App() {
     try {
       return await fn();
     } catch (e) {
-      const msg = (e as Error).message;
+      const msg = withHint((e as Error).message);
       setError(msg);
       addLog(msg, undefined, "err");
       return null;
@@ -297,7 +354,11 @@ export default function App() {
               <a href="https://phantom.app" target="_blank" rel="noreferrer">
                 Phantom
               </a>{" "}
-              y actívale la red de pruebas (Ajustes → Configuración de desarrollador → Testnet mode, Solana Devnet).
+              y actívale la red de pruebas: Ajustes → Configuración de desarrollador → Modo testnet → Solana Devnet.
+              Luego recarga esta página.
+            </p>
+            <p className="muted small">
+              En el celular, abre esta página desde el navegador integrado de la app de Phantom.
             </p>
           </section>
         )}
@@ -309,6 +370,30 @@ export default function App() {
               Cada carta es un activo (SOL, BTC, ETH, BONK, PEPE). Elige tres, decide LONG o SHORT y enfrenta al bot
               durante 60 segundos con precios del oracle de MagicBlock dentro del Ephemeral Rollup.
             </p>
+            <p className="quickstart__time">Pruébalo en menos de 2 minutos:</p>
+            <ol className="quickstart">
+              <li>
+                <span>
+                  En Phantom, activa <strong>Modo testnet</strong> y elige <strong>Solana Devnet</strong> (Ajustes →
+                  Configuración de desarrollador).
+                </span>
+              </li>
+              <li>
+                <span>
+                  Conecta. Si no tienes SOL de devnet, un botón te da {AIRDROP_SOL} SOL gratis (o usa{" "}
+                  <a href={FAUCET_URL} target="_blank" rel="noreferrer">
+                    faucet.solana.com
+                  </a>
+                  ).
+                </span>
+              </li>
+              <li>
+                <span>
+                  Firma <strong>una vez</strong> (jugador + sesión de 24 h). Después: abre un sobre y arma un duelo de 60
+                  s, sin más ventanas de Phantom.
+                </span>
+              </li>
+            </ol>
             <button className="btn btn--primary btn--lg" onClick={connect}>
               Conectar Phantom
             </button>
@@ -319,11 +404,15 @@ export default function App() {
 
         {wallet && baseState !== null && !ready && (
           <Onboarding
+            wallet={wallet}
             baseState={baseState}
             hasPlayerOnEr={!!player}
             solBalance={sol}
             busy={busy === "onboard"}
+            airdropBusy={airdropBusy}
+            airdropError={airdropError}
             onEnter={enter}
+            onAirdrop={doAirdrop}
           />
         )}
 

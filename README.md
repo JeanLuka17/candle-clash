@@ -8,6 +8,25 @@ MagicBlock's Pricing Oracle inside an Ephemeral Rollup. Whoever deals more damag
 
 Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**. Runs on **devnet**.
 
+## Try it
+
+**Live demo: <https://YOUR-APP.vercel.app>** *(placeholder until the Vercel deploy)*
+
+About 2 minutes, all free, on devnet:
+
+1. **Phantom → Settings → Developer Settings → Testnet Mode**, network **Solana Devnet**. On mobile,
+   open the link inside Phantom's in-app browser.
+2. **Connect.** If the wallet has no devnet SOL, the app says so and offers a **"Pedir 1 SOL de devnet"**
+   button (a one-click airdrop, ~2 s), with [faucet.solana.com](https://faucet.solana.com) as a
+   fallback. Entering costs about 0.01 devnet SOL.
+3. **Sign once** ("Firmar y entrar"): creates your player (1000 chips, 3 cards), delegates it to the
+   Ephemeral Rollup and authorizes a 24 h session key. No more Phantom popups after this.
+4. **Colección → Abrir sobre** (100 chips): three cards dealt by VRF.
+5. **Duelo → pick 3 cards, LONG or SHORT each → start.** Watch the 60 s live; the crank settles it
+   on its own and the final table shows start and end price, move and damage of every card.
+
+The UI is in Spanish; the flow above names its buttons.
+
 ## The problem
 
 Trading games are either fake (simulated prices, off-chain scores) or slow and expensive (every tick
@@ -36,7 +55,7 @@ and no wallet popup per click. On plain L1 that is too slow, too costly and too 
 ## How to play
 
 1. Open the app and connect **Phantom** (enable Testnet mode → Solana Devnet). You need about
-   0.02 devnet SOL ([faucet.solana.com](https://faucet.solana.com)).
+   0.01 devnet SOL: the app airdrops 1 SOL with one click, or use [faucet.solana.com](https://faucet.solana.com).
 2. **Sign once.** You get 1000 chips and 3 common starter cards (SOL, BTC, ETH).
 3. **Collection → Open pack (100 chips).** Three cards are dealt and flipped. A card's power depends on
    its asset and rarity (see below).
@@ -67,6 +86,24 @@ anchored at ×1.00; rarity keeps the 1 : 1.25 : 1.5 : 2 ratio. Derivation, data 
 
 The program reads this table when it scores (`POWER_BPS_TABLE` in `state.rs`), not the power stored
 on the card, so cards minted earlier and the bot's cards follow it too.
+
+## Balancing by volatility
+
+With the same power for every asset, memecoins dominated: in 60 s PEPE and BONK move ~40 % more than
+SOL, BTC and ETH, so their cards decided more duels. We measured each asset's typical 60 s move
+from four sources (CoinGecko 30 d and 90 d hourly, 1 d at 5 min, and 25 minutes recorded at 1 Hz from
+the ER oracle itself), took the median factor across them, and set power ∝ 1 / typical move.
+
+![Share of duels each card decides, uniform vs balanced power](analysis/charts/readme_decisive.svg)
+
+- **Validation:** 200,000 simulated duels per table and data source, with the program's exact integer
+  math. On the real ER price windows, the share of duels each card decides goes from 22–32 % to
+  26–28 % (spread 9.8 → 2.6 percentage points). On 30 d of hourly data: 23–36 % → 26–31 %.
+- **Precision:** moves are scored in hundredths of a basis point. With whole bps, 7–15 % of cards
+  dealt 0 damage in a quiet minute; now 0–4 % (only when the feed price did not change at all), and
+  ties dropped from 3.9–4.8 % to 1.3 % (the structural floor: both decks with the same assets and calls).
+- Reproducible: `python3 analysis/volatility.py --offline` (data in `analysis/data/`), chart with
+  `python3 analysis/readme_chart.py`. Full report (Spanish): [analysis/REPORT.md](analysis/REPORT.md).
 
 ## Architecture
 
@@ -169,12 +206,17 @@ yarn dev            # http://localhost:5173
 ```
 
 Optional environment variables for the app: `VITE_BASE_RPC`, `VITE_ER_RPC`, `VITE_ER_VALIDATOR`.
+They are public (Vite inlines every `VITE_*` value into the bundle): never put a secret in them.
+
+**Deploy to Vercel:** import the repo, set **Root Directory** to `app` (Vite is detected; `app/vercel.json`
+pins install, build and output), no environment variables needed. `yarn build` in `app/` produces the
+same `dist/` locally.
 
 ```sh
 # Program
 yarn build          # IDL + SBPF v3 .so (scripts/build-sbf.sh)
-yarn test           # 26 MagicSVM integration tests (base + ER, VRF, Hydra, session keys)
-cargo test --lib --manifest-path programs/candle-clash/Cargo.toml   # 8 unit tests
+yarn test           # 27 MagicSVM integration tests (base + ER, VRF, Hydra, session keys)
+cargo test --lib --manifest-path programs/candle-clash/Cargo.toml   # 9 unit tests
 
 # End-to-end on devnet (funds a fresh player from ~/keys/devnet-dev.json)
 node app/scripts/smoke-devnet.mjs

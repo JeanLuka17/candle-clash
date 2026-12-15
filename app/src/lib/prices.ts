@@ -34,17 +34,20 @@ export const toNumber = (raw: bigint, asset: number) => Number(raw) * 10 ** EXPO
 
 const SUB = "₀₁₂₃₄₅₆₇₈₉";
 /**
- * $1 234.56 / 55.39 / 0.03483 / 0.0₄1793 (BONK, PEPE: the subscript counts the
+ * 1 234,56 / 55,3900 / 0,03483 / 0,0₅18113 (BONK, PEPE: the subscript counts the
  * zeros after the decimal point).
+ *
+ * Tiny prices show every digit of the raw feed integer, so any two different
+ * on-chain prices print differently: BONK's raw price is ~18 000 (1 tick ≈ 0,55
+ * bps) and a 4-digit mantissa made start 18 113 and end 18 116 look identical.
  */
 export function fmtPrice(raw: bigint, asset: number): string {
   const v = toNumber(raw, asset);
   if (v >= 1000) return v.toLocaleString("es", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
   if (v >= 1) return v.toLocaleString("es", { maximumFractionDigits: 4, minimumFractionDigits: 4 });
-  if (v >= 0.001) return v.toLocaleString("es", { maximumSignificantDigits: 4 });
-  const [mantissa, exp] = v.toExponential(3).split("e");
-  const zeros = -Number(exp) - 1;
-  const digits = mantissa.replace(".", ""); // 4 significant digits
+  if (v >= 0.001 || raw <= 0n) return v.toLocaleString("es", { maximumSignificantDigits: 4 });
+  const digits = raw.toString(); // value = raw × 10^exp, exp < 0
+  const zeros = -EXPONENTS[asset] - digits.length;
   const sub = String(zeros)
     .split("")
     .map((d) => SUB[Number(d)])
