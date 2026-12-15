@@ -18,4 +18,28 @@ pub enum ErrorCode {
     StalePrice,
     #[msg("math overflow")]
     MathOverflow,
+    #[msg("stake must be > 0")]
+    InvalidStake,
+    #[msg("not enough chips for this stake")]
+    InsufficientChips,
+    #[msg("pick references a missing card or has a bad direction")]
+    InvalidPick,
+    #[msg("the same card was picked twice")]
+    DuplicatePick,
+    #[msg("player already has a running duel")]
+    AlreadyInDuel,
+    #[msg("no free arena slot")]
+    NoFreeSlot,
+    #[msg("bot reserve cannot cover this stake")]
+    ReserveTooLow,
+    #[msg("invalid arena slot")]
+    InvalidSlot,
+    #[msg("duel is not running")]
+    DuelNotRunning,
+    #[msg("duel has not finished yet")]
+    DuelNotFinished,
+    #[msg("player account does not belong to this duel")]
+    WrongPlayer,
+    #[msg("signer is not allowed to do this")]
+    Unauthorized,
 }
