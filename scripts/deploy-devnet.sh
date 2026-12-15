@@ -9,8 +9,8 @@ BASE_RPC="${BASE_RPC:-https://rpc.magicblock.app/devnet}"
 WALLET="${WALLET:-$(solana config get keypair | awk '{print $NF}')}"
 PROGRAM_SO="target/deploy/candle_clash.so"
 PROGRAM_KP="target/deploy/candle_clash-keypair.json"
-# Program data rent (~1.05 SOL) + Arena rent and crank fund (~0.02) + delegation
-# deposit and fees, with margin.
+# Program data rent (~0.91 SOL for the ~354 KB v3 build) + Arena rent and crank
+# fund (~0.02) + delegation deposit and fees, with margin.
 MIN_SOL="1.2"
 
 cd "$(dirname "$0")/.."
@@ -35,8 +35,12 @@ fi
 read -r -p "Deploy to devnet and set up the Arena? [y/N] " ok
 [ "$ok" = "y" ] || { echo "aborted"; exit 1; }
 
-anchor build --ignore-keys
+# SBPFv3 build: devnet no longer accepts v0/v1/v2 deployments (see build-sbf.sh).
+bash scripts/build-sbf.sh
 yarn test
+
+# Refuse to send anything but an SBPFv3 binary.
+[ "$(od -An -t u4 -j 48 -N 4 "$PROGRAM_SO" | tr -d ' ')" = "3" ] || { echo "$PROGRAM_SO is not SBPFv3"; exit 1; }
 
 solana program deploy "$PROGRAM_SO" \
   --program-id "$PROGRAM_KP" \

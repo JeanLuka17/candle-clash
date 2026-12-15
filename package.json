@@ -3,7 +3,7 @@
     "lint:fix": "prettier --config ../../.prettierrc.json --ignore-path ../../.prettierignore --no-error-on-unmatched-pattern */*.js \"*/**/*{.js,.ts}\" -w",
     "lint": "prettier --config ../../.prettierrc.json --ignore-path ../../.prettierignore --no-error-on-unmatched-pattern */*.js \"*/**/*{.js,.ts}\" --check",
     "test": "cargo +stable test --manifest-path tests-magicsvm-rs/Cargo.toml",
-    "build": "anchor build --ignore-keys"
+    "build": "bash scripts/build-sbf.sh"
   },
   "devDependencies": {
     "prettier": "^3.5.3"
