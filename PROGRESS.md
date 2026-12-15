@@ -1,13 +1,13 @@
 # Candle Clash — Progreso
 
-Estado al 15 dic 2026 (Día 4a terminado). Especificación: [SPEC.md](SPEC.md).
+Estado al 15 dic 2026 (Día 4 terminado: session keys + frontend). Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
 
 | Qué | Valor |
 |---|---|
 | Program id | `5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC` (keypair en `target/deploy/candle_clash-keypair.json`, gitignored: **respaldarla**) |
-| ProgramData | `9McLGJBd3VVokDR8bcVTosJirTxeHH6t7wKEmkyZ5Tqf`, 354 000 bytes, SBPF v3, desplegado en el slot 533387769 |
+| ProgramData | `9McLGJBd3VVokDR8bcVTosJirTxeHH6t7wKEmkyZ5Tqf`, 380 328 bytes, SBPF v3. Deploy en el slot 533387769; upgrade con session keys en el slot 533391925 (la CLI 4.5.0 extendió la cuenta sola, costó ~0,07 SOL) |
 | Upgrade authority / pagador | `47HQ5KWdobXAbdku62Gg1cutQdPM8EWjhqNrXtWAsfrY` (`~/keys/devnet-dev.json`) |
 | Arena PDA (`[b"arena"]`) | `Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN`, delegada en el slot 533387784, `bot_reserve` 1 000 000, fondeada para la renta de 1000 cranks |
 | ER | `https://devnet-as.magicblock.app/` (validador 2.1.2) |
@@ -41,6 +41,15 @@ VRF `Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz`, Hydra ephemeral
 - El cranker público de MagicBlock (`DCuc1bsf…`) hizo el settle 0 s después del final
   del duelo (`Trigger` + `crank_settle_duel`, 43 258 CU). 77 transacciones del crank, 0 errores.
 
+Día 4 (session keys, después del upgrade):
+
+- `node app/scripts/smoke-devnet.mjs` (ahora con `SESSION=1` por defecto): `create_session_v2` en base,
+  y `open_pack` / `start_duel_vs_bot` firmados solo por la session key en el ER. El ER clona el
+  token desde base sin problema. Callback VRF del sobre en 1,9 s, settle del crank 0 s después del final.
+- El código de `app/src/lib` corrido en Node con una wallet nueva (`67mmxEDd…`): una sola transacción
+  `init_player` + `delegate_player` + `create_session_v2` (1 firma), Player en el ER en 1,3 s, sobre,
+  duelo liquidado por el crank. La renovación de sesión devolvió los 0,005 SOL de la key vieja.
+
 ## Qué hay en el programa
 
 Base: `init_player`, `delegate_player`, `init_arena(bot_reserve)`, `delegate_arena`.
@@ -48,7 +57,11 @@ ER: `read_prices`, `start_duel_vs_bot(picks, stake)`, `bot_deck_callback`,
 `crank_settle_duel(slot)`, `settle_duel(slot)`, `cancel_pending_duel(slot)`,
 `open_pack`, `open_pack_callback`, `cancel_pack`.
 
-Tests: `yarn test` (22 MagicSVM) + `cargo test --lib` en el programa (6 unitarios).
+`start_duel_vs_bot`, `open_pack`, `cancel_pack` y `cancel_pending_duel` aceptan la wallet **o** una
+session key: cuentas `signer` (firma y paga el VRF), `authority` (la wallet, sin firma) y
+`session_token` opcional (`SessionTokenV2`, `#[session_auth_or]`).
+
+Tests: `yarn test` (26 MagicSVM, 4 de session keys) + `cargo test --lib` en el programa (6 unitarios).
 Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-devnet.sh`.
 
 ## Decisiones tomadas
@@ -85,6 +98,17 @@ Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-dev
 - El crank empieza 2 s antes del final y corre cada 20 slots, 75 veces (se midieron 100 slots/s en el ER).
 - `bot_deck` mezcla los 32 bytes en secuencia (un XOR simple anulaba bloques iguales; lo encontró una prueba de mutación).
 
+### Día 4 — session keys y frontend
+- Session keys V2 de `session-keys` 3.1.1 (V1 se puede revocar por cualquiera). Token ligado a
+  programa + session key + wallet; caduca on-chain. Validez 24 h, top-up de 0,005 SOL para la key.
+- El token vive en base; el ER lo clona como cuenta de solo lectura. No hace falta delegarlo.
+- El frontend junta init + delegate + sesión en **una** transacción. Al renovar la sesión, la key
+  vieja firma una transferencia de su saldo de vuelta a la wallet en esa misma transacción.
+- La session key se guarda en `localStorage` por wallet (es una hot key temporal, solo vale para este programa).
+- Frontend sin wallet-adapter: Phantom directo (`window.phantom.solana`). La wallet firma antes que
+  las keypairs locales. Sin Anchor `Program`: `BorshCoder` + IDL, como el smoke test.
+- `app/src/idl/candle_clash.json` es copia de `target/idl/`: copiarla de nuevo tras cada build.
+
 ## Lecciones de devnet
 
 1. **SBPF v3 obligatorio.** Devnet (Agave 4.5.0) activó `disable_sbpf_v0_v1_v2_deployment`
@@ -109,11 +133,11 @@ Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-dev
 
 ## Pendientes
 
-- **Día 4 — frontend:** wallet (Phantom, devnet), session keys (`start_duel_vs_bot` y
-  `open_pack` exigen hoy la firma de la wallet), colección y armado del duelo. Reemplazar
-  `app/src/idl/binary_prediction.json` y `app/src/lib/binaryPrediction.ts`. Reusar el envío
-  con fee de prioridad y reenvío del smoke test.
-- **Día 5:** pantalla de duelo en vivo y animación de sobres.
+- **Día 5:** pantalla de duelo en vivo (hoy `DuelStatus.tsx` muestra lo mínimo: cuenta regresiva,
+  mazos y resultado). Leer los feeds en el ER para el mini-gráfico. La animación de sobres ya está.
+- Frontend: probado con el código de `src/lib` en Node; falta probarlo a mano en el navegador con Phantom.
+- Revocar la sesión on-chain (`revoke_session_v2`) desde la UI; hoy "olvidar sesión" solo la borra del navegador.
+- Bundle de 578 KB (Anchor completo por `BorshCoder`): code-split si molesta.
 - **`commit_player`** con `MagicIntentBundleBuilder`: commit cada pocos duelos o al cerrar
   sesión (el commit 11 sin fee-vault falla).
 - **Cerrar cranks agotados:** cada uno retiene unos 15 600 lamports de renta en la Arena

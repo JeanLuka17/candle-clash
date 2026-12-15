@@ -1,0 +1,1885 @@
+{
+  "address": "5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC",
+  "metadata": {
+    "name": "candle_clash",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Candle Clash: card duels powered by live MagicBlock Pricing Oracle feeds"
+  },
+  "instructions": [
+    {
+      "name": "bot_deck_callback",
+      "docs": [
+        "ER, VRF callback (authenticated by `#[vrf_callback]`). Builds the bot",
+        "deck from the randomness, reads start prices NOW (the duel starts here)",
+        "and creates the Hydra crank that settles it after `duration_s`."
+      ],
+      "discriminator": [
+        198,
+        219,
+        125,
+        125,
+        133,
+        4,
+        87,
+        61
+      ],
+      "accounts": [
+        {
+          "name": "vrf_program_identity",
+          "docs": [
+            "Scoped VRF identity PDA, bound to this program. Its presence as a signer proves",
+            "the callback was issued by the VRF program for this program."
+          ],
+          "signer": true,
+          "address": "62vstjzCJhNiPm5nPFpVdgZsyvCCirzMqNezxYWMhtpE"
+        },
+        {
+          "name": "arena",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  114,
+                  101,
+                  110,
+                  97
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "feeds",
+          "accounts": [
+            {
+              "name": "sol_feed"
+            },
+            {
+              "name": "btc_feed"
+            },
+            {
+              "name": "eth_feed"
+            },
+            {
+              "name": "bonk_feed"
+            },
+            {
+              "name": "pepe_feed"
+            }
+          ]
+        },
+        {
+          "name": "crank",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "address": "MagicVau1t999999999999999999999999999999999"
+        },
+        {
+          "name": "magic_program",
+          "address": "Magic11111111111111111111111111111111111111"
+        },
+        {
+          "name": "hydra_program",
+          "address": "eHyd5BU8QffvHi4GnXwxrK4WpS7pM2x9UGKHBWii7mf"
+        }
+      ],
+      "args": [
+        {
+          "name": "randomness",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "slot",
+          "type": "u8"
+        },
+        {
+          "name": "request_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "cancel_pack",
+      "docs": [
+        "ER. Refunds a pack whose VRF callback has not arrived after `VRF_TIMEOUT_S`."
+      ],
+      "discriminator": [
+        224,
+        49,
+        190,
+        125,
+        180,
+        122,
+        24,
+        108
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The wallet, or a session key the wallet authorized (pays the VRF request)."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "authority",
+          "docs": [
+            "(checked by `session_auth_or`), and binds the Player PDA below."
+          ],
+          "relations": [
+            "player"
+          ]
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "session_token",
+          "optional": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "cancel_pending_duel",
+      "docs": [
+        "ER. The player gets both stakes back if the bot-deck VRF callback has",
+        "not arrived `VRF_TIMEOUT_S` after the request. A late callback then fails."
+      ],
+      "discriminator": [
+        57,
+        204,
+        65,
+        222,
+        124,
+        134,
+        149,
+        50
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The wallet, or a session key the wallet authorized (pays the VRF request)."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "authority",
+          "docs": [
+            "(checked by `session_auth_or`), and binds the Player PDA below."
+          ],
+          "relations": [
+            "player"
+          ]
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "arena",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  114,
+                  101,
+                  110,
+                  97
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "session_token",
+          "optional": true
+        }
+      ],
+      "args": [
+        {
+          "name": "slot",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "crank_settle_duel",
+      "docs": [
+        "ER, run only by this duel's Hydra crank. Settles once the duel is over;",
+        "earlier runs (and runs after it is resolved) are no-ops so the crank can",
+        "fire on a slot schedule without knowing the exact slot time."
+      ],
+      "discriminator": [
+        139,
+        247,
+        180,
+        125,
+        226,
+        143,
+        194,
+        196
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player.authority",
+                "account": "Player"
+              }
+            ]
+          }
+        },
+        {
+          "name": "arena",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  114,
+                  101,
+                  110,
+                  97
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "feeds",
+          "accounts": [
+            {
+              "name": "sol_feed"
+            },
+            {
+              "name": "btc_feed"
+            },
+            {
+              "name": "eth_feed"
+            },
+            {
+              "name": "bonk_feed"
+            },
+            {
+              "name": "pepe_feed"
+            }
+          ]
+        },
+        {
+          "name": "instructions_sysvar",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "slot",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "delegate_arena",
+      "docs": [
+        "Base layer, once. Only the arena authority may delegate it (and pick the validator)."
+      ],
+      "discriminator": [
+        216,
+        55,
+        214,
+        212,
+        195,
+        162,
+        39,
+        100
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "buffer_arena",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "arena"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                70,
+                113,
+                14,
+                183,
+                235,
+                252,
+                175,
+                53,
+                26,
+                43,
+                116,
+                5,
+                65,
+                201,
+                82,
+                30,
+                28,
+                97,
+                177,
+                231,
+                145,
+                55,
+                132,
+                233,
+                86,
+                180,
+                133,
+                56,
+                34,
+                250,
+                189,
+                209
+              ]
+            }
+          }
+        },
+        {
+          "name": "delegation_record_arena",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "arena"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "delegation_metadata_arena",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110,
+                  45,
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "arena"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "arena",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  114,
+                  101,
+                  110,
+                  97
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner_program",
+          "address": "5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC"
+        },
+        {
+          "name": "delegation_program",
+          "address": "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "delegate_player",
+      "docs": [
+        "Base layer. Delegates the caller's Player PDA to the ER.",
+        "Optional remaining account: the ER validator identity to pin."
+      ],
+      "discriminator": [
+        235,
+        159,
+        245,
+        102,
+        161,
+        199,
+        254,
+        89
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "buffer_player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                70,
+                113,
+                14,
+                183,
+                235,
+                252,
+                175,
+                53,
+                26,
+                43,
+                116,
+                5,
+                65,
+                201,
+                82,
+                30,
+                28,
+                97,
+                177,
+                231,
+                145,
+                55,
+                132,
+                233,
+                86,
+                180,
+                133,
+                56,
+                34,
+                250,
+                189,
+                209
+              ]
+            }
+          }
+        },
+        {
+          "name": "delegation_record_player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "delegation_metadata_player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110,
+                  45,
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "delegation_program"
+            }
+          }
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner_program",
+          "address": "5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC"
+        },
+        {
+          "name": "delegation_program",
+          "address": "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "init_arena",
+      "docs": [
+        "Base layer, once. Creates the shared Arena with a bot chip reserve and",
+        "funds it with the ephemeral rent of `CRANK_FUNDED_DUELS` settle cranks",
+        "(the delegated Arena sponsors every duel's crank on the ER)."
+      ],
+      "discriminator": [
+        24,
+        246,
+        252,
+        176,
+        155,
+        175,
+        123,
+        124
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "arena",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  114,
+                  101,
+                  110,
+                  97
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "bot_reserve",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "init_player",
+      "docs": [
+        "Base layer. Creates the Player PDA with 1000 chips and three common",
+        "starter cards (SOL, BTC, ETH)."
+      ],
+      "discriminator": [
+        114,
+        27,
+        219,
+        144,
+        50,
+        15,
+        228,
+        66
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "open_pack",
+      "docs": [
+        "ER. Charges `PACK_PRICE` chips and requests VRF; the cards are created",
+        "by `open_pack_callback`."
+      ],
+      "discriminator": [
+        75,
+        203,
+        144,
+        65,
+        63,
+        253,
+        103,
+        85
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The wallet, or a session key the wallet authorized (pays the VRF request)."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "authority",
+          "docs": [
+            "(checked by `session_auth_or`), and binds the Player PDA below."
+          ],
+          "relations": [
+            "player"
+          ]
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "oracle_queue",
+          "writable": true,
+          "address": "5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc"
+        },
+        {
+          "name": "session_token",
+          "optional": true
+        },
+        {
+          "name": "program_identity",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  100,
+                  101,
+                  110,
+                  116,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vrf_program",
+          "address": "Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz"
+        },
+        {
+          "name": "slot_hashes",
+          "address": "SysvarS1otHashes111111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "open_pack_callback",
+      "docs": [
+        "ER, VRF callback. Adds 3 cards (rarity 70/22/7/1 %) to the collection."
+      ],
+      "discriminator": [
+        117,
+        166,
+        87,
+        244,
+        183,
+        115,
+        232,
+        69
+      ],
+      "accounts": [
+        {
+          "name": "vrf_program_identity",
+          "docs": [
+            "Scoped VRF identity PDA, bound to this program. Its presence as a signer proves",
+            "the callback was issued by the VRF program for this program."
+          ],
+          "signer": true,
+          "address": "62vstjzCJhNiPm5nPFpVdgZsyvCCirzMqNezxYWMhtpE"
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player.authority",
+                "account": "Player"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "randomness",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "request_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "process_undelegation",
+      "discriminator": [
+        196,
+        28,
+        41,
+        206,
+        48,
+        37,
+        51,
+        167
+      ],
+      "accounts": [
+        {
+          "name": "base_account",
+          "writable": true
+        },
+        {
+          "name": "buffer",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  110,
+                  100,
+                  101,
+                  108,
+                  101,
+                  103,
+                  97,
+                  116,
+                  101,
+                  45,
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "base_account"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                181,
+                183,
+                0,
+                225,
+                242,
+                87,
+                58,
+                192,
+                204,
+                6,
+                34,
+                1,
+                52,
+                74,
+                207,
+                151,
+                184,
+                53,
+                6,
+                235,
+                140,
+                229,
+                25,
+                152,
+                204,
+                98,
+                126,
+                24,
+                147,
+                128,
+                167,
+                62
+              ]
+            }
+          }
+        },
+        {
+          "name": "payer",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "account_seeds",
+          "type": {
+            "vec": "bytes"
+          }
+        }
+      ]
+    },
+    {
+      "name": "read_prices",
+      "docs": [
+        "ER only. Reads and validates the five oracle feeds and returns the raw",
+        "prices in asset order (SOL, BTC, ETH, BONK, PEPE)."
+      ],
+      "discriminator": [
+        88,
+        203,
+        0,
+        170,
+        234,
+        228,
+        182,
+        85
+      ],
+      "accounts": [
+        {
+          "name": "feeds",
+          "accounts": [
+            {
+              "name": "sol_feed"
+            },
+            {
+              "name": "btc_feed"
+            },
+            {
+              "name": "eth_feed"
+            },
+            {
+              "name": "bonk_feed"
+            },
+            {
+              "name": "pepe_feed"
+            }
+          ]
+        }
+      ],
+      "args": [],
+      "returns": {
+        "array": [
+          "i64",
+          5
+        ]
+      }
+    },
+    {
+      "name": "settle_duel",
+      "docs": [
+        "ER. Manual fallback, callable by anyone, if the crank did not run.",
+        "Within the grace window it scores normally; after it the duel is void."
+      ],
+      "discriminator": [
+        148,
+        90,
+        251,
+        130,
+        217,
+        144,
+        190,
+        239
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "docs": [
+            "Anyone (player, frontend, crank) may settle."
+          ],
+          "signer": true
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player.authority",
+                "account": "Player"
+              }
+            ]
+          }
+        },
+        {
+          "name": "arena",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  114,
+                  101,
+                  110,
+                  97
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "feeds",
+          "accounts": [
+            {
+              "name": "sol_feed"
+            },
+            {
+              "name": "btc_feed"
+            },
+            {
+              "name": "eth_feed"
+            },
+            {
+              "name": "bonk_feed"
+            },
+            {
+              "name": "pepe_feed"
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "slot",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "start_duel_vs_bot",
+      "docs": [
+        "ER. Locks `stake` chips (and the same from the bot reserve), reserves a",
+        "slot and requests VRF. The duel does NOT start here: no prices are read",
+        "until `bot_deck_callback` delivers the randomness. Returns the slot."
+      ],
+      "discriminator": [
+        105,
+        93,
+        252,
+        150,
+        15,
+        137,
+        64,
+        92
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The wallet, or a session key the wallet authorized (pays the VRF request)."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "authority",
+          "docs": [
+            "(checked by `session_auth_or`), and binds the Player PDA below."
+          ],
+          "relations": [
+            "player"
+          ]
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "arena",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  114,
+                  101,
+                  110,
+                  97
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "oracle_queue",
+          "writable": true,
+          "address": "5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc"
+        },
+        {
+          "name": "session_token",
+          "optional": true
+        },
+        {
+          "name": "program_identity",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  100,
+                  101,
+                  110,
+                  116,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vrf_program",
+          "address": "Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz"
+        },
+        {
+          "name": "slot_hashes",
+          "address": "SysvarS1otHashes111111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "picks",
+          "type": {
+            "array": [
+              {
+                "defined": {
+                  "name": "Pick"
+                }
+              },
+              3
+            ]
+          }
+        },
+        {
+          "name": "stake",
+          "type": "u64"
+        }
+      ],
+      "returns": "u8"
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Arena",
+      "discriminator": [
+        243,
+        215,
+        44,
+        44,
+        231,
+        211,
+        232,
+        168
+      ]
+    },
+    {
+      "name": "Player",
+      "discriminator": [
+        205,
+        222,
+        112,
+        7,
+        165,
+        155,
+        206,
+        218
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "InvalidAsset",
+      "msg": "unknown asset id"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidPriceFeed",
+      "msg": "price feed account does not match the expected oracle feed"
+    },
+    {
+      "code": 6002,
+      "name": "InvalidPriceFeedOwner",
+      "msg": "price feed account is not owned by the pricing oracle (base-layer copy? read it on the ER)"
+    },
+    {
+      "code": 6003,
+      "name": "InvalidPriceFeedData",
+      "msg": "price feed account could not be decoded"
+    },
+    {
+      "code": 6004,
+      "name": "PriceNotPosted",
+      "msg": "price feed has never been posted by the republisher"
+    },
+    {
+      "code": 6005,
+      "name": "InvalidPrice",
+      "msg": "price must be positive"
+    },
+    {
+      "code": 6006,
+      "name": "StalePrice",
+      "msg": "price is stale"
+    },
+    {
+      "code": 6007,
+      "name": "MathOverflow",
+      "msg": "math overflow"
+    },
+    {
+      "code": 6008,
+      "name": "InvalidStake",
+      "msg": "stake must be > 0"
+    },
+    {
+      "code": 6009,
+      "name": "InsufficientChips",
+      "msg": "not enough chips for this stake"
+    },
+    {
+      "code": 6010,
+      "name": "InvalidPick",
+      "msg": "pick references a missing card or has a bad direction"
+    },
+    {
+      "code": 6011,
+      "name": "DuplicatePick",
+      "msg": "the same card was picked twice"
+    },
+    {
+      "code": 6012,
+      "name": "AlreadyInDuel",
+      "msg": "player already has a running duel"
+    },
+    {
+      "code": 6013,
+      "name": "NoFreeSlot",
+      "msg": "no free arena slot"
+    },
+    {
+      "code": 6014,
+      "name": "ReserveTooLow",
+      "msg": "bot reserve cannot cover this stake"
+    },
+    {
+      "code": 6015,
+      "name": "InvalidSlot",
+      "msg": "invalid arena slot"
+    },
+    {
+      "code": 6016,
+      "name": "DuelNotRunning",
+      "msg": "duel is not running"
+    },
+    {
+      "code": 6017,
+      "name": "DuelNotFinished",
+      "msg": "duel has not finished yet"
+    },
+    {
+      "code": 6018,
+      "name": "WrongPlayer",
+      "msg": "player account does not belong to this duel"
+    },
+    {
+      "code": 6019,
+      "name": "Unauthorized",
+      "msg": "signer is not allowed to do this"
+    },
+    {
+      "code": 6020,
+      "name": "DuelNotPending",
+      "msg": "duel is not waiting for randomness"
+    },
+    {
+      "code": 6021,
+      "name": "RequestMismatch",
+      "msg": "VRF callback does not match the pending request"
+    },
+    {
+      "code": 6022,
+      "name": "InvalidCrank",
+      "msg": "crank account does not match the expected PDA"
+    },
+    {
+      "code": 6023,
+      "name": "PackPending",
+      "msg": "a pack is already being opened"
+    },
+    {
+      "code": 6024,
+      "name": "NoPackPending",
+      "msg": "no pack is being opened"
+    },
+    {
+      "code": 6025,
+      "name": "CollectionFull",
+      "msg": "collection is full"
+    },
+    {
+      "code": 6026,
+      "name": "VrfNotTimedOut",
+      "msg": "VRF request has not timed out yet"
+    }
+  ],
+  "types": [
+    {
+      "name": "Arena",
+      "docs": [
+        "Shared duel table. PDA seeds: [b\"arena\"]. Created and delegated once on base,",
+        "so the ER never has to create accounts during play."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "bot_reserve",
+            "docs": [
+              "Chips the bot pays out from (and collects into)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "nonce",
+            "docs": [
+              "Incremented per duel; feeds the deterministic bot seed."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "duels",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "DuelSlot"
+                  }
+                },
+                8
+              ]
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Card",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "asset",
+            "type": "u8"
+          },
+          {
+            "name": "rarity",
+            "docs": [
+              "0 common, 1 rare, 2 epic, 3 legendary."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "power_bps",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DuelSlot",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "status",
+            "type": "u8"
+          },
+          {
+            "name": "player_a",
+            "type": "pubkey"
+          },
+          {
+            "name": "player_b",
+            "docs": [
+              "`Pubkey::default()` when the rival is the bot."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "deck_a",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "Pick"
+                  }
+                },
+                3
+              ]
+            }
+          },
+          {
+            "name": "deck_b",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "Pick"
+                  }
+                },
+                3
+              ]
+            }
+          },
+          {
+            "name": "cards_a",
+            "docs": [
+              "Snapshot of the picked cards at start, so scoring never depends on the",
+              "live collection (and the bot, which has no Player account, has cards)."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "Card"
+                  }
+                },
+                3
+              ]
+            }
+          },
+          {
+            "name": "cards_b",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "Card"
+                  }
+                },
+                3
+              ]
+            }
+          },
+          {
+            "name": "stake",
+            "type": "u64"
+          },
+          {
+            "name": "start_price",
+            "type": {
+              "array": [
+                "i64",
+                5
+              ]
+            }
+          },
+          {
+            "name": "start_ts",
+            "docs": [
+              "While PENDING_VRF: request time. From the callback on: duel start time."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "duration_s",
+            "type": "u16"
+          },
+          {
+            "name": "score_a",
+            "type": "i64"
+          },
+          {
+            "name": "score_b",
+            "type": "i64"
+          },
+          {
+            "name": "winner",
+            "docs": [
+              "0 tie, 1 player A, 2 player B / bot, 3 void. Valid when status == RESOLVED."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "request_id",
+            "docs": [
+              "VRF request id (Arena.nonce at request); the callback must match it."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "crank",
+            "docs": [
+              "Hydra crank allowed to settle this duel."
+            ],
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pick",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "card_idx",
+            "docs": [
+              "Index into the owner's `Player.cards` (for the bot: into `DuelSlot.cards_b`)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "direction",
+            "docs": [
+              "+1 LONG, -1 SHORT."
+            ],
+            "type": "i8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Player",
+      "docs": [
+        "Per-player state. PDA seeds: [b\"player\", authority].",
+        "Created on the base layer; later delegated to the ER for duels and packs."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "chips",
+            "type": "u64"
+          },
+          {
+            "name": "cards",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "Card"
+                  }
+                },
+                16
+              ]
+            }
+          },
+          {
+            "name": "card_count",
+            "type": "u8"
+          },
+          {
+            "name": "wins",
+            "type": "u32"
+          },
+          {
+            "name": "losses",
+            "type": "u32"
+          },
+          {
+            "name": "duels_played",
+            "type": "u32"
+          },
+          {
+            "name": "pending_pack",
+            "docs": [
+              "A VRF pack request is in flight; set by open_pack, cleared by its callback."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "active_slot",
+            "docs": [
+              "Arena slot of the player's running duel, or `NO_DUEL`."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "pack_request_id",
+            "docs": [
+              "Id of the last pack VRF request; the callback must match it."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "pack_requested_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SessionTokenV2",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "target_program",
+            "type": "pubkey"
+          },
+          {
+            "name": "session_signer",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_payer",
+            "type": "pubkey"
+          },
+          {
+            "name": "valid_until",
+            "type": "i64"
+          }
+        ]
+      }
+    }
+  ]
+}

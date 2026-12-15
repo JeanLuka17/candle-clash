@@ -2,7 +2,9 @@
 //
 //   node app/scripts/smoke-devnet.mjs
 //   env: BASE_RPC, ER_RPC, WALLET (funder), FUND_SOL (default 0.03, max 0.05),
-//        PLAYER_KEYPAIR (reuse a player instead of creating one), STAKE (default 50)
+//        PLAYER_KEYPAIR (reuse a player instead of creating one), STAKE (default 50),
+//        SESSION (default 1: open_pack / start_duel_vs_bot signed by a session key
+//        the player authorizes once; 0: signed by the player wallet)
 //
 // Flow: fund player -> init_player + delegate_player (base) -> open_pack (ER,
 // wait real VRF callback) -> start_duel_vs_bot (ER, wait VRF callback) -> wait
@@ -59,6 +61,11 @@ const WINNER = { 0: "tie", 1: "player", 2: "bot", 3: "void" };
 const DUEL_DURATION_S = 60;
 const SETTLE_GRACE_S = 10;
 
+const USE_SESSION = (process.env.SESSION ?? "1") !== "0";
+const SESSION_PROGRAM = new PublicKey("KeyspM2ssCJbqUhQ4k7sveSiY4WjnYsrXkC8oDbwde5");
+const SESSION_TOPUP_LAMPORTS = 5_000_000;
+const sessionIdl = JSON.parse(fs.readFileSync(path.join(here, "../src/idl/gpl_session.json"), "utf8"));
+const sessionCoder = new BorshCoder(sessionIdl);
 const idl = JSON.parse(fs.readFileSync(path.join(root, "target/idl/candle_clash.json"), "utf8"));
 const coder = new BorshCoder(idl);
 const programId = new PublicKey(idl.address);
@@ -84,7 +91,8 @@ function metas(defs, given, prefix = "") {
   return defs.flatMap((a) => {
     const name = prefix + a.name;
     if (a.accounts) return metas(a.accounts, given, `${name}.`);
-    const key = given[name] ?? (a.address && new PublicKey(a.address));
+    // An absent optional account (session_token) is passed as the program id.
+    const key = given[name] ?? (a.address && new PublicKey(a.address)) ?? (a.optional && programId);
     if (!key) throw new Error(`missing account ${name}`);
     return [{ pubkey: key, isSigner: !!a.signer, isWritable: !!a.writable }];
   });
@@ -260,6 +268,45 @@ await waitFor("player cloned to the ER", 60, async () => {
   const a = await er.getAccountInfo(playerPda, "confirmed");
   return a?.owner.equals(programId);
 });
+// 2b) One wallet signature authorizes a session key for the ER instructions.
+let actor = player;
+let sessionAccounts = {};
+if (USE_SESSION) {
+  const session = Keypair.generate();
+  const token = pda(
+    [Buffer.from("session_token_v2"), programId.toBuffer(), session.publicKey.toBuffer(), player.publicKey.toBuffer()],
+    SESSION_PROGRAM,
+  );
+  const validUntil = Math.floor(Date.now() / 1000) + 3600;
+  await send(
+    base,
+    [player, session],
+    [
+      new TransactionInstruction({
+        programId: SESSION_PROGRAM,
+        keys: [
+          { pubkey: token, isSigner: false, isWritable: true },
+          { pubkey: session.publicKey, isSigner: true, isWritable: true },
+          { pubkey: player.publicKey, isSigner: true, isWritable: true },
+          { pubkey: player.publicKey, isSigner: true, isWritable: false },
+          { pubkey: programId, isSigner: false, isWritable: false },
+          { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+        ],
+        data: sessionCoder.instruction.encode("create_session_v2", {
+          top_up: true,
+          valid_until: new BN(validUntil),
+          lamports: new BN(SESSION_TOPUP_LAMPORTS),
+        }),
+      }),
+    ],
+    "create_session_v2 (base)",
+  );
+  log(`session key ${session.publicKey.toBase58()}, token ${token.toBase58()}`);
+  actor = session;
+  sessionAccounts = { session_token: token };
+}
+const asActor = { signer: actor.publicKey, authority: player.publicKey, ...sessionAccounts };
+
 let p = (await decode(er, "Player", playerPda)).data;
 log(`player on ER: ${num(p.chips)} chips, ${p.card_count} cards: ${p.cards.slice(0, p.card_count).map(fmtCard).join(", ")}`);
 
@@ -267,7 +314,7 @@ log(`player on ER: ${num(p.chips)} chips, ${p.card_count} cards: ${p.cards.slice
 if (p.card_count + 3 <= 16 && BigInt(num(p.chips)) >= 100n) {
   const before = p.card_count;
   const sentAt = Date.now();
-  await send(er, [player], [ix("open_pack", { authority: player.publicKey, player: playerPda, program_identity: programIdentity })], "open_pack (ER)");
+  await send(er, [actor], [ix("open_pack", { ...asActor, player: playerPda, program_identity: programIdentity })], `open_pack (ER${USE_SESSION ? ", session key" : ""})`);
   p = await waitFor("pack VRF callback", 90, async () => {
     const d = (await decode(er, "Player", playerPda)).data;
     return !d.pending_pack && d.card_count > before ? d : null;
@@ -287,15 +334,15 @@ const chipsBefore = BigInt(num(p.chips));
 const duelSentAt = Date.now();
 await send(
   er,
-  [player],
+  [actor],
   [
     ix(
       "start_duel_vs_bot",
-      { authority: player.publicKey, player: playerPda, arena, program_identity: programIdentity },
+      { ...asActor, player: playerPda, arena, program_identity: programIdentity },
       { picks, stake: new BN(STAKE.toString()) },
     ),
   ],
-  `start_duel_vs_bot stake=${STAKE} (ER)`,
+  `start_duel_vs_bot stake=${STAKE} (ER${USE_SESSION ? ", session key" : ""})`,
 );
 p = (await decode(er, "Player", playerPda)).data;
 const slot = p.active_slot;

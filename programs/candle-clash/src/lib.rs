@@ -15,6 +15,7 @@ use ephemeral_rollups_sdk::vrf::instructions::{
 use ephemeral_rollups_sdk::vrf::types::SerializableAccountMeta;
 use hydra_api::instruction::{SchedMeta, ScheduledIx};
 use hydra_api::state::{crank_account_size, region_len_for};
+use session_keys::{session_auth_or, Session, SessionError, SessionTokenV2};
 
 pub mod duel;
 mod error;
@@ -212,6 +213,10 @@ pub mod candle_clash {
     /// ER. Locks `stake` chips (and the same from the bot reserve), reserves a
     /// slot and requests VRF. The duel does NOT start here: no prices are read
     /// until `bot_deck_callback` delivers the randomness. Returns the slot.
+    #[session_auth_or(
+        ctx.accounts.authority.key() == ctx.accounts.signer.key(),
+        ErrorCode::Unauthorized
+    )]
     pub fn start_duel_vs_bot(
         ctx: Context<StartDuelVsBot>,
         picks: [Pick; DECK_SIZE],
@@ -298,7 +303,7 @@ pub mod candle_clash {
         ]);
         let ix = create_request_randomness_ix_const(
             RequestRandomnessParams {
-                payer: ctx.accounts.authority.key(),
+                payer: ctx.accounts.signer.key(),
                 oracle_queue: ctx.accounts.oracle_queue.key(),
                 callback_program_id: crate::ID,
                 callback_discriminator: instruction::BotDeckCallback::DISCRIMINATOR.to_vec(),
@@ -309,7 +314,7 @@ pub mod candle_clash {
             PROGRAM_IDENTITY,
         );
         ctx.accounts
-            .invoke_signed_vrf(&ctx.accounts.authority.to_account_info(), &ix)?;
+            .invoke_signed_vrf(&ctx.accounts.signer.to_account_info(), &ix)?;
         msg!(
             "duel requested slot={} request={} stake={}",
             idx,
@@ -439,6 +444,10 @@ pub mod candle_clash {
 
     /// ER. The player gets both stakes back if the bot-deck VRF callback has
     /// not arrived `VRF_TIMEOUT_S` after the request. A late callback then fails.
+    #[session_auth_or(
+        ctx.accounts.authority.key() == ctx.accounts.signer.key(),
+        ErrorCode::Unauthorized
+    )]
     pub fn cancel_pending_duel(ctx: Context<CancelPendingDuel>, slot: u8) -> Result<()> {
         let idx = slot as usize;
         require!(idx < ARENA_SLOTS, ErrorCode::InvalidSlot);
@@ -469,6 +478,10 @@ pub mod candle_clash {
 
     /// ER. Charges `PACK_PRICE` chips and requests VRF; the cards are created
     /// by `open_pack_callback`.
+    #[session_auth_or(
+        ctx.accounts.authority.key() == ctx.accounts.signer.key(),
+        ErrorCode::Unauthorized
+    )]
     pub fn open_pack(ctx: Context<OpenPack>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let (request_id, authority) = {
@@ -491,7 +504,7 @@ pub mod candle_clash {
 
         let ix = create_request_randomness_ix_const(
             RequestRandomnessParams {
-                payer: ctx.accounts.authority.key(),
+                payer: ctx.accounts.signer.key(),
                 oracle_queue: ctx.accounts.oracle_queue.key(),
                 callback_program_id: crate::ID,
                 callback_discriminator: instruction::OpenPackCallback::DISCRIMINATOR.to_vec(),
@@ -502,7 +515,7 @@ pub mod candle_clash {
             PROGRAM_IDENTITY,
         );
         ctx.accounts
-            .invoke_signed_vrf(&ctx.accounts.authority.to_account_info(), &ix)?;
+            .invoke_signed_vrf(&ctx.accounts.signer.to_account_info(), &ix)?;
         msg!("pack requested request={}", request_id);
         Ok(())
     }
@@ -531,6 +544,10 @@ pub mod candle_clash {
     }
 
     /// ER. Refunds a pack whose VRF callback has not arrived after `VRF_TIMEOUT_S`.
+    #[session_auth_or(
+        ctx.accounts.authority.key() == ctx.accounts.signer.key(),
+        ErrorCode::Unauthorized
+    )]
     pub fn cancel_pack(ctx: Context<CancelPack>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let player = &mut ctx.accounts.player;
@@ -635,10 +652,14 @@ pub struct ReadPrices<'info> {
 }
 
 #[vrf]
-#[derive(Accounts)]
+#[derive(Accounts, Session)]
 pub struct StartDuelVsBot<'info> {
+    /// The wallet, or a session key the wallet authorized (pays the VRF request).
     #[account(mut)]
-    pub authority: Signer<'info>,
+    pub signer: Signer<'info>,
+    /// CHECK: the player's wallet; equals `signer` or is the session token's authority
+    /// (checked by `session_auth_or`), and binds the Player PDA below.
+    pub authority: UncheckedAccount<'info>,
     #[account(
         mut,
         seeds = [PLAYER_SEED, authority.key().as_ref()],
@@ -651,6 +672,8 @@ pub struct StartDuelVsBot<'info> {
     /// CHECK: delegated VRF queue (the request runs on the ER).
     #[account(mut, address = DEFAULT_EPHEMERAL_QUEUE)]
     pub oracle_queue: UncheckedAccount<'info>,
+    #[session(signer = signer, authority = authority.key())]
+    pub session_token: Option<Account<'info, SessionTokenV2>>,
 }
 
 /// Account order after `vrf_program_identity` must match the request metas.
@@ -687,9 +710,14 @@ pub struct CrankSettleDuel<'info> {
     pub instructions_sysvar: UncheckedAccount<'info>,
 }
 
-#[derive(Accounts)]
+#[derive(Accounts, Session)]
 pub struct CancelPendingDuel<'info> {
-    pub authority: Signer<'info>,
+    /// The wallet, or a session key the wallet authorized (pays the VRF request).
+    #[account(mut)]
+    pub signer: Signer<'info>,
+    /// CHECK: the player's wallet; equals `signer` or is the session token's authority
+    /// (checked by `session_auth_or`), and binds the Player PDA below.
+    pub authority: UncheckedAccount<'info>,
     #[account(
         mut,
         seeds = [PLAYER_SEED, authority.key().as_ref()],
@@ -699,13 +727,19 @@ pub struct CancelPendingDuel<'info> {
     pub player: Account<'info, Player>,
     #[account(mut, seeds = [ARENA_SEED], bump = arena.bump)]
     pub arena: Box<Account<'info, Arena>>,
+    #[session(signer = signer, authority = authority.key())]
+    pub session_token: Option<Account<'info, SessionTokenV2>>,
 }
 
 #[vrf]
-#[derive(Accounts)]
+#[derive(Accounts, Session)]
 pub struct OpenPack<'info> {
+    /// The wallet, or a session key the wallet authorized (pays the VRF request).
     #[account(mut)]
-    pub authority: Signer<'info>,
+    pub signer: Signer<'info>,
+    /// CHECK: the player's wallet; equals `signer` or is the session token's authority
+    /// (checked by `session_auth_or`), and binds the Player PDA below.
+    pub authority: UncheckedAccount<'info>,
     #[account(
         mut,
         seeds = [PLAYER_SEED, authority.key().as_ref()],
@@ -716,6 +750,8 @@ pub struct OpenPack<'info> {
     /// CHECK: delegated VRF queue (the request runs on the ER).
     #[account(mut, address = DEFAULT_EPHEMERAL_QUEUE)]
     pub oracle_queue: UncheckedAccount<'info>,
+    #[session(signer = signer, authority = authority.key())]
+    pub session_token: Option<Account<'info, SessionTokenV2>>,
 }
 
 #[vrf_callback]
@@ -725,9 +761,14 @@ pub struct OpenPackCallback<'info> {
     pub player: Account<'info, Player>,
 }
 
-#[derive(Accounts)]
+#[derive(Accounts, Session)]
 pub struct CancelPack<'info> {
-    pub authority: Signer<'info>,
+    /// The wallet, or a session key the wallet authorized (pays the VRF request).
+    #[account(mut)]
+    pub signer: Signer<'info>,
+    /// CHECK: the player's wallet; equals `signer` or is the session token's authority
+    /// (checked by `session_auth_or`), and binds the Player PDA below.
+    pub authority: UncheckedAccount<'info>,
     #[account(
         mut,
         seeds = [PLAYER_SEED, authority.key().as_ref()],
@@ -735,6 +776,8 @@ pub struct CancelPack<'info> {
         has_one = authority @ ErrorCode::Unauthorized
     )]
     pub player: Account<'info, Player>,
+    #[session(signer = signer, authority = authority.key())]
+    pub session_token: Option<Account<'info, SessionTokenV2>>,
 }
 
 #[derive(Accounts)]

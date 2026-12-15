@@ -60,6 +60,9 @@ const ERR_DUEL_NOT_PENDING: u32 = 6020;
 const ERR_PACK_PENDING: u32 = 6023;
 const ERR_COLLECTION_FULL: u32 = 6025;
 const ERR_VRF_NOT_TIMED_OUT: u32 = 6026;
+const ERR_UNAUTHORIZED: u32 = 6019;
+/// `session_keys::SessionError::InvalidToken`.
+const ERR_INVALID_SESSION_TOKEN: u32 = 6001;
 
 fn program_id() -> Address {
     program_id_from_idl(env!("CARGO_MANIFEST_DIR"), "candle_clash.json")
@@ -523,6 +526,8 @@ fn duel_world() -> World {
     let (mut svm, admin) = setup();
     svm.add_program_from_file(HYDRA_EPHEMERAL_ID, fixture("hydra_ephemeral.so"))
         .unwrap();
+    svm.add_program_from_file(as_address(session_keys::ID), fixture("session-keys.so"))
+        .unwrap();
     svm.set_vrf_randomness(Some(RANDOMNESS));
     let user = Keypair::new();
     svm.airdrop(&user.pubkey(), LAMPORTS_PER_SOL).unwrap();
@@ -614,7 +619,9 @@ fn start_ix(user: &Address, picks: [Pick; DECK_SIZE], stake: u64) -> Instruction
     client_ix(
         instruction::StartDuelVsBot { picks, stake },
         accounts::StartDuelVsBot {
+            signer: as_pubkey(user),
             authority: as_pubkey(user),
+            session_token: None,
             player: as_pubkey(&player_address(user)),
             arena: as_pubkey(&arena_address()),
             oracle_queue: as_pubkey(&EPHEMERAL_QUEUE),
@@ -893,7 +900,9 @@ fn pending_duel_refunds_after_vrf_timeout_and_late_callback_fails() {
         client_ix(
             instruction::CancelPendingDuel { slot },
             accounts::CancelPendingDuel {
+                signer: as_pubkey(&user),
                 authority: as_pubkey(&user),
+                session_token: None,
                 player: as_pubkey(&player_address(&user)),
                 arena: as_pubkey(&arena_address()),
             },
@@ -1146,7 +1155,9 @@ fn open_pack_ix(user: &Address) -> Instruction {
     client_ix(
         instruction::OpenPack {},
         accounts::OpenPack {
+            signer: as_pubkey(user),
             authority: as_pubkey(user),
+            session_token: None,
             player: as_pubkey(&player_address(user)),
             oracle_queue: as_pubkey(&EPHEMERAL_QUEUE),
             program_identity: program_identity(),
@@ -1161,7 +1172,9 @@ fn cancel_pack_ix(user: &Address) -> Instruction {
     client_ix(
         instruction::CancelPack {},
         accounts::CancelPack {
+            signer: as_pubkey(user),
             authority: as_pubkey(user),
+            session_token: None,
             player: as_pubkey(&player_address(user)),
         },
     )
@@ -1290,4 +1303,169 @@ fn pack_refund_after_timeout_and_late_callback_fails() {
     assert_eq!(results.len(), 1);
     assert!(results[0].is_err(), "late pack callback must fail");
     assert_eq!(er_player(&w.svm, &user).card_count, 3);
+}
+
+// ------------------------------------------------------------ 3) session keys
+
+const SESSION_TOPUP: u64 = 10_000_000;
+
+fn session_token_address(session: &Address, authority: &Address) -> Address {
+    pda(
+        &[
+            b"session_token_v2",
+            program_id().as_ref(),
+            session.as_ref(),
+            authority.as_ref(),
+        ],
+        &as_address(session_keys::ID),
+    )
+}
+
+/// The wallet creates a V2 session on base for `session` (one wallet signature).
+fn create_session(w: &mut World, session: &Keypair, valid_for_s: i64) -> Address {
+    let user = w.user.pubkey();
+    let token = session_token_address(&session.pubkey(), &user);
+    let now: Clock = w.svm.get_sysvar();
+    let ix = Instruction {
+        program_id: as_address(session_keys::ID),
+        accounts: session_keys::accounts::CreateSessionTokenV2 {
+            session_token: as_pubkey(&token),
+            session_signer: as_pubkey(&session.pubkey()),
+            fee_payer: as_pubkey(&user),
+            authority: as_pubkey(&user),
+            target_program: as_pubkey(&program_id()),
+            system_program: anchor_lang::system_program::ID,
+        }
+        .to_account_metas(None)
+        .into_iter()
+        .map(|m| AccountMeta {
+            pubkey: as_address(m.pubkey),
+            is_signer: m.is_signer,
+            is_writable: m.is_writable,
+        })
+        .collect(),
+        data: session_keys::instruction::CreateSessionV2 {
+            top_up: Some(true),
+            valid_until: Some(now.unix_timestamp + valid_for_s),
+            lamports: Some(SESSION_TOPUP),
+        }
+        .data(),
+    };
+    send_ixs(
+        &mut w.svm,
+        TransactionTarget::Base,
+        &[&w.user, session],
+        vec![ix],
+        "create session v2",
+    );
+    token
+}
+
+/// `ix` re-pointed at a session: `signer` = session key, `session_token` = token.
+/// Account 0 is `signer`; the optional token is passed as the program id when absent.
+fn via_session(mut ix: Instruction, session: &Address, token: &Address) -> Instruction {
+    ix.accounts[0] = AccountMeta::new(*session, true);
+    let slot = ix
+        .accounts
+        .iter()
+        .position(|m| m.pubkey == program_id())
+        .expect("session_token placeholder");
+    ix.accounts[slot] = AccountMeta::new_readonly(*token, false);
+    ix
+}
+
+#[test]
+fn session_key_opens_pack_and_starts_duel_without_wallet() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    let session = Keypair::new();
+    let token = create_session(&mut w, &session, 3600);
+
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        via_session(open_pack_ix(&user), &session.pubkey(), &token),
+    );
+    let results = fulfill_vrf(&mut w.svm);
+    results[0].clone().expect("pack callback");
+    assert_eq!(er_player(&w.svm, &user).card_count, 6);
+
+    let ret = send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        via_session(
+            start_ix(&user, picks([DIRECTION_LONG; 3]), STAKE),
+            &session.pubkey(),
+            &token,
+        ),
+    );
+    let results = fulfill_vrf(&mut w.svm);
+    results[0].clone().expect("bot deck callback");
+    let duel = er_arena(&w.svm).duels[ret[0] as usize];
+    assert_eq!(duel.status, DUEL_RUNNING);
+    assert_eq!(duel.player_a, as_pubkey(&user));
+    assert_eq!(
+        er_player(&w.svm, &user).chips,
+        STARTING_CHIPS - PACK_PRICE - STAKE
+    );
+}
+
+#[test]
+fn stranger_without_session_is_rejected() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    let stranger = Keypair::new();
+    w.svm.airdrop(&stranger.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    let mut ix = open_pack_ix(&user);
+    ix.accounts[0] = AccountMeta::new(stranger.pubkey(), true);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &stranger,
+        ix,
+        ERR_UNAUTHORIZED,
+    );
+    assert_eq!(er_player(&w.svm, &user).chips, STARTING_CHIPS);
+}
+
+#[test]
+fn expired_session_is_rejected() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    let session = Keypair::new();
+    let token = create_session(&mut w, &session, 60);
+    warp_clock(&mut w.svm, 61);
+    update_feeds_on_er(&mut w.svm, &w.admin, PRICES);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        via_session(open_pack_ix(&user), &session.pubkey(), &token),
+        ERR_INVALID_SESSION_TOKEN,
+    );
+    assert_eq!(er_player(&w.svm, &user).chips, STARTING_CHIPS);
+}
+
+#[test]
+fn session_of_another_wallet_cannot_touch_this_player() {
+    let mut w = duel_world();
+    let victim = w.user.pubkey();
+    // The attacker's own wallet authorizes a session for itself...
+    let attacker = Keypair::new();
+    w.svm.airdrop(&attacker.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    let session = Keypair::new();
+    let real_user = std::mem::replace(&mut w.user, attacker);
+    let token = create_session(&mut w, &session, 3600);
+    w.user = real_user;
+    // ...and points it at the victim's Player: the token PDA does not match.
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        via_session(open_pack_ix(&victim), &session.pubkey(), &token),
+        ERR_INVALID_SESSION_TOKEN,
+    );
+    assert_eq!(er_player(&w.svm, &victim).chips, STARTING_CHIPS);
 }

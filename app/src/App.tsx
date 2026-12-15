@@ -1,687 +1,396 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
+import { Collection } from "./components/Collection";
+import { DuelBuilder } from "./components/DuelBuilder";
+import { DuelStatus } from "./components/DuelStatus";
+import { Onboarding } from "./components/Onboarding";
+import { base, explorerTx, waitFor, type SentTx } from "./lib/chain";
+import { DUEL_PENDING_VRF, NO_DUEL } from "./lib/config";
 import {
-  ArrowDown,
-  ArrowUp,
-  CheckCircle2,
-  Loader2,
-  Play,
-  RefreshCw,
-  RotateCcw,
-} from "lucide-react";
-import {
-  BASE_ENDPOINT,
-  bootstrapMarket,
-  Direction,
-  ER_ENDPOINT,
-  fetchOraclePrice,
-  loadOrCreateMarket,
-  LogEntry,
-  MarketSnapshot,
-  ORACLE_SYMBOL,
-  OraclePrice,
-  placeBet,
-  refreshSnapshot,
-  resetStoredMarket,
-  settleBet,
-  shortKey,
-  StoredMarket,
-  subscribeOraclePrice,
-  TransactionResult,
-} from "./lib/binaryPrediction";
-import PriceChart from "./components/PriceChart";
+  cancelPack,
+  cancelPendingDuel,
+  fetchArena,
+  fetchBaseState,
+  fetchPlayerEr,
+  onboard,
+  openPack,
+  settleDuel,
+  startDuel,
+  type Arena,
+  type BaseState,
+  type Card,
+  type Pick,
+  type Player,
+} from "./lib/game";
+import { getPhantom, walletSigner } from "./lib/phantom";
+import { clearSession, isSessionLive, loadSession, type StoredSession } from "./lib/session";
 
-type Toast = {
-  id: number;
-  tone: "success" | "error" | "info";
-  title: string;
-  detail: string;
-};
+type Tab = "collection" | "duel";
+type LogEntry = { id: number; text: string; tx?: SentTx; tone?: "ok" | "err" };
+/** The duel being shown: kept after it resolves so the result stays visible. */
+type TrackedDuel = { slot: number; requestId: bigint; chipsBefore: bigint | null };
 
-const initialLogs: LogEntry[] = [
-  {
-    id: 1,
-    tone: "info",
-    message: "Client ready",
-  },
-];
+const short = (k: PublicKey) => `${k.toBase58().slice(0, 4)}…${k.toBase58().slice(-4)}`;
+const nowS = () => Math.floor(Date.now() / 1000);
 
-function numberOrDefault(value: string, fallback: number) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
+export default function App() {
+  const phantom = getPhantom();
+  const [wallet, setWallet] = useState<PublicKey | null>(null);
+  const [baseState, setBaseState] = useState<BaseState | null>(null);
+  const [session, setSession] = useState<StoredSession | null>(null);
+  const [sessionLive, setSessionLive] = useState(false);
+  const [player, setPlayer] = useState<Player | null>(null);
+  const [arena, setArena] = useState<Arena | null>(null);
+  const [sol, setSol] = useState<number | null>(null);
+  const [tab, setTab] = useState<Tab>("collection");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [tracked, setTracked] = useState<TrackedDuel | null>(null);
+  const [now, setNow] = useState(nowS());
+  const logId = useRef(0);
 
-function expiryLabel(snapshot: MarketSnapshot | null) {
-  if (!snapshot?.isOpen || snapshot.expiry === "-") return "No open ticket";
-  const expiry = Number(snapshot.expiry);
-  const remaining = Math.max(0, expiry - Math.floor(Date.now() / 1000));
-  return remaining > 0 ? `${remaining}s to settle` : "Ready to settle";
-}
-
-function isReadyToSettle(snapshot: MarketSnapshot | null) {
-  if (!snapshot?.isOpen || snapshot.expiry === "-") return false;
-  const expiry = Number(snapshot.expiry);
-  return Number.isFinite(expiry) && expiry <= Math.floor(Date.now() / 1000);
-}
-
-function formatDuration(milliseconds?: number) {
-  if (!milliseconds || !Number.isFinite(milliseconds)) return "";
-  if (milliseconds < 1_000) return `${Math.max(1, Math.round(milliseconds))}ms`;
-  return `${(milliseconds / 1_000).toFixed(2)}s`;
-}
-
-function formatTransactionTiming(result: TransactionResult) {
-  return `sent in ${formatDuration(result.sendMs)}`;
-}
-
-function formatAmount(value: bigint) {
-  return `${value.toString()} token${value === 1n ? "" : "s"}`;
-}
-
-function amountSummary(
-  snapshot: MarketSnapshot,
-  won: boolean,
-  refunded = false,
-) {
-  const stake = BigInt(snapshot.stake);
-  if (refunded) return `${formatAmount(stake)} refunded.`;
-  if (!won) return `You lost ${formatAmount(stake)}.`;
-
-  const payoutBps = BigInt(snapshot.payoutBps);
-  const payout = (stake * payoutBps) / 10_000n;
-  const net = payout - stake;
-  return `You won ${formatAmount(payout)} (net +${formatAmount(net)}).`;
-}
-
-function settlementOutcome(
-  snapshot: MarketSnapshot | null,
-  settlementPrice?: string,
-  result?: TransactionResult,
-) {
-  const timingDetail = result ? ` ER ${formatTransactionTiming(result)}.` : "";
-  if (!snapshot?.direction || snapshot.openPrice === "-") {
-    return {
-      tone: "info" as const,
-      title: "Settlement submitted",
-      detail: `Settlement submitted to the ER.${timingDetail}`,
-      log: "Settlement submitted",
-    };
-  }
-
-  const openPrice = Number(snapshot.openPrice);
-  const settlePrice = settlementPrice ? Number(settlementPrice) : NaN;
-  const hasAmounts =
-    /^\d+$/.test(snapshot.stake) && /^\d+$/.test(snapshot.payoutBps);
-  if (
-    !Number.isFinite(openPrice) ||
-    !Number.isFinite(settlePrice) ||
-    !hasAmounts
-  ) {
-    return {
-      tone: "info" as const,
-      title: "Settlement submitted",
-      detail: `Settlement submitted with the live oracle price.${timingDetail}`,
-      log: "Settlement submitted",
-    };
-  }
-
-  if (settlePrice === openPrice) {
-    return {
-      tone: "info" as const,
-      title: "Stake refunded",
-      detail: `${amountSummary(snapshot, false, true)} Open ${openPrice} matched settle ${settlePrice}.${timingDetail}`,
-      log: "Settlement submitted: refund expected",
-    };
-  }
-
-  const marketDirection: Direction = settlePrice > openPrice ? "up" : "down";
-  const won = marketDirection === snapshot.direction;
-
-  return {
-    tone: won ? ("success" as const) : ("error" as const),
-    title: won ? "You won" : "You lost",
-    detail: `${amountSummary(snapshot, won)} ${snapshot.direction.toUpperCase()} ticket vs ${marketDirection.toUpperCase()} move (${openPrice} -> ${settlePrice}).${timingDetail}`,
-    log: won
-      ? "Settlement submitted: win expected"
-      : "Settlement submitted: loss expected",
-  };
-}
-
-function App() {
-  const [market, setMarket] = useState<StoredMarket>(() =>
-    loadOrCreateMarket(),
-  );
-  const [snapshot, setSnapshot] = useState<MarketSnapshot | null>(null);
-  const [logs, setLogs] = useState<LogEntry[]>(initialLogs);
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const [lastResult, setLastResult] = useState<Omit<Toast, "id"> | null>(null);
-  const [showResetModal, setShowResetModal] = useState(false);
-  const [busyLabel, setBusyLabel] = useState<string | null>(null);
-  const [oraclePrice, setOraclePrice] = useState<OraclePrice | null>(null);
-  const [stake, setStake] = useState("100");
-  const [duration, setDuration] = useState("8");
-  const [direction, setDirection] = useState<Direction>("up");
-  const [tick, setTick] = useState(0);
-  const autoSettleInFlight = useRef(false);
-  const lastAutoSettleAt = useRef(0);
-  const resetModalRef = useRef<HTMLElement>(null);
-
-  const isBusy = Boolean(busyLabel);
-  const isBootstrapped = Boolean(
-    market.mint && market.userAta && market.poolAta,
-  );
-
-  const pushLog = useCallback((entry: Omit<LogEntry, "id">) => {
-    setLogs((current) => [
-      { ...entry, id: Date.now() + Math.random() },
-      ...current,
-    ]);
+  const addLog = useCallback((text: string, tx?: SentTx, tone?: LogEntry["tone"]) => {
+    setLog((l) => [{ id: ++logId.current, text, tx, tone }, ...l].slice(0, 30));
   }, []);
 
-  const pushToast = useCallback((toast: Omit<Toast, "id">) => {
-    const id = Date.now() + Math.random();
-    setToasts((current) => [{ ...toast, id }, ...current].slice(0, 3));
-    window.setTimeout(() => {
-      setToasts((current) => current.filter((entry) => entry.id !== id));
-    }, 5_000);
+  useEffect(() => {
+    const t = setInterval(() => setNow(nowS()), 1000);
+    return () => clearInterval(t);
   }, []);
 
-  const refresh = useCallback(async () => {
-    const nextSnapshot = await refreshSnapshot(market);
-    setSnapshot(nextSnapshot);
-  }, [market]);
-
+  // ---------------------------------------------------------------- wallet
   useEffect(() => {
-    refresh().catch(() => {
-      setSnapshot(null);
-    });
-  }, [refresh]);
+    if (!phantom) return;
+    phantom.connect({ onlyIfTrusted: true }).then(({ publicKey }) => setWallet(publicKey), () => {});
+    phantom.on("accountChanged", (pk) => setWallet(pk ?? null));
+    phantom.on("disconnect", () => setWallet(null));
+    return () => phantom.removeAllListeners?.("accountChanged");
+  }, [phantom]);
 
-  useEffect(() => {
-    return subscribeOraclePrice(
-      (price) => setOraclePrice(price),
-      (error) => {
-        console.error(error);
-        pushLog({
-          tone: "error",
-          message: error instanceof Error ? error.message : String(error),
-        });
-      },
-    );
-  }, [pushLog]);
-
-  useEffect(() => {
-    const id = window.setInterval(() => setTick((value) => value + 1), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  // Reset dialog: close on Escape and move focus into the dialog when it opens
-  // so keyboard users aren't left interacting with the page behind it.
-  useEffect(() => {
-    if (!showResetModal) return;
-    resetModalRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setShowResetModal(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showResetModal]);
-
-  const marketStatus = useMemo(() => {
-    if (!isBootstrapped) return "Uninitialized";
-    if (snapshot?.isOpen) return "Ticket open";
-    return "Ready";
-  }, [isBootstrapped, snapshot?.isOpen]);
-  const readyToSettle = isReadyToSettle(snapshot);
-  // Derive the chart value from the already-normalized display string so it
-  // always matches the price shown in the header, regardless of exponent sign.
-  const chartPrice = oraclePrice ? Number(oraclePrice.display) : null;
-
-  const activeDirection = snapshot?.isOpen
-    ? (snapshot.direction ?? direction)
-    : direction;
-  const resultDisplay = lastResult ?? {
-    tone: "info" as const,
-    title: snapshot?.isOpen ? "Ticket open" : "No result yet",
-    detail: snapshot?.isOpen
-      ? `${activeDirection.toUpperCase()} ticket opened at ${snapshot.openPrice}.`
-      : "Settlement result appears here.",
-  };
-
-  const run = useCallback(
-    async (label: string, task: () => Promise<void>) => {
-      setBusyLabel(label);
-      try {
-        await task();
-      } catch (error) {
-        console.error(error);
-        pushLog({
-          tone: "error",
-          message: error instanceof Error ? error.message : String(error),
-        });
-        pushToast({
-          tone: "error",
-          title: "Transaction failed",
-          detail: error instanceof Error ? error.message : String(error),
-        });
-      } finally {
-        setBusyLabel(null);
-      }
-
-      refresh().catch((error) => {
-        console.error(error);
-        pushLog({
-          tone: "error",
-          message: error instanceof Error ? error.message : String(error),
-        });
-      });
-    },
-    [pushLog, pushToast, refresh],
-  );
-
-  const settleCurrentTicket = useCallback(async () => {
-    const livePrice = oraclePrice ?? (await fetchOraclePrice());
-    const result = await settleBet(market);
-    const outcome = settlementOutcome(snapshot, livePrice.raw, result);
-    pushToast({
-      tone: outcome.tone,
-      title: outcome.title,
-      detail: outcome.detail,
-    });
-    setLastResult({
-      tone: outcome.tone,
-      title: outcome.title,
-      detail: outcome.detail,
-    });
-    pushLog({
-      tone: outcome.tone === "error" ? "error" : "success",
-      message: `${outcome.log}: ER ${formatTransactionTiming(result)}`,
-      signature: result.signature,
-    });
-  }, [market, oraclePrice, pushLog, pushToast, snapshot]);
-
-  const handleBootstrap = () =>
-    run("Bootstrapping market", async () => {
-      const nextMarket = await bootstrapMarket(market, {
-        seedAmount: 10_000,
-        userAmount: 1_000,
-        durationSeconds: numberOrDefault(duration, 8),
-        minStake: 10,
-        payoutBps: 19_000,
-        onLog: pushLog,
-      });
-      setMarket(nextMarket);
-    });
-
-  const handlePlaceBet = () =>
-    run("Placing prediction", async () => {
-      setLastResult(null);
-      autoSettleInFlight.current = false;
-      lastAutoSettleAt.current = 0;
-      const result = await placeBet(
-        market,
-        direction,
-        numberOrDefault(stake, 100),
-      );
-      pushLog({
-        tone: "success",
-        message: `${direction.toUpperCase()} ticket submitted: ER ${formatTransactionTiming(result)}`,
-        signature: result.signature,
-      });
-    });
-
-  const handleSettle = () =>
-    run("Settling ticket", async () => {
-      await settleCurrentTicket();
-    });
-
-  useEffect(() => {
-    if (
-      !snapshot?.isOpen ||
-      snapshot.expiry === "-" ||
-      !oraclePrice ||
-      isBusy ||
-      autoSettleInFlight.current
-    ) {
-      return;
+  const connect = async () => {
+    if (!phantom) return;
+    try {
+      const { publicKey } = await phantom.connect();
+      setWallet(publicKey);
+    } catch (e) {
+      setError((e as Error).message);
     }
-
-    if (!isReadyToSettle(snapshot)) return;
-
-    // Throttle so a premature attempt (ER clock still behind) doesn't spam the
-    // rollup with BetNotExpired failures faster than about once per second.
-    const nowMs = Date.now();
-    if (nowMs - lastAutoSettleAt.current < 750) return;
-    lastAutoSettleAt.current = nowMs;
-
-    // The program settles only once the ER clock reaches expiry_ts (which can
-    // trail the local clock). A premature attempt fails with BetNotExpired, so
-    // we keep quiet on failure and let the next tick retry until it lands —
-    // rather than permanently giving up after one attempt.
-    autoSettleInFlight.current = true;
-    setBusyLabel("Auto-settling ticket");
-    settleCurrentTicket()
-      .catch((error) => {
-        console.debug("Auto-settle retry pending:", error);
-      })
-      .finally(() => {
-        autoSettleInFlight.current = false;
-        setBusyLabel(null);
-        refresh().catch((error) => {
-          console.error(error);
-        });
-      });
-  }, [isBusy, oraclePrice, refresh, settleCurrentTicket, snapshot, tick]);
-
-  const handleReset = () => {
-    resetStoredMarket();
-    const nextMarket = loadOrCreateMarket();
-    setMarket(nextMarket);
-    setSnapshot(null);
-    setLogs(initialLogs);
-    setLastResult(null);
-    setToasts([]);
-    autoSettleInFlight.current = false;
-    setShowResetModal(false);
   };
+
+  const disconnect = async () => {
+    await phantom?.disconnect();
+    setWallet(null);
+  };
+
+  // ------------------------------------------------- base state + session
+  const refreshBase = useCallback(async (w: PublicKey) => {
+    const [state, lamports] = await Promise.all([fetchBaseState(w), base.getBalance(w, "confirmed")]);
+    const s = loadSession(w);
+    setBaseState(state);
+    setSol(lamports / LAMPORTS_PER_SOL);
+    setSession(s);
+    setSessionLive(await isSessionLive(w, s));
+  }, []);
+
+  useEffect(() => {
+    setBaseState(null);
+    setPlayer(null);
+    setSession(null);
+    setSessionLive(false);
+    setTracked(null);
+    if (wallet) refreshBase(wallet).catch((e) => setError(e.message));
+  }, [wallet, refreshBase]);
+
+  // ------------------------------------------------------- ER state polling
+  const refreshEr = useCallback(async () => {
+    if (!wallet) return;
+    const [p, a] = await Promise.all([fetchPlayerEr(wallet), fetchArena()]);
+    setPlayer(p);
+    setArena(a);
+    return { p, a };
+  }, [wallet]);
+
+  const ready = !!wallet && baseState === "delegated" && sessionLive && !!session;
+
+  useEffect(() => {
+    if (!wallet || baseState !== "delegated") return;
+    let stop = false;
+    const tick = () => refreshEr().catch((e) => console.warn("poll", e));
+    tick();
+    const t = setInterval(() => !stop && tick(), 1500);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [wallet, baseState, refreshEr]);
+
+  // A duel already running when the page loads (or started in another tab).
+  useEffect(() => {
+    if (player && player.active_slot !== NO_DUEL && arena && !tracked) {
+      const d = arena.duels[player.active_slot];
+      setTracked({ slot: player.active_slot, requestId: d.request_id, chipsBefore: null });
+      setTab("duel");
+    }
+  }, [player, arena, tracked]);
+
+  // ---------------------------------------------------------------- actions
+  const run = async <T,>(key: string, fn: () => Promise<T>): Promise<T | null> => {
+    setBusy(key);
+    setError(null);
+    try {
+      return await fn();
+    } catch (e) {
+      const msg = (e as Error).message;
+      setError(msg);
+      addLog(msg, undefined, "err");
+      return null;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const enter = () =>
+    run("onboard", async () => {
+      if (!phantom || !wallet || !baseState) return;
+      const { sent, session: s } = await onboard(walletSigner(phantom, wallet), baseState, session);
+      addLog(`${sent.label}: firmado una vez`, sent, "ok");
+      setSession(s);
+      setSessionLive(true);
+      setBaseState("delegated");
+      const t0 = Date.now();
+      await waitFor("que el ER clone tu jugador", 60, () => fetchPlayerEr(wallet));
+      addLog(`Jugador disponible en el ER en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+      await refreshEr();
+      base.getBalance(wallet).then((l) => setSol(l / LAMPORTS_PER_SOL));
+    });
+
+  const doOpenPack = async (): Promise<Card[] | null> =>
+    run("pack", async () => {
+      if (!wallet || !session || !player) throw new Error("sin sesión");
+      const before = player.card_count;
+      const sent = await openPack(wallet, session);
+      addLog(sent.label, sent, "ok");
+      const t0 = Date.now();
+      const p = await waitFor("el callback VRF del sobre", 90, async () => {
+        const q = await fetchPlayerEr(wallet);
+        return q && !q.pending_pack && q.card_count > before ? q : null;
+      });
+      addLog(`Callback VRF del sobre en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+      setPlayer(p);
+      return p.cards.slice(before, p.card_count);
+    });
+
+  const doCancelPack = () =>
+    run("cancel-pack", async () => {
+      if (!wallet || !session) return;
+      addLog("Sobre reembolsado", await cancelPack(wallet, session), "ok");
+      await refreshEr();
+    });
+
+  const doStartDuel = (picks: Pick[], stake: bigint) =>
+    run("duel", async () => {
+      if (!wallet || !session || !player) return;
+      const chipsBefore = player.chips;
+      const sent = await startDuel(wallet, session, picks, stake);
+      addLog(sent.label, sent, "ok");
+      const st = await refreshEr();
+      if (!st?.p || st.p.active_slot === NO_DUEL) throw new Error("El duelo no quedó registrado");
+      const slot = st.p.active_slot;
+      setTracked({ slot, requestId: st.a.duels[slot].request_id, chipsBefore });
+      const t0 = Date.now();
+      await waitFor("el mazo del bot (VRF)", 90, async () => {
+        const a = await fetchArena();
+        setArena(a);
+        return a.duels[slot].status !== DUEL_PENDING_VRF;
+      });
+      addLog(`Callback VRF del bot en ${((Date.now() - t0) / 1000).toFixed(1)} s: ¡empieza el duelo!`);
+    });
+
+  const doCancelDuel = () =>
+    run("cancel-duel", async () => {
+      if (!wallet || !session || !tracked) return;
+      addLog("Duelo cancelado y reembolsado", await cancelPendingDuel(wallet, session, tracked.slot), "ok");
+      await refreshEr();
+    });
+
+  const doSettle = () =>
+    run("settle", async () => {
+      if (!wallet || !session || !tracked) return;
+      addLog("Duelo liquidado a mano", await settleDuel(wallet, session, tracked.slot), "ok");
+      await refreshEr();
+    });
+
+  const logout = () => {
+    if (wallet) clearSession(wallet);
+    setSession(null);
+    setSessionLive(false);
+  };
+
+  // ------------------------------------------------------------------ view
+  const trackedDuel =
+    tracked && arena && arena.duels[tracked.slot].request_id === tracked.requestId
+      ? arena.duels[tracked.slot]
+      : null;
 
   return (
-    <main className="terminal">
-      <div className="toast-stack" aria-live="polite" aria-atomic="true">
-        {toasts.map((toast) => (
-          <div key={toast.id} className={`toast ${toast.tone}`}>
-            <strong>{toast.title}</strong>
-            <span>{toast.detail}</span>
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand__logo" aria-hidden>
+            <span />
+            <span />
+            <span />
+          </span>
+          <div>
+            <h1>Candle Clash</h1>
+            <span className="brand__sub">duelos de cartas con precios en vivo · MagicBlock devnet</span>
           </div>
-        ))}
-      </div>
-      {showResetModal && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={() => setShowResetModal(false)}
-        >
-          <section
-            className="reset-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reset-market-title"
-            ref={resetModalRef}
-            tabIndex={-1}
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <p className="eyebrow">Reset demo</p>
-            <h2 id="reset-market-title">Clear saved market?</h2>
-            <p>
-              This removes the saved local market from this browser and returns
-              the demo to the initialize step.
-            </p>
-            <div className="modal-actions">
-              <button
-                className="ghost-button"
-                type="button"
-                onClick={() => setShowResetModal(false)}
-              >
-                Cancel
-              </button>
-              <button
-                className="danger-button"
-                type="button"
-                onClick={handleReset}
-              >
-                <RotateCcw size={16} />
-                Clear market
-              </button>
-            </div>
-          </section>
         </div>
-      )}
-      <div className="viewport">
-        <section className="topbar">
-          <div>
-            <p className="eyebrow">MagicBlock ER</p>
-            <h1>Binary Prediction Demo</h1>
-          </div>
-          <div className="network-strip" aria-label="Network endpoints">
-            <span>Base {BASE_ENDPOINT.replace("http://", "")}</span>
-            <span>ER {ER_ENDPOINT.replace("http://", "")}</span>
-          </div>
-        </section>
-
-        <section className="board">
-          <div className="panel chart-panel">
-            <div className="chart-head">
-              <div className="chart-price">
-                <p className="eyebrow">{ORACLE_SYMBOL}</p>
-                <strong className="price-value">
-                  {oraclePrice?.display ?? "—"}
-                </strong>
-                <div className="price-balances">
-                  <span>
-                    User <b>{snapshot?.userTokens ?? "-"}</b>
-                  </span>
-                  <span>
-                    Pool <b>{snapshot?.poolTokens ?? "-"}</b>
-                  </span>
-                  {snapshot?.isOpen && (
-                    <>
-                      <span>
-                        Open <b>{snapshot.openPrice}</b>
-                      </span>
-                      <span className={`dir-tag ${activeDirection}`}>
-                        {activeDirection === "up" ? (
-                          <ArrowUp size={13} />
-                        ) : (
-                          <ArrowDown size={13} />
-                        )}
-                        {activeDirection.toUpperCase()}
-                      </span>
-                      <span key={tick}>
-                        Expiry <b>{expiryLabel(snapshot)}</b>
-                      </span>
-                    </>
-                  )}
-                </div>
-              </div>
-              <span
-                className={`market-pill ${snapshot?.isOpen ? "open" : "idle"}`}
-              >
-                {marketStatus}
-              </span>
+        <div className="topbar__right">
+          {player && (
+            <div className="stat-pill" title="Fichas en el Ephemeral Rollup">
+              <span className="chip-icon" aria-hidden />
+              {player.chips.toString()}
             </div>
-            <PriceChart price={chartPrice} />
-          </div>
-
-          <div className="board-rail">
-            <div className="panel step-card setup-panel">
-              <div className="panel-head">
-                <div>
-                  <p className="step-index">1</p>
-                  <h2>Initialize</h2>
-                </div>
-                <button
-                  className="icon-button"
-                  onClick={() => setShowResetModal(true)}
-                  disabled={isBusy}
-                  aria-label="Clear saved market"
-                >
-                  <RefreshCw size={16} />
-                </button>
-              </div>
-              <div className="setup-row">
-                <label className="field-compact">
-                  Duration (s)
-                  <input
-                    value={duration}
-                    onChange={(event) => setDuration(event.target.value)}
-                    inputMode="numeric"
-                  />
-                </label>
-                <button
-                  className="primary-button"
-                  onClick={handleBootstrap}
-                  disabled={isBusy || isBootstrapped}
-                >
-                  {isBusy && busyLabel === "Bootstrapping market" ? (
-                    <Loader2 className="spin" size={16} />
-                  ) : (
-                    <Play size={16} />
-                  )}
-                  {isBootstrapped ? "Market ready" : "Initialize market"}
-                </button>
-              </div>
+          )}
+          {player && (
+            <div className="stat-pill muted" title="Victorias / derrotas">
+              {player.wins}V · {player.losses}D
             </div>
+          )}
+          {ready && session && (
+            <div className="stat-pill session" title={`Session key ${session.keypair.publicKey.toBase58()}`}>
+              <span className="dot" /> sesión hasta{" "}
+              {new Date(session.validUntil * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}
+            </div>
+          )}
+          {wallet ? (
+            <button className="btn btn--ghost" onClick={disconnect} title={wallet.toBase58()}>
+              {short(wallet)} · salir
+            </button>
+          ) : null}
+        </div>
+      </header>
 
-            <div className="panel step-card ticket-panel">
-              <div className="panel-head">
-                <div>
-                  <p className="step-index">2</p>
-                  <h2>Predict</h2>
-                </div>
-                {snapshot?.isOpen ? (
-                  <span className="live-pill">Open</span>
-                ) : (
-                  <span className="quiet-pill">Idle</span>
-                )}
-              </div>
-              <div className="segmented">
-                <button
-                  className={direction === "up" ? "selected up" : ""}
-                  onClick={() => setDirection("up")}
-                  disabled={isBusy}
-                >
-                  <ArrowUp size={16} />
-                  Up
-                </button>
-                <button
-                  className={direction === "down" ? "selected down" : ""}
-                  onClick={() => setDirection("down")}
-                  disabled={isBusy}
-                >
-                  <ArrowDown size={16} />
-                  Down
-                </button>
-              </div>
-              <label>
-                Stake
-                <input
-                  value={stake}
-                  onChange={(event) => setStake(event.target.value)}
-                  inputMode="numeric"
+      <main className="main">
+        {error && (
+          <div className="error" role="alert">
+            {error}
+            <button className="error__close" onClick={() => setError(null)} aria-label="Cerrar">
+              ×
+            </button>
+          </div>
+        )}
+
+        {!phantom && (
+          <section className="panel hero">
+            <h2>Necesitas Phantom</h2>
+            <p className="muted">
+              Instala{" "}
+              <a href="https://phantom.app" target="_blank" rel="noreferrer">
+                Phantom
+              </a>{" "}
+              y actívale la red de pruebas (Ajustes → Configuración de desarrollador → Testnet mode, Solana Devnet).
+            </p>
+          </section>
+        )}
+
+        {phantom && !wallet && (
+          <section className="panel hero">
+            <h2>Arma tu mazo. Apuesta a la vela. Gana la arena.</h2>
+            <p className="muted">
+              Cada carta es un activo (SOL, BTC, ETH, BONK, PEPE). Elige tres, decide LONG o SHORT y enfrenta al bot
+              durante 60 segundos con precios del oracle de MagicBlock dentro del Ephemeral Rollup.
+            </p>
+            <button className="btn btn--primary btn--lg" onClick={connect}>
+              Conectar Phantom
+            </button>
+          </section>
+        )}
+
+        {wallet && baseState === null && <p className="muted center">Leyendo tu cuenta…</p>}
+
+        {wallet && baseState !== null && !ready && (
+          <Onboarding
+            baseState={baseState}
+            hasPlayerOnEr={!!player}
+            solBalance={sol}
+            busy={busy === "onboard"}
+            onEnter={enter}
+          />
+        )}
+
+        {ready && !player && <p className="muted center">Cargando tu jugador desde el ER…</p>}
+
+        {ready && player && (
+          <>
+            <nav className="tabs">
+              <button className={tab === "collection" ? "is-on" : ""} onClick={() => setTab("collection")}>
+                Colección
+              </button>
+              <button className={tab === "duel" ? "is-on" : ""} onClick={() => setTab("duel")}>
+                Duelo
+                {player.active_slot !== NO_DUEL && <span className="tabs__live">●</span>}
+              </button>
+            </nav>
+            {tab === "collection" && (
+              <Collection
+                player={player}
+                busy={busy}
+                now={now}
+                onOpenPack={doOpenPack}
+                onCancelPack={doCancelPack}
+              />
+            )}
+            {tab === "duel" &&
+              (trackedDuel ? (
+                <DuelStatus
+                  duel={trackedDuel}
+                  now={now}
+                  busy={busy}
+                  chipsBefore={tracked?.chipsBefore ?? null}
+                  chipsNow={player.chips}
+                  onCancel={doCancelDuel}
+                  onSettle={doSettle}
+                  onDone={() => setTracked(null)}
                 />
-              </label>
-              <button
-                className="primary-button trade"
-                onClick={handlePlaceBet}
-                disabled={
-                  isBusy || !isBootstrapped || Boolean(snapshot?.isOpen)
-                }
-              >
-                {isBusy && busyLabel === "Placing prediction" ? (
-                  <Loader2 className="spin" size={16} />
-                ) : (
-                  <Play size={16} />
-                )}
-                Place bet
-              </button>
-            </div>
+              ) : (
+                <DuelBuilder
+                  player={player}
+                  botReserve={arena?.bot_reserve ?? null}
+                  busy={busy}
+                  onStart={doStartDuel}
+                />
+              ))}
+          </>
+        )}
 
-            <div className="panel step-card result-panel">
-              <div className="panel-head">
-                <div>
-                  <p className="step-index">3</p>
-                  <h2>Result</h2>
-                </div>
-                <span className="quiet-pill" key={tick}>
-                  {expiryLabel(snapshot)}
-                </span>
-              </div>
-              <div className={`result-readout ${resultDisplay.tone}`}>
-                <strong>{resultDisplay.title}</strong>
-                <p>{resultDisplay.detail}</p>
-              </div>
-              <button
-                className="primary-button settle"
-                onClick={handleSettle}
-                disabled={isBusy || !readyToSettle || !oraclePrice}
-              >
-                {isBusy &&
-                (busyLabel === "Settling ticket" ||
-                  busyLabel === "Auto-settling ticket") ? (
-                  <Loader2 className="spin" size={16} />
-                ) : (
-                  <CheckCircle2 size={16} />
-                )}
-                Settle now
-              </button>
+        {log.length > 0 && (
+          <section className="panel activity">
+            <div className="panel__head">
+              <h3>Actividad</h3>
+              {ready && (
+                <button className="btn btn--link" onClick={logout} title="Olvida la session key de este navegador">
+                  olvidar sesión
+                </button>
+              )}
             </div>
-
-            <div className="panel log-panel">
-              <div className="panel-head">
-                <div>
-                  <p className="eyebrow">Activity</p>
-                  <h2>Transactions</h2>
-                </div>
-                {busyLabel && <span className="busy-label">{busyLabel}</span>}
-              </div>
-              <ol className="log-list">
-                {logs.map((entry) => (
-                  <li key={entry.id} className={entry.tone}>
-                    <span>{entry.message}</span>
-                    {entry.signature && (
-                      <code>{shortKey(entry.signature)}</code>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <details className="panel technical-details">
-        <summary>Technical details</summary>
-        <dl className="account-list">
-          <div>
-            <dt>User</dt>
-            <dd>
-              {shortKey(snapshot?.user)} / {snapshot?.userSol ?? "-"} SOL
-            </dd>
-          </div>
-          <div>
-            <dt>Admin</dt>
-            <dd>
-              {shortKey(snapshot?.admin)} / {snapshot?.adminSol ?? "-"} SOL
-            </dd>
-          </div>
-          <div>
-            <dt>Pool PDA</dt>
-            <dd>
-              {shortKey(snapshot?.pool)} / {snapshot?.poolSol ?? "-"} SOL
-            </dd>
-          </div>
-          <div>
-            <dt>Pool</dt>
-            <dd>{shortKey(snapshot?.pool)}</dd>
-          </div>
-          <div>
-            <dt>Bet</dt>
-            <dd>{shortKey(snapshot?.bet)}</dd>
-          </div>
-          <div>
-            <dt>Oracle</dt>
-            <dd>{shortKey(snapshot?.priceFeed)}</dd>
-          </div>
-          <div>
-            <dt>Oracle slot</dt>
-            <dd>{oraclePrice?.slot ?? "-"}</dd>
-          </div>
-          <div>
-            <dt>Mint</dt>
-            <dd>{shortKey(snapshot?.mint)}</dd>
-          </div>
-        </dl>
-      </details>
-    </main>
+            <ul>
+              {log.map((e) => (
+                <li key={e.id} className={e.tone ? `is-${e.tone}` : ""}>
+                  <span>{e.text}</span>
+                  {e.tx && (
+                    <a href={explorerTx(e.tx.sig, e.tx.network)} target="_blank" rel="noreferrer">
+                      {e.tx.network === "er" ? "ER" : "devnet"} · {e.tx.sig.slice(0, 8)}…
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </main>
+    </div>
   );
 }
-
-export default App;
