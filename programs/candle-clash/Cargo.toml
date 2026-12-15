@@ -1,12 +1,12 @@
 [package]
-name = "binary-prediction"
+name = "candle-clash"
 version = "0.1.0"
-description = "Binary up/down prediction example for MagicBlock Ephemeral Rollups"
+description = "Candle Clash: card duels powered by live MagicBlock Pricing Oracle feeds"
 edition = "2021"
 
 [lib]
 crate-type = ["cdylib", "lib"]
-name = "binary_prediction"
+name = "candle_clash"
 
 [features]
 default = []

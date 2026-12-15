@@ -335,17 +335,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3c1a368f70d6cf7302d78f8f7093da241fb8e8807c05cc9e51a125895a6d5b"
 
 [[package]]
-name = "binary-prediction"
-version = "0.1.0"
-dependencies = [
- "anchor-lang",
- "anchor-spl",
- "ephemeral-rollups-sdk",
- "pyth-solana-receiver-sdk",
- "session-keys",
-]
-
-[[package]]
 name = "bincode"
 version = "1.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -606,6 +595,17 @@ name = "bytes"
 version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ae3f5d315924270530207e2a68396c3cc547f6dca3fbdca317cfb1a51edb593"
+
+[[package]]
+name = "candle-clash"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-spl",
+ "ephemeral-rollups-sdk",
+ "pyth-solana-receiver-sdk",
+ "session-keys",
+]
 
 [[package]]
 name = "cargo_toml"

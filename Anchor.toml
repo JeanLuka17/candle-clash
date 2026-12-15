@@ -6,10 +6,10 @@ resolution = true
 skip-lint = false
 
 [programs.devnet]
-binary-prediction = "7HHiv8th2wY24iZp2ReF7QkJyFJHwHWCgZWg7CWrQnnm"
+candle_clash = "5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC"
 
 [programs.localnet]
-binary-prediction = "7HHiv8th2wY24iZp2ReF7QkJyFJHwHWCgZWg7CWrQnnm"
+candle_clash = "5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC"
 
 [registry]
 url = "https://api.apr.dev"
@@ -17,11 +17,6 @@ url = "https://api.apr.dev"
 [provider]
 cluster = "devnet"
 wallet = "~/.config/solana/id.json"
-
-[[test.genesis]]
-address = "SPLxh1LVZzEkX99H6rqYizhytLWPZVV296zyYDPagv2"
-program = "tests/fixtures/ephemeral_token_program.so"
-upgradeable = false
 
 [[test.genesis]]
 address = "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh"
