@@ -78,8 +78,8 @@ Pick { card_idx: u8, direction: i8 /*+1 LONG, -1 SHORT*/ }
 | (Fase 3) `create_duel` / `join_duel` | ER | PvP: A crea con stake, B se une con el mismo stake. |
 
 **Puntaje de cada carta:**
-`move_bps = (end - start) * 10000 / start` (aritmética entera con checked ops)
-`damage = move_bps * direction * POWER_BPS_TABLE[asset][rarity] / 10000`
+`move_cbps = (end - start) * 1_000_000 / start` (centésimas de bps; aritmética entera con checked ops)
+`damage = move_cbps * direction * POWER_BPS_TABLE[asset][rarity] / 10000` (centésimas de punto)
 Puntaje del jugador = suma de sus 3 cartas. Gana el mayor; empate → se devuelve el stake.
 Pago: ganador recibe `2 * stake` (vs bot: el bot "paga" desde una reserva de la Arena).
 

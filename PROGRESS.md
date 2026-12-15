@@ -1,6 +1,6 @@
 # Candle Clash — Progreso
 
-Estado al 15 dic 2026 (Día 6c sin commit: poder por tabla (activo, rareza) en el programa, tests y UI; upgrade desplegado en devnet y verificado con duelos reales; IDL subido on-chain). Especificación: [SPEC.md](SPEC.md).
+Estado al 15 dic 2026 (6c commiteado en a44aa6c: poder por tabla, desplegado y verificado; IDL subido. Día 6d sin commit: movimiento en centésimas de bps en programa, tests y UI; desplegado y verificado en devnet). Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
 
@@ -161,6 +161,28 @@ Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-dev
   Las cartas del bot ya se crean con el poder de la tabla (SOL común 14 400).
 - IDL subido: metadata `C6rVgJh31emAec6QekWNZhyvDv5nKzKYyFDEMnXxCPnd` (seed `idl`), costo 0,01466 SOL.
   Se subió el IDL del build nuevo: solo difiere del desplegado en un comentario de `power_bps`.
+
+### Día 6d — movimiento en centésimas de bps
+- Problema: `move_bps` entero truncaba a 0 los movimientos < 1 bps de un minuto tranquilo.
+- `duel.rs`: `move_cbps = (fin − inicio) × 1 000 000 / inicio` (`MOVE_SCALE`), daño y puntajes
+  (`score_a/score_b`) en **centésimas de punto**. Aritmética i128 checked; probado en los extremos de i64.
+- Tests: 27/27 de integración (nuevo `sub_bps_moves_still_score`: todos los activos +0,6 bps puntúan
+  on-chain) y 9 unitarios (nuevo `sub_bps_moves_score` con el caso real BTC 45 371,35 → 45 367,29:
+  −89 cbps, SHORT ×1,42 → +1,26 pts).
+- UI: `moveCbps`, `fmtMove` (% con 4 decimales: `-0,0089%`), `fmtPts` (puntos con 2 decimales:
+  `+1,26`); escala de la barra de daño ×100; columnas más anchas.
+- Análisis: grabé 20 min de mercado tranquilo (`analysis/data/er_samples_quiet.csv`). Cartas con 0
+  de daño: 8–15 % → 0–3 % (el 0 que queda es precio sin cambio, por el tick grueso de BONK/PEPE).
+  Empates: ~4–5 % → 1,3 % (estructural: mismos activos y direcciones). La tabla de poder **no** se
+  reescala (multiplicador adimensional); el ancla ×1,00 ya no es necesaria pero se mantiene. En el
+  mercado tranquilo PEPE decide más (34 %); una sola muestra, no cambié la tabla. Ver
+  `analysis/REPORT.md` § Día 6d.
+- Duelos resueltos antes del upgrade tienen puntajes en puntos enteros; la UI los mostraría ÷100.
+- El IDL on-chain no cambia de forma (solo un comentario de `score_a`): no hace falta resubirlo.
+- Upgrade en devnet: slot 533 471 728, mismo tamaño (382 560 bytes), costo 0,00197 SOL, sin buffers.
+- Verificado con un duelo real (código de `app/src/lib`): on-chain −385 / 347 (−3,85 / +3,47 pts),
+  recalculado por la UI igual; ganó el bot. SOL LONG +0,0045 % (0,45 bps) sumó +0,64 pts, que antes
+  habría sido 0. Settle [`45v8SkU3…`](https://explorer.solana.com/tx/45v8SkU3ZdKyLHeVanvjqneykw1DXeEpPLQaLpFHmL2s1jhpYrkfU8uA5TsKKMR8Liy9pKL591faLXgGF1ipSK5V?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F).
 
 ## Lecciones de devnet
 

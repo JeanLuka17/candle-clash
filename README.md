@@ -45,8 +45,10 @@ and no wallet popup per click. On plain L1 that is too slow, too costly and too 
 6. At the end you get the start and end price of every card, its move and the damage it dealt. The
    UI recomputes the score from the on-chain end prices and checks that it matches the program's.
 
-**Scoring.** For each card: `move_bps = (end − start) × 10 000 / start`, and
-`damage = move_bps × direction × power`. A deck's score is the sum of its three cards. The higher
+**Scoring.** For each card: `move_cbps = (end − start) × 1 000 000 / start` (the move in hundredths
+of a basis point, 0.0001 %, so sub-bps moves in a quiet minute still count), and
+`damage = move_cbps × direction × power / 10 000`, in hundredths of a point (shown as points with two
+decimals). All integer, checked math. A deck's score is the sum of its three cards. The higher
 score wins `2 × stake`; a tie refunds the stake. Both scores can be negative: then the side that lost
 less wins.
 

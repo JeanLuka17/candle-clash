@@ -4,7 +4,7 @@ import { Sparkline } from "./Sparkline";
 import { ASSETS, DIRECTION_LONG, DUEL_PENDING_VRF, DUEL_RESOLVED, DUEL_RUNNING, SETTLE_GRACE_S, VRF_TIMEOUT_S, WINNER, fmtPower } from "../lib/config";
 import { explorerTx } from "../lib/chain";
 import type { Duel } from "../lib/game";
-import { fetchPrices, findEndPrices, fmtBps, fmtPrice, fmtPts, scoreSide, toNumber, type CardLine } from "../lib/prices";
+import { fetchPrices, findEndPrices, fmtMove, fmtPrice, fmtPts, scoreSide, toNumber, type CardLine } from "../lib/prices";
 
 type Props = {
   duel: Duel;
@@ -129,7 +129,7 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
   const scoreMe = resolved ? duel.score_a : (sides?.me.total ?? 0n);
   const scoreBot = resolved ? duel.score_b : (sides?.bot.total ?? 0n);
   const matches = exactFinal && sides && sides.me.total === duel.score_a && sides.bot.total === duel.score_b;
-  const scale = Math.max(5, ...[...(sides?.me.lines ?? []), ...(sides?.bot.lines ?? [])].map((l) => Math.abs(Number(l.damage))));
+  const scale = Math.max(500, ...[...(sides?.me.lines ?? []), ...(sides?.bot.lines ?? [])].map((l) => Math.abs(Number(l.damage))));
 
   // ----------------------------------------------------------------- header
   let phase: React.ReactNode;
@@ -196,7 +196,7 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
               </span>
               <span className="live-row__price">{line ? fmtPrice(line.end, card.asset) : "…"}</span>
               <span className={`live-row__move ${line && line.move > 0n ? "pos" : line && line.move < 0n ? "neg" : ""}`}>
-                {line ? fmtBps(line.move, 3) : ""}
+                {line ? fmtMove(line.move) : ""}
               </span>
             </div>
             <Sparkline
@@ -244,7 +244,7 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
               </td>
               <td>{fmtPrice(l.start, l.card.asset)}</td>
               <td>{fmtPrice(l.end, l.card.asset)}</td>
-              <td className={l.move > 0n ? "pos" : l.move < 0n ? "neg" : ""}>{fmtBps(l.move, 3)}</td>
+              <td className={l.move > 0n ? "pos" : l.move < 0n ? "neg" : ""}>{fmtMove(l.move)}</td>
               <td className={l.damage > 0n ? "pos" : l.damage < 0n ? "neg" : ""}>{fmtPts(l.damage)}</td>
             </tr>
           ))}

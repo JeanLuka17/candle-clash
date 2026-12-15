@@ -1,6 +1,9 @@
 # Rareza basada en volatilidad — análisis (Día 6b)
 
-> Propuesta para discutir. **El programa no cambió.** Todo se reproduce con
+> **Estado:** la tabla está aplicada en el programa desde el Día 6c. El Día 6d cambió la precisión
+> del movimiento (bps enteros → centésimas de bps): ver [Precisión del movimiento](#día-6d--precisión-del-movimiento).
+> Las simulaciones de abajo ya usan la precisión nueva; las cifras originales del Día 6b (con bps
+> enteros) se citan entre paréntesis cuando cambian. Todo se reproduce con
 > `python3 analysis/volatility.py --offline` (datos en `analysis/data/`) o sin `--offline`
 > para volver a descargar CoinGecko. `analysis/sample_er.py` graba el oracle del ER.
 
@@ -23,8 +26,8 @@ Propuesta: poder ∝ 1 / (movimiento típico en 60 s), con el activo más volát
 (`power_bps`; hoy: 10 000 / 12 500 / 15 000 / 20 000 para todos. La proporción entre rarezas no cambia.)
 
 Con esta tabla, el % de duelos que decide cada carta pasa de **20–34 %** a **22–30 %** con los datos de
-30 días, y de **20–30 %** a **23–27 %** con los movimientos reales del ER. El daño medio por carta
-queda parejo: 8,1–9,9 pts frente a 6,6–9,8 hoy (datos de 30 días).
+30 días, y de **20–30 %** a **23–27 %** con los movimientos reales del ER (cifras del Día 6b, con bps
+enteros; con centésimas de bps: 23–36 % → 26–31 % y 22–32 % → **26–28 %**).
 
 ## Datos
 
@@ -45,7 +48,7 @@ PEPE −12 %). En ese régimen las majors están más volátiles de lo normal.
 
 ## Paso 1 — movimiento típico en 60 s
 
-El daño de una carta es `trunc(move_bps × dirección × poder)`, y en 60 s el precio casi no tiene
+El daño de una carta es `trunc(move × dirección × poder)`, y en 60 s el precio casi no tiene
 tendencia: lo que importa es **cuánto se mueve**, no hacia dónde. Medí el *movimiento absoluto
 medio* (MAR) en 60 s. Para los datos por hora o cada 5 min se reescala con √t (÷√60, ÷√5); en el
 ER se mide directo. Uso MAR en vez de σ porque el daño suma movimientos y σ queda dominada por los
@@ -67,7 +70,9 @@ En todas las fuentes el orden es el mismo: las memecoins se mueven más (×1,2�
 
 `factor_a = 1 / MAR_a`, escalado para que **el factor más chico sea exactamente 1,00**.
 
-¿Por qué anclar en el mínimo y no en el promedio? Por el **truncamiento entero** del programa. Si una
+¿Por qué anclar en el mínimo y no en el promedio? *(Día 6b, con bps enteros. Con centésimas de bps
+este argumento ya no aplica: ver Día 6d. El ancla en ×1,00 se mantiene porque no cuesta nada.)*
+Por el **truncamiento entero** del programa. Si una
 carta tiene poder < ×1,00, un movimiento de 1 bps da `trunc(1 × 0,97) = 0` de daño. Con la
 normalización "media geométrica = 1", BONK y PEPE quedan en ×0,94 y ×0,79, y sus cartas que hacen
 0 de daño suben del 8 % al **20 %** y del 10 % al **15 %**:
@@ -115,12 +120,17 @@ Métricas por activo:
 - **% decisiva:** duelos en que invertir esa carta (LONG↔SHORT) cambia el ganador. Es la medida
   directa de "cuánto pesa la carta en el resultado".
 
+Con centésimas de bps (el programa desde el Día 6d); daño en puntos:
+
 | | daño medio (30 d) | % decisiva (30 d) | daño medio (ER) | % decisiva (ER) |
 |---|---|---|---|---|
-| **Actual** | 6,6 – 9,8 | 20 – 34 | 5,9 – 9,3 | 20 – 30 |
-| **Propuesta (mediana)** | 8,1 – 9,9 | 22 – 30 | 8,1 – 9,4 | 23 – 27 |
-| Solo 30 d, mínimo = 1 | 9,0 – 9,8 | 22 – 30 | 7,4 – 10,9 | 20 – 29 |
-| α = 0,5 (mitad del ajuste) | 7,4 – 9,8 | 21 – 33 | 6,8 – 9,3 | 21 – 29 |
+| **Uniforme (antes del 6c)** | 7,1 – 10,2 | 23 – 36 | 6,4 – 9,8 | 22 – 32 |
+| **Propuesta (mediana, desplegada)** | 8,8 – 11,0 | 26 – 31 | 9,2 – 10,2 | 26 – 28 |
+| Solo 30 d, mínimo = 1 | 10,2 – 10,2 | 26 – 30 | 8,5 – 11,8 | 23 – 31 |
+| α = 0,5 (mitad del ajuste) | 8,4 – 10,2 | 24 – 33 | 7,7 – 10,0 | 24 – 30 |
+
+(Día 6b, con bps enteros: uniforme 20–34 / 20–30 %, propuesta 22–30 / 23–27 %. Las conclusiones no
+cambian.)
 
 ![decisiva 30d](charts/5_decisiva_hist30.svg)
 ![decisiva ER](charts/5_decisiva_er.svg)
@@ -128,6 +138,51 @@ Métricas por activo:
 
 La propuesta es la que mejor equilibra con los datos del ER. Usar solo la ventana de 30 días ajusta
 de más a las majors en el ER (BONK queda en 10,9 y SOL en 7,4).
+
+## Día 6d — precisión del movimiento
+
+**Problema.** El programa medía el movimiento en bps enteros y truncaba: en un minuto tranquilo,
+un movimiento menor a 1 bps (BTC 45 371,35 → 45 367,29 es −0,895 bps) daba **0 de daño**.
+
+**Cambio.** `move_cbps = (fin − inicio) × 1 000 000 / inicio`: centésimas de bps (0,0001 %), 100 veces
+más fino. `daño = move_cbps × dirección × poder / 10 000`, en centésimas de punto (la UI lo muestra
+como puntos con 2 decimales). Sigue siendo aritmética entera `i128` con operaciones checked; con
+precios `i64` no hay overflow posible (probado en los extremos).
+
+**Datos.** Además de los 25 min del Día 6b (mercado activo), grabé **20 min de mercado tranquilo**
+(`data/er_samples_quiet.csv`, 1 199 lecturas, 1 139 ventanas de 60 s): el movimiento medio de
+BTC/ETH en 60 s fue ~4,4 bps, frente a ~6,9 en la primera grabación.
+
+**% de cartas comunes con 0 de daño** (tabla desplegada):
+
+| | SOL | BTC | ETH | BONK | PEPE | empates |
+|---|---|---|---|---|---|---|
+| ER activo, bps enteros | 13 | 7 | 9 | 9 | 10 | 3,9 % |
+| ER activo, centésimas | 0 | 0 | 0 | 4 | 2 | 1,3 % |
+| ER tranquilo, bps enteros | 14 | 11 | 15 | 10 | 8 | 4,8 % |
+| **ER tranquilo, centésimas** | **1** | **0** | **0** | **3** | **1** | **1,3 %** |
+| 30 d reescalados, bps enteros | 11 | 14 | 13 | 8 | 10 | 4,7 % |
+| 30 d reescalados, centésimas | 0 | 0 | 0 | 3 | 1 | 1,3 % |
+
+![empates](charts/8_empates_resolucion.svg)
+![daño cero](charts/9_dano_cero_resolucion.svg)
+
+- El 0 que queda es real: el precio **no cambió** en el feed. BONK y PEPE tienen un tick grueso (el
+  entero crudo es ~18 000 y ~35 000, así que 1 tick ≈ 0,55 y 0,29 bps) y a veces no se mueven en 60 s.
+- El 1,3 % de empates que queda es estructural: los dos mazos tienen los mismos 3 activos con las
+  mismas direcciones (1/10 × 1/8 ≈ 1,25 %).
+- La carta decide más duelos (p. ej., ER activo: 23–27 % → 26–28 %), porque ya no hay cartas "muertas".
+
+**¿Hay que reescalar la tabla de poder?** No.
+- El poder es un multiplicador adimensional: el cambio de unidad multiplica todos los daños por 100 a
+  la vez y el ganador no cambia. Solo cambian los puntos que se muestran (ahora con 2 decimales).
+- El argumento del Paso 2 para anclar en ×1,00 (un poder < 1 truncaba los movimientos de 1 bps a 0)
+  ya no aplica: con centésimas, anclar en el mínimo o en la media geométrica da el mismo % de daño
+  cero (comprobado en las dos grabaciones del ER). El ancla se mantiene porque no cuesta nada.
+- Los factores medidos en el ER tranquilo son SOL 1,69, BTC 1,86, ETH 1,93, BONK 1,30, PEPE 1,00:
+  en un mercado quieto las majors se aquietan más que PEPE, y PEPE decide el 34 % de los duelos
+  frente a 23–27 % del resto. Es una sola grabación de 20 min, así que **no cambié la tabla**; si se
+  confirma con más muestras, sumarla a la mediana subiría algo el poder de las majors y de BONK.
 
 ## Lo que no se iguala (y por qué)
 
@@ -143,7 +198,7 @@ Si quieren que el activo volátil sea "alto riesgo, alta recompensa" en vez de n
 ETH ×1,18, BONK ×1,02, PEPE ×1,00. Reduce la brecha a la mitad sin borrarla. Las tablas completas
 están en `data/results.json`.
 
-## Para cuando se implemente (no ahora)
+## Notas de implementación (aplicadas en el Día 6c: la tabla se lee al puntuar, sin migrar cartas)
 
 - `POWER_BPS_BY_RARITY` pasaría a `POWER_BPS[asset][rarity]` en `state.rs`, y `Card::new` ya lo
   usaría tanto para los sobres como para el mazo del bot. Todos los valores caben en `u16`
@@ -159,7 +214,7 @@ están en `data/results.json`.
 
 ## Limitaciones
 
-- 25 minutos de ER son una muestra chica y de un solo momento del día. Sirve para validar la escala
+- 25 + 20 minutos de ER son una muestra chica, de dos momentos del mismo día. Sirve para validar la escala
   de 60 s, no como estimación de largo plazo.
 - Reescalar con √t asume un paseo aleatorio. A 60 s hay ruido de microestructura (los rebotes del
   oracle), y por eso el ER mide algo distinto que los datos por hora.

@@ -6,23 +6,27 @@ use crate::error::ErrorCode;
 use crate::state::*;
 
 const BPS: i128 = 10_000;
+/// Price moves are measured in hundredths of a basis point (1 cbps = 0.0001 %),
+/// so sub-bps moves in a quiet market still score.
+pub const MOVE_SCALE: i128 = 1_000_000;
 
-/// move_bps = (end - start) * 10000 / start  (truncates toward zero)
-pub fn move_bps(start: i64, end: i64) -> Result<i128> {
+/// move_cbps = (end - start) * 1_000_000 / start  (truncates toward zero)
+pub fn move_cbps(start: i64, end: i64) -> Result<i128> {
     require!(start > 0 && end > 0, ErrorCode::InvalidPrice);
     let diff = (end as i128)
         .checked_sub(start as i128)
         .ok_or(ErrorCode::MathOverflow)?;
-    diff.checked_mul(BPS)
+    diff.checked_mul(MOVE_SCALE)
         .and_then(|v| v.checked_div(start as i128))
         .ok_or(ErrorCode::MathOverflow.into())
 }
 
-/// damage = move_bps * direction * power / 10000, with power from
+/// damage = move_cbps * direction * power / 10000, in hundredths of a point
+/// (100 = 1 point = a 1 bps move at x1.00). Power comes from
 /// `POWER_BPS_TABLE[asset][rarity]` (the stored `card.power_bps` is ignored).
 pub fn card_damage(card: &Card, direction: i8, start: i64, end: i64) -> Result<i128> {
     let power = power_bps(card.asset, card.rarity).ok_or(ErrorCode::InvalidAsset)?;
-    move_bps(start, end)?
+    move_cbps(start, end)?
         .checked_mul(direction as i128)
         .and_then(|v| v.checked_mul(power as i128))
         .and_then(|v| v.checked_div(BPS))
@@ -210,24 +214,29 @@ mod tests {
 
     #[test]
     fn move_and_damage() {
-        assert_eq!(move_bps(100, 110).unwrap(), 1_000);
-        assert_eq!(move_bps(100, 90).unwrap(), -1_000);
+        assert_eq!(move_cbps(100, 110).unwrap(), 100_000);
+        assert_eq!(move_cbps(100, 90).unwrap(), -100_000);
         let legendary = Card::new(ASSET_PEPE, RARITY_LEGENDARY);
         assert_eq!(
             card_damage(&legendary, DIRECTION_SHORT, 100, 90).unwrap(),
-            2_000
+            200_000
         );
         assert_eq!(
             card_damage(&legendary, DIRECTION_LONG, 100, 90).unwrap(),
-            -2_000
+            -200_000
         );
         // SOL legendary is x2.88: 1000 bps * 28800 / 10000.
         let sol = Card::new(ASSET_SOL, RARITY_LEGENDARY);
         assert_eq!(sol.power_bps, 28_800);
-        assert_eq!(card_damage(&sol, DIRECTION_LONG, 100, 110).unwrap(), 2_880);
-        assert!(move_bps(0, 10).is_err());
-        // No overflow at i64 extremes thanks to i128.
-        assert!(move_bps(1, i64::MAX).is_ok());
+        assert_eq!(
+            card_damage(&sol, DIRECTION_LONG, 100, 110).unwrap(),
+            288_000
+        );
+        assert!(move_cbps(0, 10).is_err());
+        // No overflow at i64 extremes thanks to i128, through the whole damage chain.
+        assert!(move_cbps(1, i64::MAX).is_ok());
+        assert!(card_damage(&sol, DIRECTION_SHORT, 1, i64::MAX).is_ok());
+        assert!(card_damage(&sol, DIRECTION_LONG, i64::MAX, 1).is_ok());
     }
 
     #[test]
@@ -240,13 +249,13 @@ mod tests {
         };
         assert_eq!(
             card_damage(&old_sol, DIRECTION_LONG, 10_000, 10_007).unwrap(),
-            10
+            1_008
         );
         // Bot cards (common) are rebalanced the same way.
         let (cards, picks) = bot_deck([9; 32]);
         for (c, p) in cards.iter().zip(&picks) {
-            let want =
-                100 * p.direction as i128 * POWER_BPS_TABLE[c.asset as usize][0] as i128 / 10_000;
+            let want = 10_000 * p.direction as i128 * POWER_BPS_TABLE[c.asset as usize][0] as i128
+                / 10_000;
             assert_eq!(card_damage(c, p.direction, 10_000, 10_100).unwrap(), want);
         }
         // Unknown asset or rarity is rejected instead of panicking.
@@ -264,6 +273,23 @@ mod tests {
         ] {
             assert!(card_damage(&bad, DIRECTION_LONG, 100, 101).is_err());
         }
+    }
+
+    #[test]
+    fn sub_bps_moves_score() {
+        // Real quiet-market case: BTC 45371,35 -> 45367,29 is -0,00895 % (-0,895 bps), which the
+        // old whole-bps math truncated to 0. Now: -89 cbps, SHORT x1.42 -> +1,26 pts.
+        let (start, end) = (4_537_135_000_000, 4_536_729_000_000);
+        assert_eq!(move_cbps(start, end).unwrap(), -89);
+        let btc = Card::new(ASSET_BTC, RARITY_COMMON);
+        assert_eq!(card_damage(&btc, DIRECTION_SHORT, start, end).unwrap(), 126);
+        assert_eq!(card_damage(&btc, DIRECTION_LONG, start, end).unwrap(), -126);
+        // One raw tick of PEPE (~34 800) is ~29 cbps: no longer lost.
+        let pepe = Card::new(ASSET_PEPE, RARITY_COMMON);
+        assert_eq!(
+            card_damage(&pepe, DIRECTION_LONG, 34_800, 34_801).unwrap(),
+            28
+        );
     }
 
     #[test]

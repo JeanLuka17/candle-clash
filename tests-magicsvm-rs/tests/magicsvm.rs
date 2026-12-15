@@ -732,6 +732,7 @@ const EXPECTED_POWER: [[i128; 4]; ASSET_COUNT] = [
 
 /// Independent re-implementation of SPEC §5 scoring (not calling the program crate).
 /// Power comes from the (asset, rarity) table, never from the stored `power_bps`.
+/// Moves in hundredths of a bps; scores in hundredths of a point.
 fn expected_score(cards: &[Card], deck: &[Pick], start: &[i64], end: &[i64]) -> i64 {
     cards
         .iter()
@@ -739,7 +740,7 @@ fn expected_score(cards: &[Card], deck: &[Pick], start: &[i64], end: &[i64]) -> 
         .map(|(c, p)| {
             let a = c.asset as usize;
             let power = EXPECTED_POWER[a][c.rarity as usize];
-            let mv = (end[a] as i128 - start[a] as i128) * 10_000 / start[a] as i128;
+            let mv = (end[a] as i128 - start[a] as i128) * 1_000_000 / start[a] as i128;
             (mv * p.direction as i128 * power / 10_000) as i64
         })
         .sum()
@@ -1028,6 +1029,28 @@ fn duel_tie_refunds_stake() {
     assert_eq!(p.chips, STARTING_CHIPS);
     assert_eq!((p.wins, p.losses, p.duels_played), (0, 0, 1));
     assert_eq!(er_arena(&w.svm).bot_reserve, BOT_RESERVE);
+}
+
+#[test]
+fn sub_bps_moves_still_score() {
+    // Quiet market: every asset up about 0,6 bps. Whole-bps math scored 0 to 0.
+    let mut w = duel_world();
+    let (slot, duel, at) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    let end: [i64; ASSET_COUNT] =
+        std::array::from_fn(|i| duel.start_price[i] + duel.start_price[i] * 6 / 100_000);
+    for i in 0..ASSET_COUNT {
+        let whole_bps = (end[i] - duel.start_price[i]) * 10_000 / duel.start_price[i];
+        assert_eq!(whole_bps, 0, "the move must be below 1 bps");
+    }
+    let a = expected_score(&duel.cards_a, &duel.deck_a, &duel.start_price, &end);
+    let b = expected_score(&duel.cards_b, &duel.deck_b, &duel.start_price, &end);
+    finish_by_crank(&mut w, slot, &duel, at, end);
+
+    let resolved = er_arena(&w.svm).duels[slot as usize];
+    assert!(resolved.score_a > 0, "three LONG cards on a rise must score");
+    assert_ne!(resolved.score_b, 0, "the bot's cards must score too");
+    assert_eq!((resolved.score_a, resolved.score_b), (a, b));
+    assert_ne!(resolved.winner, WINNER_TIE);
 }
 
 #[test]

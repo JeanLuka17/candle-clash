@@ -154,6 +154,7 @@ pub struct DuelSlot {
     /// While PENDING_VRF: request time. From the callback on: duel start time.
     pub start_ts: i64,
     pub duration_s: u16,
+    /// Deck scores in hundredths of a point (100 = a 1 bps move at x1.00).
     pub score_a: i64,
     pub score_b: i64,
     /// 0 tie, 1 player A, 2 player B / bot, 3 void. Valid when status == RESOLVED.

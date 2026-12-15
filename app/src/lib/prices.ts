@@ -53,13 +53,18 @@ export function fmtPrice(raw: bigint, asset: number): string {
 }
 
 const BPS = 10_000n;
+/** Moves are in hundredths of a basis point (1 cbps = 0,0001 %), as in duel.rs. */
+const MOVE_SCALE = 1_000_000n;
 
-/** move_bps = (end - start) * 10000 / start */
-export const moveBps = (start: bigint, end: bigint) => ((end - start) * BPS) / start;
+/** move_cbps = (end - start) * 1_000_000 / start (BigInt `/` truncates toward zero, like Rust) */
+export const moveCbps = (start: bigint, end: bigint) => ((end - start) * MOVE_SCALE) / start;
 
-/** damage = move_bps * direction * power / 10000, power from the (asset, rarity) table */
+/**
+ * damage = move_cbps * direction * power / 10000, in hundredths of a point
+ * (100 = 1 pt = a 1 bps move at ×1,00); power from the (asset, rarity) table.
+ */
 export const cardDamage = (card: Card, pick: Pick, start: bigint, end: bigint) =>
-  (moveBps(start, end) * BigInt(pick.direction) * BigInt(powerBps(card))) / BPS;
+  (moveCbps(start, end) * BigInt(pick.direction) * BigInt(powerBps(card))) / BPS;
 
 export type CardLine = { card: Card; pick: Pick; start: bigint; end: bigint; move: bigint; damage: bigint };
 
@@ -67,18 +72,24 @@ export function scoreSide(cards: Card[], deck: Pick[], start: bigint[], end: big
   const lines: CardLine[] = cards.map((card, i) => {
     const s = start[card.asset];
     const e = end[card.asset];
-    return { card, pick: deck[i], start: s, end: e, move: moveBps(s, e), damage: cardDamage(card, deck[i], s, e) };
+    return { card, pick: deck[i], start: s, end: e, move: moveCbps(s, e), damage: cardDamage(card, deck[i], s, e) };
   });
   return { lines, total: lines.reduce((a, l) => a + l.damage, 0n) };
 }
 
-/** Basis points as a signed percent with enough decimals for 60 s moves. */
-export const fmtBps = (bps: bigint, decimals = 2) => {
-  const v = Number(bps) / 100;
+/** Hundredths of a bps as a signed percent: 4 decimals is the full on-chain resolution. */
+export const fmtMove = (cbps: bigint, decimals = 4) => {
+  const v = Number(cbps) / 10_000;
   const txt = v.toLocaleString("es", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   return `${v > 0 ? "+" : ""}${txt}%`;
 };
-export const fmtPts = (bps: bigint) => `${bps > 0n ? "+" : ""}${bps.toString()}`;
+
+/** Hundredths of a point as signed points with 2 decimals: 126n -> "+1,26". */
+export const fmtPts = (centi: bigint) => {
+  if (centi === 0n) return "0";
+  const v = Number(centi) / 100;
+  return `${v > 0 ? "+" : ""}${v.toLocaleString("es", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
 
 /**
  * The settle transaction logs `duel end prices request=<id> p0 p1 p2 p3 p4`.

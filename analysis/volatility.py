@@ -17,17 +17,20 @@ Method
    / sqrt(5)); the ER sample gives it directly. MAR is the estimator used:
    damage adds up |moves|, and MAR is less dominated by rare jumps than sigma.
 2. Asset factor f_a = (1 / MAR_a) ** alpha, scaled so the SMALLEST factor is
-   exactly 1.0 (the most volatile asset keeps x1.00). A factor below 1 would
-   turn every 1 bps move into 0 damage, because the program truncates.
+   exactly 1.0 (the most volatile asset keeps x1.00). With whole-bps moves a
+   factor below 1 turned 1 bps moves into 0 damage; since moves are measured in
+   hundredths of a bps (Day 6d) that no longer matters, but the anchor is kept.
    alpha = 1 equalizes expected damage; alpha = 0.5 only halves the gap.
    The factors move a lot with the window (the last 30 days are a crash), so
    the recommended factor is the MEDIAN over four windows: 30 d hourly,
    90 d hourly, 1 d 5-minute and the real 60 s ER moves.
 3. power_bps[a][r] = round(10000 * f_a * RARITY[r], to 100 bps).
-4. Monte Carlo duels with the program's integer math (duel.rs), two sources:
+4. Monte Carlo duels with the program's integer math (duel.rs, MOVE_SCALE), two sources:
    - joint 60 s moves bootstrapped from the 30 d hourly data (keeps cross-asset
      correlation), applied to current on-chain raw prices (keeps tick sizes);
    - real 60 s windows recorded on the ER (exact raw start/end integers).
+5. Move resolution: whole bps vs hundredths of a bps with the deployed table,
+   also on a quiet-market ER recording (data/er_samples_quiet.csv).
 """
 
 import csv
@@ -54,6 +57,11 @@ RARITIES = ["Común", "Rara", "Épica", "Legendaria"]
 CURRENT_RARITY_BPS = [10_000, 12_500, 15_000, 20_000]
 RARITY_MULT = [b / 10_000 for b in CURRENT_RARITY_BPS]
 U16_MAX = 65_535
+# duel.rs measures moves in hundredths of a bps (MOVE_SCALE = 1_000_000) since
+# Day 6d; before that in whole bps (10_000), which truncated quiet 60 s moves to 0.
+MOVE_SCALE = 1_000_000
+OLD_MOVE_SCALE = 10_000
+QUIET_FILE = "er_samples_quiet.csv"
 DECK = 3
 SIMULATIONS = 200_000
 SEED = 11
@@ -88,8 +96,8 @@ def coingecko(days: int, offline: bool) -> dict[str, list[tuple[float, float]]]:
     return {a: [tuple(x) for x in raw[a]] for a in ASSETS} | {"_fetched_at": raw.get("_fetched_at")}
 
 
-def er_samples() -> list[dict]:
-    path = DATA / "er_samples.csv"
+def er_samples(name: str = "er_samples.csv") -> list[dict]:
+    path = DATA / name
     if not path.exists():
         return []
     with path.open() as f:
@@ -136,8 +144,8 @@ def er_60s_moves(samples: list[dict]) -> dict[str, list[float]]:
     return out
 
 
-def er_dead_rate(samples: list[dict]) -> dict[str, float]:
-    """Share of 60 s windows where a common card would deal 0 damage (|move_bps| < 1)."""
+def er_dead_rate(samples: list[dict], scale: int = MOVE_SCALE) -> dict[str, float]:
+    """Share of 60 s windows where the measured move truncates to 0 at `scale`."""
     rates = {}
     for i, a in enumerate(ASSETS):
         dead = 0
@@ -146,7 +154,7 @@ def er_dead_rate(samples: list[dict]) -> dict[str, float]:
             if not (58 <= e["t"] - s["t"] <= 62):
                 continue
             n += 1
-            if abs(move_bps(s[a], e[a])) < 1:
+            if move(s[a], e[a], scale) == 0:
                 dead += 1
         rates[a] = dead / n if n else float("nan")
     return rates
@@ -160,12 +168,14 @@ def tdiv(a: int, b: int) -> int:
     return q if (a >= 0) == (b > 0) else -q
 
 
-def move_bps(start: int, end: int) -> int:
-    return tdiv((end - start) * 10_000, start)
+def move(start: int, end: int, scale: int = MOVE_SCALE) -> int:
+    """(end - start) * scale / start: scale 10_000 = whole bps (old), 1_000_000 = cbps (duel.rs)."""
+    return tdiv((end - start) * scale, start)
 
 
-def card_damage(power_bps: int, direction: int, start: int, end: int) -> int:
-    return tdiv(move_bps(start, end) * direction * power_bps, 10_000)
+def card_damage(power_bps: int, direction: int, start: int, end: int, scale: int = MOVE_SCALE) -> int:
+    """Damage in units of 1 / (scale / 10_000) points: comparable only within one scale."""
+    return tdiv(move(start, end, scale) * direction * power_bps, 10_000)
 
 
 # ----------------------------------------------------------------- proposal
@@ -227,7 +237,7 @@ def er_draw(windows):
     return lambda rng: rng.choice(windows)
 
 
-def simulate(table: dict[str, list[int]], draw, rng: random.Random):
+def simulate(table: dict[str, list[int]], draw, rng: random.Random, scale: int = MOVE_SCALE):
     """Duels between two random 3-asset common decks with random directions.
 
     Returns per-asset mean |damage|, share of zero-damage cards, how often the
@@ -248,7 +258,7 @@ def simulate(table: dict[str, list[int]], draw, rng: random.Random):
             for i in deck:
                 a = ASSETS[i]
                 d = rng.choice((1, -1))
-                dmg = card_damage(table[a][0], d, start[a], end[a])
+                dmg = card_damage(table[a][0], d, start[a], end[a], scale)
                 cards.append((a, dmg))
             sides.append(cards)
         totals = [sum(d for _, d in s) for s in sides]
@@ -264,8 +274,9 @@ def simulate(table: dict[str, list[int]], draw, rng: random.Random):
                 flipped = totals[k] - 2 * dmg
                 if totals[k] != other and (totals[k] > other) != (flipped > other):
                     decisive[a] += 1
+    pts = scale / 10_000  # damage units per point
     return {
-        "mean_abs_damage": {a: abs_dmg[a] / count[a] for a in ASSETS},
+        "mean_abs_damage": {a: abs_dmg[a] / count[a] / pts for a in ASSETS},
         "zero_damage_rate": {a: zero[a] / count[a] for a in ASSETS},
         "decisive_rate": {a: decisive[a] / count[a] for a in ASSETS},
         "tie_rate": ties / SIMULATIONS,
@@ -416,6 +427,40 @@ def main():
         for src, draw in sources.items()
     }
 
+    # Move resolution: whole bps (old duel.rs) vs hundredths of a bps (now), with
+    # the deployed table, on every source plus a quiet-market ER recording.
+    quiet = er_samples(QUIET_FILE)
+    res_sources = dict(sources)
+    quiet_windows = er_windows(quiet) if quiet else []
+    if quiet_windows:
+        res_sources["er_quiet"] = er_draw(quiet_windows)
+    deployed = tables["propuesta: mediana"]
+    resolution = {
+        src: {
+            str(sc): simulate(deployed, draw, random.Random(SEED), sc)
+            for sc in (OLD_MOVE_SCALE, MOVE_SCALE)
+        }
+        for src, draw in res_sources.items()
+    }
+    # With cbps, does anchoring the table at its minimum still matter? Compare
+    # the geometric-mean anchor (powers below x1.00) at the new scale.
+    anchor_check = {
+        src: {
+            name: simulate(tables[name], draw, random.Random(SEED), MOVE_SCALE)["zero_damage_rate"]
+            for name in ("30 d, media geom.=1", "30 d, mínimo=1")
+        }
+        for src, draw in res_sources.items()
+        if src != "hist30"
+    }
+    dead_by_scale = {
+        name: {str(sc): er_dead_rate(smp, sc) for sc in (OLD_MOVE_SCALE, MOVE_SCALE)}
+        for name, smp in (("er", er), ("er_quiet", quiet))
+        if smp
+    }
+    quiet_moves = er_60s_moves(quiet) if quiet else {}
+    mar_quiet = {a: statistics.fmean(abs(x) for x in quiet_moves[a]) for a in ASSETS} if quiet_windows else {}
+    factors_quiet = asset_factors(mar_quiet, 1.0, "min") if mar_quiet else {}
+
     results = {
         "fetched_at": cg30["_fetched_at"],
         "window": {
@@ -444,6 +489,15 @@ def main():
         "power_bps": tables | tables_extra,
         "er_windows": len(windows),
         "simulation": sims,
+        "move_scale": MOVE_SCALE,
+        "quiet_samples": len(quiet),
+        "quiet_window_s": (quiet[-1]["t"] - quiet[0]["t"]) if quiet else 0,
+        "quiet_windows": len(quiet_windows),
+        "mean_abs_move_60s_bps_quiet": {a: v * 1e4 for a, v in mar_quiet.items()},
+        "factors_quiet": factors_quiet,
+        "resolution": resolution,
+        "dead_rate_by_scale": dead_by_scale,
+        "anchor_check_cbps": anchor_check,
         "levels_raw": levels,
     }
     (DATA / "results.json").write_text(json.dumps(results, indent=2, ensure_ascii=False))
@@ -519,6 +573,34 @@ def main():
             fmt="{:.0f}",
         )
 
+    src_label_res = {"hist30": "30 d reescalados", "er": "ER (25 min, activo)", "er_quiet": "ER (mercado tranquilo)"}
+    srcs = list(resolution)
+    bar_chart(
+        CHARTS / "8_empates_resolucion.svg",
+        "% de duelos empatados con la tabla desplegada, según la precisión del movimiento",
+        [src_label_res[x] for x in srcs],
+        {
+            "bps enteros (antes)": [resolution[x][str(OLD_MOVE_SCALE)]["tie_rate"] * 100 for x in srcs],
+            "centésimas de bps (ahora)": [resolution[x][str(MOVE_SCALE)]["tie_rate"] * 100 for x in srcs],
+        },
+        "% empates",
+        fmt="{:.1f}",
+        colors=["#c98a2e", "#3ddc97"],
+    )
+    worst = "er_quiet" if "er_quiet" in resolution else srcs[-1]
+    bar_chart(
+        CHARTS / "9_dano_cero_resolucion.svg",
+        f"% de cartas comunes con 0 de daño · {src_label_res[worst]}",
+        ASSETS,
+        {
+            "bps enteros (antes)": [resolution[worst][str(OLD_MOVE_SCALE)]["zero_damage_rate"][a] * 100 for a in ASSETS],
+            "centésimas de bps (ahora)": [resolution[worst][str(MOVE_SCALE)]["zero_damage_rate"][a] * 100 for a in ASSETS],
+        },
+        "%",
+        fmt="{:.0f}",
+        colors=["#c98a2e", "#3ddc97"],
+    )
+
     # Console summary
     print(f"30 d hourly points: {len(cg30['SOL'])}, ER samples: {len(er)} ({results['er_window_s'] / 60:.1f} min)")
     print("asset  ret30d  σday   σ60(h)  MAR60: 30d   90d   5m    ER   deadER  f(prop)")
@@ -543,6 +625,16 @@ def main():
                 "zero%", {a: round(v * 100) for a, v in s["zero_damage_rate"].items()},
                 "ties", round(s["tie_rate"] * 100, 1),
             )
+
+    print("--- move resolution (deployed table): ties% / zero% per asset")
+    for src, by in resolution.items():
+        for sc, r in by.items():
+            print(f"{src:9} scale {sc:>9}", "ties", round(r["tie_rate"] * 100, 1),
+                  "zero%", {a: round(v * 100) for a, v in r["zero_damage_rate"].items()},
+                  "decisive%", {a: round(v * 100) for a, v in r["decisive_rate"].items()})
+    print("anchor check (cbps) zero%:", {s: {n: {a: round(v * 100) for a, v in z.items()} for n, z in d.items()} for s, d in anchor_check.items()})
+    if mar_quiet:
+        print("quiet MAR60 bps", {a: round(v * 1e4, 2) for a, v in mar_quiet.items()}, "factors", {a: round(v, 2) for a, v in factors_quiet.items()})
 
 
 if __name__ == "__main__":

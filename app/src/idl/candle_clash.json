@@ -1727,6 +1727,9 @@
           },
           {
             "name": "score_a",
+            "docs": [
+              "Deck scores in hundredths of a point (100 = a 1 bps move at x1.00)."
+            ],
             "type": "i64"
           },
           {

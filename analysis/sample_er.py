@@ -1,6 +1,6 @@
 """Records the five Pricing Oracle feeds on the MagicBlock ER at ~1 Hz.
 
-    python3 sample_er.py [minutes]   -> data/er_samples.csv
+    python3 sample_er.py [minutes] [file]   -> data/<file> (default er_samples.csv)
 
 Stdlib only. Same decode as app/src/lib/prices.ts: 8-byte discriminator,
 32-byte write authority, VerificationLevel (1 byte if Full, 2 if Partial),
@@ -47,7 +47,8 @@ def fetch():
 
 def main():
     minutes = float(sys.argv[1]) if len(sys.argv) > 1 else 20
-    path = Path(__file__).parent / "data" / "er_samples.csv"
+    name = sys.argv[2] if len(sys.argv) > 2 else "er_samples.csv"
+    path = Path(__file__).parent / "data" / name
     end = time.time() + minutes * 60
     n = errors = 0
     with path.open("w", newline="") as f:
