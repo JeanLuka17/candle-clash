@@ -799,7 +799,26 @@ fn finish_by_crank(
     w.svm.warp_to_slot(crank_start_slot(started_at));
     update_feeds_on_er(&mut w.svm, &w.admin, end);
     let run = crank_run(duel.crank, &w.admin.pubkey(), &w.user.pubkey(), slot);
-    try_er(&mut w.svm, &w.admin, &run).expect("crank run");
+    w.svm.expire_blockhash_for(TransactionTarget::Ephemeral);
+    let tx = sign_tx(
+        &[&w.admin],
+        &run,
+        w.svm.latest_blockhash_for(TransactionTarget::Ephemeral),
+    );
+    let meta = w
+        .svm
+        .send_transaction_to(TransactionTarget::Ephemeral, tx)
+        .unwrap_or_else(|f| panic!("crank run: {:?}\n{:#?}", f.err, f.meta.logs));
+    // The frontend reads the end prices from this log line.
+    let expected = format!(
+        "duel end prices request={} {} {} {} {} {}",
+        duel.request_id, end[0], end[1], end[2], end[3], end[4]
+    );
+    assert!(
+        meta.logs.iter().any(|l| l.ends_with(&expected)),
+        "missing `{expected}` in {:#?}",
+        meta.logs
+    );
 }
 
 // ------------------------------------------------------------------ 1) VRF bot deck

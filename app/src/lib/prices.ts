@@ -1,0 +1,107 @@
+// Live oracle prices on the ER, compact formatting, and the duel score math
+// mirrored from programs/candle-clash/src/duel.rs (integer, truncating toward 0).
+import { er } from "./chain";
+import { FEEDS } from "./config";
+import { ARENA, type Card, type Duel, type Pick } from "./game";
+
+/** Real exponents from pyth_lazer_list.json (the account stores +8, which is wrong). */
+export const EXPONENTS = [-8, -8, -8, -10, -10];
+
+/**
+ * PriceUpdateV2 layout: 8 discriminator, 32 write_authority, VerificationLevel
+ * (borsh enum: 1 byte tag, +1 byte num_signatures if Partial), then the
+ * message: feed_id 32, price i64, conf u64, exponent i32, publish_time i64.
+ */
+function decodeFeed(data: Buffer): { price: bigint; publishTime: number } {
+  const msg = 40 + (data[40] === 0 ? 2 : 1);
+  return {
+    price: data.readBigInt64LE(msg + 32),
+    publishTime: Number(data.readBigInt64LE(msg + 32 + 8 + 8 + 4)),
+  };
+}
+
+/** Raw prices in asset order, read from the ER in one request. */
+export async function fetchPrices(): Promise<{ prices: bigint[]; publishTime: number }> {
+  const infos = await er.getMultipleAccountsInfo(FEEDS, "confirmed");
+  const feeds = infos.map((i, k) => {
+    if (!i) throw new Error(`feed ${k} no encontrado en el ER`);
+    return decodeFeed(i.data);
+  });
+  return { prices: feeds.map((f) => f.price), publishTime: Math.min(...feeds.map((f) => f.publishTime)) };
+}
+
+export const toNumber = (raw: bigint, asset: number) => Number(raw) * 10 ** EXPONENTS[asset];
+
+const SUB = "₀₁₂₃₄₅₆₇₈₉";
+/**
+ * $1 234.56 / 55.39 / 0.03483 / 0.0₄1793 (BONK, PEPE: the subscript counts the
+ * zeros after the decimal point).
+ */
+export function fmtPrice(raw: bigint, asset: number): string {
+  const v = toNumber(raw, asset);
+  if (v >= 1000) return v.toLocaleString("es", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  if (v >= 1) return v.toLocaleString("es", { maximumFractionDigits: 4, minimumFractionDigits: 4 });
+  if (v >= 0.001) return v.toLocaleString("es", { maximumSignificantDigits: 4 });
+  const [mantissa, exp] = v.toExponential(3).split("e");
+  const zeros = -Number(exp) - 1;
+  const digits = mantissa.replace(".", ""); // 4 significant digits
+  const sub = String(zeros)
+    .split("")
+    .map((d) => SUB[Number(d)])
+    .join("");
+  return `0,0${sub}${digits}`;
+}
+
+const BPS = 10_000n;
+
+/** move_bps = (end - start) * 10000 / start */
+export const moveBps = (start: bigint, end: bigint) => ((end - start) * BPS) / start;
+
+/** damage = move_bps * direction * power_bps / 10000 */
+export const cardDamage = (card: Card, pick: Pick, start: bigint, end: bigint) =>
+  (moveBps(start, end) * BigInt(pick.direction) * BigInt(card.power_bps)) / BPS;
+
+export type CardLine = { card: Card; pick: Pick; start: bigint; end: bigint; move: bigint; damage: bigint };
+
+export function scoreSide(cards: Card[], deck: Pick[], start: bigint[], end: bigint[]) {
+  const lines: CardLine[] = cards.map((card, i) => {
+    const s = start[card.asset];
+    const e = end[card.asset];
+    return { card, pick: deck[i], start: s, end: e, move: moveBps(s, e), damage: cardDamage(card, deck[i], s, e) };
+  });
+  return { lines, total: lines.reduce((a, l) => a + l.damage, 0n) };
+}
+
+/** Basis points as a signed percent with enough decimals for 60 s moves. */
+export const fmtBps = (bps: bigint, decimals = 2) => {
+  const v = Number(bps) / 100;
+  const txt = v.toLocaleString("es", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  return `${v > 0 ? "+" : ""}${txt}%`;
+};
+export const fmtPts = (bps: bigint) => `${bps > 0n ? "+" : ""}${bps.toString()}`;
+
+/**
+ * The settle transaction logs `duel end prices request=<id> p0 p1 p2 p3 p4`.
+ * Looks for it among the crank's transactions after the end (the crank path)
+ * and then the Arena's (manual settle). Returns null if it is not found.
+ */
+export async function findEndPrices(duel: Duel): Promise<{ prices: bigint[]; sig: string } | null> {
+  const endTs = duel.start_ts + duel.duration_s;
+  const re = new RegExp(`duel end prices request=${duel.request_id} (-?\\d+) (-?\\d+) (-?\\d+) (-?\\d+) (-?\\d+)`);
+  for (const address of [duel.crank, ARENA]) {
+    const sigs = await er.getSignaturesForAddress(address, { limit: 100 }, "confirmed");
+    // Oldest first from the duel's end: the settle is the first successful run after it.
+    const candidates = sigs
+      .filter((s) => !s.err && (s.blockTime == null || s.blockTime >= endTs - 2))
+      .reverse()
+      .slice(0, 12);
+    for (const s of candidates) {
+      const tx = await er.getTransaction(s.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      for (const l of tx?.meta?.logMessages ?? []) {
+        const m = l.match(re);
+        if (m) return { prices: m.slice(1, 6).map((x) => BigInt(x)), sig: s.signature };
+      }
+    }
+  }
+  return null;
+}

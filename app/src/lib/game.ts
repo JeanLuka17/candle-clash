@@ -38,6 +38,7 @@ export type Duel = {
   score_b: bigint;
   winner: number;
   request_id: bigint;
+  crank: PublicKey;
 };
 
 export type Arena = { bot_reserve: bigint; duels: Duel[] };
@@ -83,6 +84,7 @@ function toDuel(d: any): Duel {
     score_b: big(d.score_b),
     winner: d.winner,
     request_id: big(d.request_id),
+    crank: d.crank,
   };
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */

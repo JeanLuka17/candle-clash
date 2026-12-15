@@ -1,13 +1,13 @@
 # Candle Clash — Progreso
 
-Estado al 15 dic 2026 (Día 4 terminado: session keys + frontend). Especificación: [SPEC.md](SPEC.md).
+Estado al 15 dic 2026 (Día 5 terminado: pantalla de duelo en vivo; sin commit). Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
 
 | Qué | Valor |
 |---|---|
 | Program id | `5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC` (keypair en `target/deploy/candle_clash-keypair.json`, gitignored: **respaldarla**) |
-| ProgramData | `9McLGJBd3VVokDR8bcVTosJirTxeHH6t7wKEmkyZ5Tqf`, 380 328 bytes, SBPF v3. Deploy en el slot 533387769; upgrade con session keys en el slot 533391925 (la CLI 4.5.0 extendió la cuenta sola, costó ~0,07 SOL) |
+| ProgramData | `9McLGJBd3VVokDR8bcVTosJirTxeHH6t7wKEmkyZ5Tqf`, 380 328 bytes, SBPF v3. Deploy en el slot 533387769; upgrade con session keys en el slot 533391925 (la CLI 4.5.0 extendió la cuenta sola, costó ~0,07 SOL); upgrade del Día 5 (log de precios finales) en el slot 533407105, 381 688 bytes |
 | Upgrade authority / pagador | `47HQ5KWdobXAbdku62Gg1cutQdPM8EWjhqNrXtWAsfrY` (`~/keys/devnet-dev.json`) |
 | Arena PDA (`[b"arena"]`) | `Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN`, delegada en el slot 533387784, `bot_reserve` 1 000 000, fondeada para la renta de 1000 cranks |
 | ER | `https://devnet-as.magicblock.app/` (validador 2.1.2) |
@@ -49,6 +49,10 @@ Día 4 (session keys, después del upgrade):
 - El código de `app/src/lib` corrido en Node con una wallet nueva (`67mmxEDd…`): una sola transacción
   `init_player` + `delegate_player` + `create_session_v2` (1 firma), Player en el ER en 1,3 s, sobre,
   duelo liquidado por el crank. La renovación de sesión devolvió los 0,005 SOL de la key vieja.
+
+Día 5 (duelo en vivo, con el código de `app/src/lib` en Node): 59 lecturas de los 5 feeds en 60 s
+(una por segundo, `getMultipleAccountsInfo`, ~320 ms, 0 fallos). Los precios finales se encontraron en el
+log del settle 3,6 s después; el puntaje recalculado coincidió con el on-chain (21 / −35).
 
 ## Qué hay en el programa
 
@@ -109,6 +113,16 @@ Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-dev
   las keypairs locales. Sin Anchor `Program`: `BorshCoder` + IDL, como el smoke test.
 - `app/src/idl/candle_clash.json` es copia de `target/idl/`: copiarla de nuevo tras cada build.
 
+### Día 5 — duelo en vivo
+- `DuelSlot` no guarda los precios finales. En vez de cambiar el layout de la Arena (ya delegada), `resolve`
+  emite `duel end prices request=<id> p0 … p4`. El cliente lo busca en las transacciones del crank
+  posteriores al final (y luego en las de la Arena, para el settle manual), y verifica que el puntaje
+  recalculado sea igual al on-chain.
+- El marcador en vivo es una estimación del cliente: misma fórmula entera que `duel.rs`, con el
+  último precio leído del ER. El definitivo es el on-chain.
+- Decode del feed: 8 + 32 + VerificationLevel (1 byte si `Full`, 2 si `Partial`) y luego el mensaje.
+- Precios chicos como `0,0₅1793` (el subíndice cuenta los ceros); todo en formato `es` (coma decimal).
+
 ## Lecciones de devnet
 
 1. **SBPF v3 obligatorio.** Devnet (Agave 4.5.0) activó `disable_sbpf_v0_v1_v2_deployment`
@@ -133,9 +147,8 @@ Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-dev
 
 ## Pendientes
 
-- **Día 5:** pantalla de duelo en vivo (hoy `DuelStatus.tsx` muestra lo mínimo: cuenta regresiva,
-  mazos y resultado). Leer los feeds en el ER para el mini-gráfico. La animación de sobres ya está.
-- Frontend: probado con el código de `src/lib` en Node; falta probarlo a mano en el navegador con Phantom.
+- Frontend: probado con el código de `src/lib` en Node; falta probar la UI a mano en el navegador con Phantom.
+- Si se recarga la página a mitad de duelo, el mini-gráfico empieza en la recarga (no hay historial on-chain).
 - Revocar la sesión on-chain (`revoke_session_v2`) desde la UI; hoy "olvidar sesión" solo la borra del navegador.
 - Bundle de 578 KB (Anchor completo por `BorshCoder`): code-split si molesta.
 - **`commit_player`** con `MagicIntentBundleBuilder`: commit cada pocos duelos o al cerrar

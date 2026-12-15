@@ -870,39 +870,13 @@ h4 {
   margin-bottom: 12px;
 }
 
-/* ------------------------------------------------------------- duel status */
+/* --------------------------------------------------------------- live duel */
 
-.duel-status.is-w1 {
-  border-color: rgba(61, 220, 151, 0.5);
-}
-
-.duel-status.is-w2 {
-  border-color: rgba(255, 92, 108, 0.5);
-}
-
-.duel-sides {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 18px;
-  align-items: center;
-}
-
-.duel-side h4 {
-  margin-bottom: 10px;
-  color: var(--text);
-}
-
-.duel-side__cards {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-
-.duel-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: stretch;
+.duel-vs {
+  font-weight: 800;
+  font-size: 1.4rem;
+  color: var(--accent);
+  align-self: center;
 }
 
 .dir-tag {
@@ -910,7 +884,7 @@ h4 {
   font-size: 0.72rem;
   font-weight: 700;
   border-radius: 6px;
-  padding: 3px 0;
+  padding: 3px 8px;
 }
 
 .dir-tag.is-long {
@@ -923,19 +897,11 @@ h4 {
   background: rgba(255, 92, 108, 0.1);
 }
 
-.duel-vs {
-  font-weight: 800;
-  font-size: 1.4rem;
-  color: var(--accent);
-}
-
 .bar {
-  width: 220px;
-  height: 8px;
+  height: 6px;
   border-radius: 99px;
   background: var(--raised);
   overflow: hidden;
-  align-self: center;
 }
 
 .bar__fill {
@@ -944,16 +910,303 @@ h4 {
   transition: width 1s linear;
 }
 
-.result {
+.live.is-w1 {
+  border-color: rgba(61, 220, 151, 0.55);
+}
+
+.live.is-w2 {
+  border-color: rgba(255, 92, 108, 0.55);
+}
+
+.live__top {
   display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.live__top p {
+  margin: 0;
+}
+
+.score {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 16px;
+}
+
+.score__side {
+  display: flex;
+  flex-direction: column;
+}
+
+.score__side--bot {
+  align-items: flex-end;
+}
+
+.score__label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.score__value {
+  font-size: 2.6rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: var(--text);
+  transition: color 0.3s;
+}
+
+.score__value.is-leading {
+  color: var(--accent);
+}
+
+.live__center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.live__clock {
+  font-size: 3rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.live__clock small {
+  font-size: 1rem;
+  color: var(--muted);
+}
+
+.live__phase {
+  color: var(--text);
   font-weight: 600;
+}
+
+.live__result {
+  font-size: 1.8rem;
+  font-weight: 800;
+}
+
+.live__result small {
+  display: block;
+  font-size: 1rem;
+}
+
+.live__result.is-w1 {
+  color: var(--long);
+}
+
+.live__result.is-w2 {
+  color: var(--short);
+}
+
+.live__sides {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 18px;
+}
+
+.live__side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.live-row {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+}
+
+.live-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.live-row__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-variant-numeric: tabular-nums;
 }
 
-.prices {
-  margin: 18px 0 0;
+.live-row__price {
+  flex: 1;
+  font-weight: 600;
+  text-align: right;
+}
+
+.live-row__move {
+  min-width: 64px;
+  text-align: right;
+  font-size: 0.85rem;
+}
+
+.live-row__dmg {
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  gap: 8px;
+  align-items: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.spark {
+  width: 100%;
+  height: 40px;
+  display: block;
+}
+
+.spark__base {
+  stroke: var(--line-strong);
+  stroke-dasharray: 3 3;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.spark__line {
+  fill: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  stroke: var(--muted);
+}
+
+.spark__area {
+  fill: var(--muted);
+  opacity: 0.08;
+}
+
+.spark__dot {
+  fill: var(--muted);
+}
+
+.spark--up .spark__line {
+  stroke: var(--long);
+}
+
+.spark--up .spark__area,
+.spark--up .spark__dot {
+  fill: var(--long);
+}
+
+.spark--down .spark__line {
+  stroke: var(--short);
+}
+
+.spark--down .spark__area,
+.spark--down .spark__dot {
+  fill: var(--short);
+}
+
+.dmg {
+  position: relative;
+  height: 10px;
+  border-radius: 99px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.dmg__axis {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line-strong);
+}
+
+.dmg__fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  transition: width 0.6s ease;
+}
+
+.dmg__fill.is-pos {
+  background: var(--long);
+  border-radius: 0 99px 99px 0;
+}
+
+.dmg__fill.is-neg {
+  background: var(--short);
+  border-radius: 99px 0 0 99px;
+}
+
+.summary-wrap {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.summary-wrap p {
+  margin: 0;
+}
+
+.summary__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  width: 100%;
+}
+
+.summary__side h4 {
+  margin-bottom: 8px;
+  color: var(--text);
+}
+
+.summary {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary th,
+.summary td {
+  padding: 6px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.summary th:first-child,
+.summary td:first-child,
+.summary th:nth-child(2),
+.summary td:nth-child(2) {
+  text-align: left;
+}
+
+.summary th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.summary tfoot td {
+  font-weight: 800;
+  border-bottom: 0;
 }
 
 /* ---------------------------------------------------------------- activity */
@@ -1004,8 +1257,13 @@ h4 {
 
 @media (max-width: 760px) {
   .builder,
-  .duel-sides {
+  .live__sides,
+  .summary__grid {
     grid-template-columns: 1fr;
+  }
+
+  .score__value {
+    font-size: 1.8rem;
   }
 
   .duel-vs {

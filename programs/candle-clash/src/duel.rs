@@ -132,13 +132,13 @@ pub fn resolve(
         .checked_add(SETTLE_GRACE_S)
         .ok_or(ErrorCode::MathOverflow)?;
 
-    let (score_a, score_b, result) = if now > deadline {
-        (0, 0, WINNER_VOID)
+    let (score_a, score_b, result, end) = if now > deadline {
+        (0, 0, WINNER_VOID, None)
     } else {
         let end = end_prices()?;
         let a = deck_score(&duel.cards_a, &duel.deck_a, &duel.start_price, &end)?;
         let b = deck_score(&duel.cards_b, &duel.deck_b, &duel.start_price, &end)?;
-        (a, b, winner(a, b))
+        (a, b, winner(a, b), Some(end))
     };
 
     let pot = duel.stake.checked_mul(2).ok_or(ErrorCode::MathOverflow)?;
@@ -186,6 +186,19 @@ pub fn resolve(
         score_b,
         result
     );
+    // End prices are not stored in the DuelSlot; clients read them from this
+    // log to show each card's move and damage (request id pins the duel).
+    if let Some(end) = end {
+        msg!(
+            "duel end prices request={} {} {} {} {} {}",
+            duel.request_id,
+            end[0],
+            end[1],
+            end[2],
+            end[3],
+            end[4]
+        );
+    }
     Ok(())
 }
 

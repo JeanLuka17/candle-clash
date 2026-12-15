@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { Collection } from "./components/Collection";
 import { DuelBuilder } from "./components/DuelBuilder";
-import { DuelStatus } from "./components/DuelStatus";
+import { LiveDuel } from "./components/LiveDuel";
 import { Onboarding } from "./components/Onboarding";
 import { base, explorerTx, waitFor, type SentTx } from "./lib/chain";
 import { DUEL_PENDING_VRF, NO_DUEL } from "./lib/config";
@@ -262,7 +262,13 @@ export default function App() {
           {ready && session && (
             <div className="stat-pill session" title={`Session key ${session.keypair.publicKey.toBase58()}`}>
               <span className="dot" /> sesión hasta{" "}
-              {new Date(session.validUntil * 1000).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}
+              {new Date(session.validUntil * 1000).toLocaleString("es", {
+                weekday: "short",
+                day: "numeric",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
             </div>
           )}
           {wallet ? (
@@ -345,7 +351,7 @@ export default function App() {
             )}
             {tab === "duel" &&
               (trackedDuel ? (
-                <DuelStatus
+                <LiveDuel
                   duel={trackedDuel}
                   now={now}
                   busy={busy}
