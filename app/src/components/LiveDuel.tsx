@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CardView } from "./CardView";
 import { Sparkline } from "./Sparkline";
-import { ASSETS, DIRECTION_LONG, DUEL_PENDING_VRF, DUEL_RESOLVED, DUEL_RUNNING, SETTLE_GRACE_S, VRF_TIMEOUT_S, WINNER, fmtPower } from "../lib/config";
+import { ASSETS, DIRECTION_LONG, DUEL_PENDING_VRF, DUEL_RESOLVED, DUEL_RUNNING, SETTLE_GRACE_S, VRF_TIMEOUT_S, fmtPower } from "../lib/config";
+import { t, tr, winnerText } from "../lib/i18n";
 import { explorerTx } from "../lib/chain";
 import type { Duel } from "../lib/game";
 import { fetchPrices, findEndPrices, fmtMove, fmtPrice, fmtPts, scoreSide, toNumber, type CardLine } from "../lib/prices";
@@ -39,11 +40,11 @@ function explain(winner: number, me: bigint, bot: bigint): string | null {
   if (winner === 3) return null;
   const pair = `(${fmtPts(me)} vs ${fmtPts(bot)} pts)`;
   if (me < 0n && bot < 0n) {
-    if (winner === 1) return `Los dos perdieron puntos, pero perdiste menos que el bot ${pair}.`;
-    if (winner === 2) return `Los dos perdieron puntos, pero el bot perdió menos que tú ${pair}.`;
-    return `Los dos perdieron exactamente lo mismo ${pair}.`;
+    if (winner === 1) return t("live.why.bothLostWin", { pair });
+    if (winner === 2) return t("live.why.bothLostLose", { pair });
+    return t("live.why.bothLostTie", { pair });
   }
-  if (me === 0n && bot === 0n) return "Ningún precio se movió lo suficiente: nadie hizo daño.";
+  if (me === 0n && bot === 0n) return t("live.why.noMove");
   return null;
 }
 
@@ -137,10 +138,10 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
     const wait = now - duel.start_ts;
     phase = (
       <>
-        <span className="live__phase">Barajando el mazo del bot (VRF)… {wait} s</span>
+        <span className="live__phase">{t("live.shuffling", { s: wait })}</span>
         {wait >= VRF_TIMEOUT_S && (
           <button className="btn btn--ghost" onClick={onCancel} disabled={!!busy}>
-            El VRF no llegó: cancelar y reembolsar
+            {t("live.vrfCancel")}
           </button>
         )}
       </>
@@ -150,10 +151,10 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
   } else if (running) {
     phase = (
       <>
-        <span className="live__phase">Tiempo. Liquidando con el crank de MagicBlock…</span>
+        <span className="live__phase">{t("live.settling")}</span>
         {now - end > 3 && now - end <= SETTLE_GRACE_S && (
           <button className="btn btn--ghost" onClick={onSettle} disabled={!!busy}>
-            Liquidar manualmente
+            {t("live.settleManual")}
           </button>
         )}
       </>
@@ -164,12 +165,12 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
     phase = (
       <>
       <span className={`live__result is-w${duel.winner}`}>
-        {WINNER[duel.winner]}
+        {winnerText(duel.winner)}
         {delta !== null && (
           <small className={delta > 0n ? "pos" : delta < 0n ? "neg" : ""}>
             {" "}
             {delta > 0n ? "+" : ""}
-            {delta.toString()} fichas
+            {delta.toString()} {t("live.chips")}
           </small>
         )}
       </span>
@@ -222,12 +223,12 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
       <table className="summary">
         <thead>
           <tr>
-            <th>Carta</th>
-            <th>Dir.</th>
-            <th>Inicio</th>
-            <th>Final</th>
-            <th>Mov.</th>
-            <th>Daño</th>
+            <th>{t("live.th.card")}</th>
+            <th>{t("live.th.dir")}</th>
+            <th>{t("live.th.start")}</th>
+            <th>{t("live.th.end")}</th>
+            <th>{t("live.th.move")}</th>
+            <th>{t("live.th.damage")}</th>
           </tr>
         </thead>
         <tbody>
@@ -251,7 +252,7 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={5}>Total</td>
+            <td colSpan={5}>{t("live.total")}</td>
             <td>{fmtPts(total)}</td>
           </tr>
         </tfoot>
@@ -264,12 +265,12 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
       <div className="live__top">
         <div className="score">
           <div className="score__side">
-            <span className="score__label">Tú</span>
+            <span className="score__label">{t("live.you")}</span>
             <span className={`score__value ${scoreMe > scoreBot ? "is-leading" : ""}`}>{fmtPts(scoreMe)}</span>
           </div>
           <div className="live__center">{phase}</div>
           <div className="score__side score__side--bot">
-            <span className="score__label">Bot</span>
+            <span className="score__label">{t("live.bot")}</span>
             <span className={`score__value ${scoreBot > scoreMe ? "is-leading" : ""}`}>{fmtPts(scoreBot)}</span>
           </div>
         </div>
@@ -277,8 +278,8 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
           <div className="bar__fill" style={{ width: `${progress}%` }} />
         </div>
         <p className="muted small center">
-          Stake {duel.stake.toString()} fichas por lado · daño en puntos = movimiento en bps × dirección × poder
-          {running && " · marcador en vivo estimado con el oracle del ER"}
+          {t("live.stakeLine", { stake: duel.stake.toString() })}
+          {running && t("live.estimate")}
         </p>
       </div>
 
@@ -295,29 +296,31 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
       {resolved && (
         <div className="summary-wrap">
           {duel.winner === 3 ? (
-            <p className="muted">El duelo se anuló (liquidado fuera de plazo): se devolvieron los stakes.</p>
+            <p className="muted">{t("live.void")}</p>
           ) : exactFinal && sides ? (
             <>
               <div className="summary__grid">
-                {table("Tú", sides.me.lines, sides.me.total)}
-                {table("Bot", sides.bot.lines, sides.bot.total)}
+                {table(t("live.you"), sides.me.lines, sides.me.total)}
+                {table(t("live.bot"), sides.bot.lines, sides.bot.total)}
               </div>
               <p className="small muted">
-                {matches ? "✓ Coincide con el puntaje registrado on-chain. " : "⚠ No coincide con el puntaje on-chain. "}
-                Precios finales leídos del log de la{" "}
-                <a href={explorerTx((final as { sig: string }).sig, "er")} target="_blank" rel="noreferrer">
-                  transacción de liquidación
-                </a>
-                .
+                {matches ? t("live.match") : t("live.mismatch")}
+                {tr("live.finalFrom", {
+                  tx: (
+                    <a href={explorerTx((final as { sig: string }).sig, "er")} target="_blank" rel="noreferrer">
+                      {t("live.settleTx")}
+                    </a>
+                  ),
+                })}
               </p>
             </>
           ) : final === "missing" ? (
-            <p className="muted small">No encontré la transacción de liquidación para mostrar los precios finales.</p>
+            <p className="muted small">{t("live.missing")}</p>
           ) : (
-            <p className="muted small">Buscando los precios finales de la liquidación…</p>
+            <p className="muted small">{t("live.searching")}</p>
           )}
           <button className="btn btn--primary" onClick={onDone}>
-            Nuevo duelo
+            {t("live.newDuel")}
           </button>
         </div>
       )}

@@ -563,6 +563,42 @@ pub mod candle_clash {
         player.pending_pack = false;
         Ok(())
     }
+
+    /// ER. Sells (burns) the card at `card_idx` for `SELL_PRICE_BY_RARITY` chips,
+    /// so a full collection can make room for a pack. Later cards shift down one
+    /// place, keeping the collection's order. Refused while a duel is active (its
+    /// picks index the collection) and when it would leave fewer than DECK_SIZE cards.
+    #[session_auth_or(
+        ctx.accounts.authority.key() == ctx.accounts.signer.key(),
+        ErrorCode::Unauthorized
+    )]
+    pub fn sell_card(ctx: Context<SellCard>, card_idx: u8) -> Result<()> {
+        let player = &mut ctx.accounts.player;
+        require!(player.active_slot == NO_DUEL, ErrorCode::SellDuringDuel);
+        let count = player.card_count as usize;
+        let idx = card_idx as usize;
+        require!(idx < count && count <= MAX_CARDS, ErrorCode::InvalidCard);
+        require!(count > DECK_SIZE, ErrorCode::TooFewCards);
+        let card = player.cards[idx];
+        let price = *SELL_PRICE_BY_RARITY
+            .get(card.rarity as usize)
+            .ok_or(ErrorCode::InvalidCard)?;
+        player.cards.copy_within(idx + 1..count, idx);
+        player.cards[count - 1] = Card::default();
+        player.card_count -= 1;
+        player.chips = player
+            .chips
+            .checked_add(price)
+            .ok_or(ErrorCode::MathOverflow)?;
+        msg!(
+            "card sold idx={} asset={} rarity={} chips={}",
+            card_idx,
+            card.asset,
+            card.rarity,
+            price
+        );
+        Ok(())
+    }
 }
 
 #[derive(Accounts)]
@@ -764,6 +800,25 @@ pub struct OpenPackCallback<'info> {
 #[derive(Accounts, Session)]
 pub struct CancelPack<'info> {
     /// The wallet, or a session key the wallet authorized (pays the VRF request).
+    #[account(mut)]
+    pub signer: Signer<'info>,
+    /// CHECK: the player's wallet; equals `signer` or is the session token's authority
+    /// (checked by `session_auth_or`), and binds the Player PDA below.
+    pub authority: UncheckedAccount<'info>,
+    #[account(
+        mut,
+        seeds = [PLAYER_SEED, authority.key().as_ref()],
+        bump = player.bump,
+        has_one = authority @ ErrorCode::Unauthorized
+    )]
+    pub player: Account<'info, Player>,
+    #[session(signer = signer, authority = authority.key())]
+    pub session_token: Option<Account<'info, SessionTokenV2>>,
+}
+
+#[derive(Accounts, Session)]
+pub struct SellCard<'info> {
+    /// The wallet, or a session key the wallet authorized.
     #[account(mut)]
     pub signer: Signer<'info>,
     /// CHECK: the player's wallet; equals `signer` or is the session token's authority

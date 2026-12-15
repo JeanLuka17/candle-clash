@@ -2,6 +2,7 @@
 // mirrored from programs/candle-clash/src/duel.rs (integer, truncating toward 0).
 import { er } from "./chain";
 import { FEEDS, powerBps } from "./config";
+import { numLocale } from "./i18n";
 import { ARENA, type Card, type Duel, type Pick } from "./game";
 
 /** Real exponents from pyth_lazer_list.json (the account stores +8, which is wrong). */
@@ -24,7 +25,7 @@ function decodeFeed(data: Buffer): { price: bigint; publishTime: number } {
 export async function fetchPrices(): Promise<{ prices: bigint[]; publishTime: number }> {
   const infos = await er.getMultipleAccountsInfo(FEEDS, "confirmed");
   const feeds = infos.map((i, k) => {
-    if (!i) throw new Error(`feed ${k} no encontrado en el ER`);
+    if (!i) throw new Error(`feed ${k} not found on the ER`);
     return decodeFeed(i.data);
   });
   return { prices: feeds.map((f) => f.price), publishTime: Math.min(...feeds.map((f) => f.publishTime)) };
@@ -34,25 +35,27 @@ export const toNumber = (raw: bigint, asset: number) => Number(raw) * 10 ** EXPO
 
 const SUB = "₀₁₂₃₄₅₆₇₈₉";
 /**
- * 1 234,56 / 55,3900 / 0,03483 / 0,0₅18113 (BONK, PEPE: the subscript counts the
+ * 45,449.37 / 55.3900 / 0.03483 / 0.0₅18113 in English, with a decimal comma in
+ * Spanish (BONK, PEPE: the subscript counts the
  * zeros after the decimal point).
  *
  * Tiny prices show every digit of the raw feed integer, so any two different
  * on-chain prices print differently: BONK's raw price is ~18 000 (1 tick ≈ 0,55
- * bps) and a 4-digit mantissa made start 18 113 and end 18 116 look identical.
+ * bps) and a 4-digit mantissa made start 18113 and end 18116 look identical.
  */
 export function fmtPrice(raw: bigint, asset: number): string {
   const v = toNumber(raw, asset);
-  if (v >= 1000) return v.toLocaleString("es", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
-  if (v >= 1) return v.toLocaleString("es", { maximumFractionDigits: 4, minimumFractionDigits: 4 });
-  if (v >= 0.001 || raw <= 0n) return v.toLocaleString("es", { maximumSignificantDigits: 4 });
+  if (v >= 1000) return v.toLocaleString(numLocale(), { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  if (v >= 1) return v.toLocaleString(numLocale(), { maximumFractionDigits: 4, minimumFractionDigits: 4 });
+  if (v >= 0.001 || raw <= 0n) return v.toLocaleString(numLocale(), { maximumSignificantDigits: 4 });
   const digits = raw.toString(); // value = raw × 10^exp, exp < 0
   const zeros = -EXPONENTS[asset] - digits.length;
   const sub = String(zeros)
     .split("")
     .map((d) => SUB[Number(d)])
     .join("");
-  return `0,0${sub}${digits}`;
+  const point = numLocale() === "es" ? "," : ".";
+  return `0${point}0${sub}${digits}`;
 }
 
 const BPS = 10_000n;
@@ -83,15 +86,15 @@ export function scoreSide(cards: Card[], deck: Pick[], start: bigint[], end: big
 /** Hundredths of a bps as a signed percent: 4 decimals is the full on-chain resolution. */
 export const fmtMove = (cbps: bigint, decimals = 4) => {
   const v = Number(cbps) / 10_000;
-  const txt = v.toLocaleString("es", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const txt = v.toLocaleString(numLocale(), { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   return `${v > 0 ? "+" : ""}${txt}%`;
 };
 
-/** Hundredths of a point as signed points with 2 decimals: 126n -> "+1,26". */
+/** Hundredths of a point as signed points with 2 decimals: 126n -> "+1.26". */
 export const fmtPts = (centi: bigint) => {
   if (centi === 0n) return "0";
   const v = Number(centi) / 100;
-  return `${v > 0 ? "+" : ""}${v.toLocaleString("es", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${v > 0 ? "+" : ""}${v.toLocaleString(numLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
 /**

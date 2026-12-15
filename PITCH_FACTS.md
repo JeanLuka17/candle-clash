@@ -30,14 +30,15 @@ Explorer de base: `https://explorer.solana.com/tx/<firma>?cluster=devnet`.
 | … renta + fees | ~0,0046 SOL: Player ~0,0007, registros de delegación ~0,0031, token de sesión ~0,0007, fees 22 060 lamports | Transacciones separadas del smoke test (`InitPlayer` 0,000705, `DelegatePlayer` 0,003148, `CreateSessionV2` 0,005714 con la recarga) |
 | Costo por sobre o por duelo para el jugador | **0 SOL** (fee 0 en el ER; Δ del pagador 0 en todas las transacciones medidas) | 386 `CrankSettleDuel`, 5 `StartDuelVsBot`, 2 `OpenPack` de la última muestra del ER |
 | Costo por duelo para el operador | ~15 600 lamports de renta del crank Hydra, retenidos en la Arena (recuperables con una instrucción `close` que falta escribir) | PROGRESS.md, Día 3 |
-| Programa desplegado | 382 605 bytes de ProgramData, renta 0,9855 SOL en devnet | Cuenta `9McLGJBd…` |
-| Upgrades del Día 6c y 6d | 0,0042 y 0,00197 SOL | PROGRESS.md |
+| Programa desplegado | 388 237 bytes de ProgramData, renta 1,00004 SOL en devnet | Cuenta `9McLGJBd…` |
+| Upgrades del Día 6c, 6d y 7b | 0,0042, 0,00197 y 0,016462 SOL (7b: +5 632 bytes de programa) | PROGRESS.md |
 
 ## Cómputo (CU por transacción, ER)
 
 | Instrucción | CU | Muestra |
 |---|---|---|
 | `open_pack` | 33 678–33 680 | 2 |
+| `sell_card` | 12 049 | 1 (devnet, 15 dic, `3stMtcb8…`) |
 | `open_pack_callback` (VRF, 3 cartas) | 35 249–51 138 | 2 |
 | `start_duel_vs_bot` | 57 353–69 128 | 11 |
 | `bot_deck_callback` (VRF + precios de inicio + crear crank) | 67 690–86 339 | 11 |
@@ -52,7 +53,10 @@ las transacciones de la Arena y del programa en el ER (15 dic).
 
 - **11 duelos contra el bot** jugados en devnet (request ids 1–11). Los 7 últimos (5–11) tienen el
   settle del crank con el log de precios finales; los 4 primeros son anteriores a ese log (Días 3–4).
-- 853 transacciones en la Arena en el ER; 5 fallidas (`Custom: 1` en la instrucción 1, no investigadas).
+- 853 transacciones en la Arena en el ER; 5 fallidas, **ninguna de un jugador ni de Candle Clash**: son
+  reenvíos duplicados del oráculo VRF (`vrfkfM4u…`, que paga el fee) del mismo callback que ya había
+  entrado en ese slot o en el anterior (mismos datos y cuentas, p. ej. `4Koz3JX3…` OK y `4GpNfNEc…`
+  duplicado). El programa VRF los rechaza (`0x1`) antes de invocar a Candle Clash, así que el estado no cambia.
 - Puntaje recalculado por la UI con los precios finales del log = puntaje on-chain en todos los
   duelos verificados (Días 5, 6c, 6d). Ej. 6d: −3,85 / +3,47 pts, settle `45v8SkU3…`.
 - Un movimiento de SOL de +0,0045 % (0,45 bps) sumó +0,64 pts en ese duelo; con bps enteros habría sido 0.
@@ -72,12 +76,13 @@ las transacciones de la Arena y del programa en el ER (15 dic).
 
 ## Calidad
 
-- **27 tests de integración** (MagicSVM: base + ER en proceso con los programas reales de oracle,
-  VRF, Hydra y session keys) + **9 unitarios**. Todos pasan (`yarn test`, `cargo test --lib`, 15 dic).
+- **31 tests de integración** (MagicSVM: base + ER en proceso con los programas reales de oracle,
+  VRF, Hydra y session keys) + **9 unitarios**. Todos pasan (`yarn test`, `cargo test --lib`, 15 dic; 31 tras agregar `sell_card`).
 - Cubren: callbacks VRF falsos o tardíos, crank no autenticado, session keys vencidas o de otra
-  wallet, feeds equivocados o viejos (> 10 s), duelos anulados con reembolso, empates, movimientos < 1 bps.
-- Build de producción del frontend: 61,8 KB app + 141,6 KB React + 384 KB Solana/Anchor
-  (gzip 19,9 / 45,4 / 110,1 KB). Sin secretos en el bundle (solo URLs públicas de RPC).
+  wallet, feeds equivocados o viejos (> 10 s), duelos anulados con reembolso, empates, movimientos < 1 bps,
+  venta de cartas (precio por rareza, bloqueada en duelo y con menos de 4 cartas, reventa de un sobre < su precio).
+- Build de producción del frontend: 78,4 KB app + 141,6 KB React + 384 KB Solana/Anchor
+  (gzip 24,8 / 45,4 / 110,1 KB; UI en inglés y español). Sin secretos en el bundle (solo URLs públicas de RPC).
 
 ## Integraciones de MagicBlock usadas
 

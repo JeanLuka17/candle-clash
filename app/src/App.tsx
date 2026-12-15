@@ -5,7 +5,8 @@ import { DuelBuilder } from "./components/DuelBuilder";
 import { LiveDuel } from "./components/LiveDuel";
 import { Onboarding } from "./components/Onboarding";
 import { base, explorerTx, waitFor, type SentTx } from "./lib/chain";
-import { AIRDROP_SOL, DUEL_PENDING_VRF, FAUCET_URL, MIN_SOL, NO_DUEL } from "./lib/config";
+import { AIRDROP_SOL, ASSETS, DUEL_PENDING_VRF, FAUCET_URL, MIN_SOL, NO_DUEL, SELL_PRICE_BY_RARITY } from "./lib/config";
+import { getLang, numLocale, rarityName, setLang, t, tr, type Lang } from "./lib/i18n";
 import {
   cancelPack,
   cancelPendingDuel,
@@ -14,6 +15,7 @@ import {
   fetchPlayerEr,
   onboard,
   openPack,
+  sellCard,
   settleDuel,
   startDuel,
   type Arena,
@@ -36,18 +38,23 @@ const nowS = () => Math.floor(Date.now() / 1000);
 /** Adds a next step to errors that mean "no devnet SOL" (e.g. Phantom on Mainnet, or a new wallet). */
 const withHint = (msg: string) =>
   /no record of a prior credit|insufficient (funds|lamports)/i.test(msg)
-    ? `${msg} — Te falta SOL en devnet: usa "Pedir 1 SOL de devnet" o ${FAUCET_URL}.`
+    ? `${msg} — ${t("err.noSolHint", { faucet: FAUCET_URL })}`
     : msg;
 
 /** Short reason for a failed airdrop (the RPC answers 429 when its limit is reached). */
 const airdropReason = (e: unknown) => {
   const msg = (e as Error).message ?? String(e);
-  if (/429|limit|too many/i.test(msg)) return "límite de airdrops alcanzado, prueba en un rato";
+  if (/429|limit|too many/i.test(msg)) return t("err.airdropLimit");
   return msg.length > 120 ? `${msg.slice(0, 120)}…` : msg;
 };
 
 export default function App() {
   const phantom = getPhantom();
+  const [lang, setLangState] = useState<Lang>(getLang());
+  const chooseLang = (l: Lang) => {
+    setLang(l);
+    setLangState(l);
+  };
   const [wallet, setWallet] = useState<PublicKey | null>(null);
   const [baseState, setBaseState] = useState<BaseState | null>(null);
   const [session, setSession] = useState<StoredSession | null>(null);
@@ -138,7 +145,7 @@ export default function App() {
       const sig = await base.requestAirdrop(wallet, AIRDROP_SOL * LAMPORTS_PER_SOL);
       const t0 = Date.now();
       const after = await waitFor(
-        "el airdrop",
+        t("wait.airdrop"),
         60,
         async () => {
           const b = await base.getBalance(wallet, "confirmed");
@@ -148,7 +155,7 @@ export default function App() {
       );
       setSol(after / LAMPORTS_PER_SOL);
       addLog(
-        `Airdrop de ${AIRDROP_SOL} SOL de devnet en ${((Date.now() - t0) / 1000).toFixed(1)} s`,
+        t("log.airdrop", { n: AIRDROP_SOL, s: ((Date.now() - t0) / 1000).toFixed(1) }),
         { sig, network: "base", label: "airdrop" },
         "ok",
       );
@@ -211,29 +218,29 @@ export default function App() {
     run("onboard", async () => {
       if (!phantom || !wallet || !baseState) return;
       const { sent, session: s } = await onboard(walletSigner(phantom, wallet), baseState, session);
-      addLog(`${sent.label}: firmado una vez`, sent, "ok");
+      addLog(t("log.signedOnce", { label: sent.label }), sent, "ok");
       setSession(s);
       setSessionLive(true);
       setBaseState("delegated");
       const t0 = Date.now();
-      await waitFor("que el ER clone tu jugador", 60, () => fetchPlayerEr(wallet));
-      addLog(`Jugador disponible en el ER en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+      await waitFor(t("wait.playerOnEr"), 60, () => fetchPlayerEr(wallet));
+      addLog(t("log.playerOnEr", { s: ((Date.now() - t0) / 1000).toFixed(1) }));
       await refreshEr();
       base.getBalance(wallet).then((l) => setSol(l / LAMPORTS_PER_SOL));
     });
 
   const doOpenPack = async (): Promise<Card[] | null> =>
     run("pack", async () => {
-      if (!wallet || !session || !player) throw new Error("sin sesión");
+      if (!wallet || !session || !player) throw new Error(t("err.noSession"));
       const before = player.card_count;
       const sent = await openPack(wallet, session);
       addLog(sent.label, sent, "ok");
       const t0 = Date.now();
-      const p = await waitFor("el callback VRF del sobre", 90, async () => {
+      const p = await waitFor(t("wait.packVrf"), 90, async () => {
         const q = await fetchPlayerEr(wallet);
         return q && !q.pending_pack && q.card_count > before ? q : null;
       });
-      addLog(`Callback VRF del sobre en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+      addLog(t("log.packVrf", { s: ((Date.now() - t0) / 1000).toFixed(1) }));
       setPlayer(p);
       return p.cards.slice(before, p.card_count);
     });
@@ -241,7 +248,7 @@ export default function App() {
   const doCancelPack = () =>
     run("cancel-pack", async () => {
       if (!wallet || !session) return;
-      addLog("Sobre reembolsado", await cancelPack(wallet, session), "ok");
+      addLog(t("log.packRefunded"), await cancelPack(wallet, session), "ok");
       await refreshEr();
     });
 
@@ -252,29 +259,45 @@ export default function App() {
       const sent = await startDuel(wallet, session, picks, stake);
       addLog(sent.label, sent, "ok");
       const st = await refreshEr();
-      if (!st?.p || st.p.active_slot === NO_DUEL) throw new Error("El duelo no quedó registrado");
+      if (!st?.p || st.p.active_slot === NO_DUEL) throw new Error(t("err.duelNotRegistered"));
       const slot = st.p.active_slot;
       setTracked({ slot, requestId: st.a.duels[slot].request_id, chipsBefore });
       const t0 = Date.now();
-      await waitFor("el mazo del bot (VRF)", 90, async () => {
+      await waitFor(t("wait.botVrf"), 90, async () => {
         const a = await fetchArena();
         setArena(a);
         return a.duels[slot].status !== DUEL_PENDING_VRF;
       });
-      addLog(`Callback VRF del bot en ${((Date.now() - t0) / 1000).toFixed(1)} s: ¡empieza el duelo!`);
+      addLog(t("log.botVrf", { s: ((Date.now() - t0) / 1000).toFixed(1) }));
     });
 
   const doCancelDuel = () =>
     run("cancel-duel", async () => {
       if (!wallet || !session || !tracked) return;
-      addLog("Duelo cancelado y reembolsado", await cancelPendingDuel(wallet, session, tracked.slot), "ok");
+      addLog(t("log.duelCancelled"), await cancelPendingDuel(wallet, session, tracked.slot), "ok");
       await refreshEr();
     });
 
   const doSettle = () =>
     run("settle", async () => {
       if (!wallet || !session || !tracked) return;
-      addLog("Duelo liquidado a mano", await settleDuel(wallet, session, tracked.slot), "ok");
+      addLog(t("log.duelSettled"), await settleDuel(wallet, session, tracked.slot), "ok");
+      await refreshEr();
+    });
+
+  const doSellCard = (idx: number) =>
+    run("sell", async () => {
+      if (!wallet || !session || !player) throw new Error(t("err.noSession"));
+      const card = player.cards[idx];
+      const sent = await sellCard(wallet, session, idx);
+      addLog(
+        t("log.sold", {
+          card: `${ASSETS[card.asset]} ${rarityName(card.rarity)}`,
+          chips: SELL_PRICE_BY_RARITY[card.rarity] ?? 0,
+        }),
+        sent,
+        "ok",
+      );
       await refreshEr();
     });
 
@@ -301,25 +324,25 @@ export default function App() {
           </span>
           <div>
             <h1>Candle Clash</h1>
-            <span className="brand__sub">duelos de cartas con precios en vivo · MagicBlock devnet</span>
+            <span className="brand__sub">{t("brand.sub")}</span>
           </div>
         </div>
         <div className="topbar__right">
           {player && (
-            <div className="stat-pill" title="Fichas en el Ephemeral Rollup">
+            <div className="stat-pill" title={t("stat.chips")}>
               <span className="chip-icon" aria-hidden />
               {player.chips.toString()}
             </div>
           )}
           {player && (
-            <div className="stat-pill muted" title="Victorias / derrotas">
-              {player.wins}V · {player.losses}D
+            <div className="stat-pill muted" title={t("stat.record.title")}>
+              {t("stat.record", { w: player.wins, l: player.losses })}
             </div>
           )}
           {ready && session && (
             <div className="stat-pill session" title={`Session key ${session.keypair.publicKey.toBase58()}`}>
-              <span className="dot" /> sesión hasta{" "}
-              {new Date(session.validUntil * 1000).toLocaleString("es", {
+              <span className="dot" /> {t("session.until")}{" "}
+              {new Date(session.validUntil * 1000).toLocaleString(numLocale(), {
                 weekday: "short",
                 day: "numeric",
                 month: "short",
@@ -328,9 +351,16 @@ export default function App() {
               })}
             </div>
           )}
+          <div className="lang-switch" role="group" aria-label={t("lang.switch")}>
+            {(["en", "es"] as const).map((l) => (
+              <button key={l} className={lang === l ? "is-on" : ""} onClick={() => chooseLang(l)} aria-pressed={lang === l}>
+                {l.toUpperCase()}
+              </button>
+            ))}
+          </div>
           {wallet ? (
             <button className="btn btn--ghost" onClick={disconnect} title={wallet.toBase58()}>
-              {short(wallet)} · salir
+              {t("wallet.logout", { addr: short(wallet) })}
             </button>
           ) : null}
         </div>
@@ -340,7 +370,7 @@ export default function App() {
         {error && (
           <div className="error" role="alert">
             {error}
-            <button className="error__close" onClick={() => setError(null)} aria-label="Cerrar">
+            <button className="error__close" onClick={() => setError(null)} aria-label={t("common.close")}>
               ×
             </button>
           </div>
@@ -348,59 +378,52 @@ export default function App() {
 
         {!phantom && (
           <section className="panel hero">
-            <h2>Necesitas Phantom</h2>
+            <h2>{t("noPhantom.title")}</h2>
             <p className="muted">
-              Instala{" "}
-              <a href="https://phantom.app" target="_blank" rel="noreferrer">
-                Phantom
-              </a>{" "}
-              y actívale la red de pruebas: Ajustes → Configuración de desarrollador → Modo testnet → Solana Devnet.
-              Luego recarga esta página.
+              {tr("noPhantom.body", {
+                phantom: (
+                  <a href="https://phantom.app" target="_blank" rel="noreferrer">
+                    Phantom
+                  </a>
+                ),
+              })}
             </p>
-            <p className="muted small">
-              En el celular, abre esta página desde el navegador integrado de la app de Phantom.
-            </p>
+            <p className="muted small">{t("noPhantom.mobile")}</p>
           </section>
         )}
 
         {phantom && !wallet && (
           <section className="panel hero">
-            <h2>Arma tu mazo. Apuesta a la vela. Gana la arena.</h2>
-            <p className="muted">
-              Cada carta es un activo (SOL, BTC, ETH, BONK, PEPE). Elige tres, decide LONG o SHORT y enfrenta al bot
-              durante 60 segundos con precios del oracle de MagicBlock dentro del Ephemeral Rollup.
-            </p>
-            <p className="quickstart__time">Pruébalo en menos de 2 minutos:</p>
+            <h2>{t("hero.title")}</h2>
+            <p className="muted">{t("hero.body")}</p>
+            <p className="quickstart__time">{t("quick.title")}</p>
             <ol className="quickstart">
               <li>
-                <span>
-                  En Phantom, activa <strong>Modo testnet</strong> y elige <strong>Solana Devnet</strong> (Ajustes →
-                  Configuración de desarrollador).
-                </span>
+                <span>{tr("quick.1")}</span>
               </li>
               <li>
                 <span>
-                  Conecta. Si no tienes SOL de devnet, un botón te da {AIRDROP_SOL} SOL gratis (o usa{" "}
-                  <a href={FAUCET_URL} target="_blank" rel="noreferrer">
-                    faucet.solana.com
-                  </a>
-                  ).
+                  {tr("quick.2", {
+                    n: AIRDROP_SOL,
+                    faucet: (
+                      <a href={FAUCET_URL} target="_blank" rel="noreferrer">
+                        faucet.solana.com
+                      </a>
+                    ),
+                  })}
                 </span>
               </li>
               <li>
-                <span>
-                  Firma <strong>una vez</strong> (jugador + sesión de 24 h). Después: abre un sobre y arma un duelo de 60
-                  s, sin más ventanas de Phantom.
-                </span>
+                <span>{tr("quick.3")}</span>
               </li>
             </ol>
             <button className="btn btn--primary btn--lg" onClick={connect}>
-              Conectar Phantom
+              {t("hero.connect")}
             </button>
           </section>
         )}
 
-        {wallet && baseState === null && <p className="muted center">Leyendo tu cuenta…</p>}
+        {wallet && baseState === null && <p className="muted center">{t("loading.account")}</p>}
 
         {wallet && baseState !== null && !ready && (
           <Onboarding
@@ -416,16 +439,16 @@ export default function App() {
           />
         )}
 
-        {ready && !player && <p className="muted center">Cargando tu jugador desde el ER…</p>}
+        {ready && !player && <p className="muted center">{t("loading.player")}</p>}
 
         {ready && player && (
           <>
             <nav className="tabs">
               <button className={tab === "collection" ? "is-on" : ""} onClick={() => setTab("collection")}>
-                Colección
+                {t("tabs.collection")}
               </button>
               <button className={tab === "duel" ? "is-on" : ""} onClick={() => setTab("duel")}>
-                Duelo
+                {t("tabs.duel")}
                 {player.active_slot !== NO_DUEL && <span className="tabs__live">●</span>}
               </button>
             </nav>
@@ -436,6 +459,7 @@ export default function App() {
                 now={now}
                 onOpenPack={doOpenPack}
                 onCancelPack={doCancelPack}
+                onSellCard={doSellCard}
               />
             )}
             {tab === "duel" &&
@@ -464,10 +488,10 @@ export default function App() {
         {log.length > 0 && (
           <section className="panel activity">
             <div className="panel__head">
-              <h3>Actividad</h3>
+              <h3>{t("activity.title")}</h3>
               {ready && (
-                <button className="btn btn--link" onClick={logout} title="Olvida la session key de este navegador">
-                  olvidar sesión
+                <button className="btn btn--link" onClick={logout} title={t("activity.forget.title")}>
+                  {t("activity.forget")}
                 </button>
               )}
             </div>

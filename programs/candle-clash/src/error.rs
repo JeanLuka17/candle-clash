@@ -56,4 +56,10 @@ pub enum ErrorCode {
     CollectionFull,
     #[msg("VRF request has not timed out yet")]
     VrfNotTimedOut,
+    #[msg("cards cannot be sold while a duel is active")]
+    SellDuringDuel,
+    #[msg("no card at that index")]
+    InvalidCard,
+    #[msg("keep at least 3 cards to build a deck")]
+    TooFewCards,
 }

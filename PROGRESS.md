@@ -1,13 +1,14 @@
 # Candle Clash — Progreso
 
-Estado al 15 dic 2026 (6d commiteado en 5bbb109. Día 7, preparar la entrega, sin commit: Vercel, onboarding para jueces, README "Try it", PITCH_FACTS.md, precios de BONK/PEPE con todos los dígitos). Especificación: [SPEC.md](SPEC.md).
+Estado al 15 dic 2026 (Día 7 commiteado en c384167; app en vivo en **https://candle-clash-two.vercel.app**. Día 7b sin commit: UI en inglés con selector EN/ES, `sell_card` desplegado y verificado en devnet). Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
 
 | Qué | Valor |
 |---|---|
 | Program id | `5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC` (keypair en `target/deploy/candle_clash-keypair.json`, gitignored: **respaldarla**) |
-| ProgramData | `9McLGJBd3VVokDR8bcVTosJirTxeHH6t7wKEmkyZ5Tqf`, 380 328 bytes, SBPF v3. Deploy en el slot 533387769; upgrade con session keys en el slot 533391925 (la CLI 4.5.0 extendió la cuenta sola, costó ~0,07 SOL); upgrade del Día 5 (log de precios finales) en el slot 533407105, 381 688 bytes |
+| ProgramData | `9McLGJBd3VVokDR8bcVTosJirTxeHH6t7wKEmkyZ5Tqf`, 388 192 bytes desde el upgrade del Día 7b (slot 533 488 030), SBPF v3. Deploy en el slot 533387769; upgrade con session keys en el slot 533391925 (la CLI 4.5.0 extendió la cuenta sola, costó ~0,07 SOL); upgrade del Día 5 (log de precios finales) en el slot 533407105, 381 688 bytes |
+| App en vivo (Vercel) | https://candle-clash-two.vercel.app (Root Directory `app`) |
 | Upgrade authority / pagador | `47HQ5KWdobXAbdku62Gg1cutQdPM8EWjhqNrXtWAsfrY` (`~/keys/devnet-dev.json`) |
 | Arena PDA (`[b"arena"]`) | `Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN`, delegada en el slot 533387784, `bot_reserve` 1 000 000, fondeada para la renta de 1000 cranks |
 | ER | `https://devnet-as.magicblock.app/` (validador 2.1.2) |
@@ -200,7 +201,37 @@ Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-dev
 - README: "Try it" (URL de Vercel como placeholder `YOUR-APP`), sección de balance por volatilidad con
   `analysis/charts/readme_decisive.svg` (`python3 analysis/readme_chart.py`), conteo de tests 27 + 9.
 - `PITCH_FACTS.md`: latencias, CU, costos y simulaciones medidos el 15 dic, con firmas de ejemplo.
-- Falta: desplegar en Vercel y reemplazar `YOUR-APP` en el README; probar en un navegador real con Phantom.
+- Desplegado en Vercel: https://candle-clash-two.vercel.app (link puesto en el README). Falta probar en un navegador real con Phantom.
+
+### Día 7b — inglés, venta de cartas, fallas de la Arena
+- UI en inglés por defecto con selector EN/ES en la barra superior (`app/src/lib/i18n.tsx`: diccionario
+  plano, `t()` / `tr()` con `**negrita**` y nodos React como variables, idioma en `localStorage`
+  `candle-clash:lang`, `<html lang>`). Números y fechas con `numLocale()`: punto decimal en EN, coma en ES
+  (también `fmtPrice`: `0.0₅18113` / `0,0₅18113`). `RARITIES` y `WINNER` de `config.ts` pasaron a
+  `rarityName()` / `winnerText()`.
+- `sell_card(card_idx)` (ER, wallet o session key): quema la carta y paga `SELL_PRICE_BY_RARITY`
+  = 10 / 30 / 80 / 250 fichas (reventa esperada de un sobre 65,1 < 100, test incluido). Las cartas
+  siguientes se corren un lugar (se conserva el orden). Rechazada con duelo activo (`active_slot`, incluye
+  `PENDING_VRF`; se bloquea toda venta, no solo las cartas del mazo, porque los picks son índices) y si
+  quedarían menos de 3 cartas. Las fichas se acuñan (no salen de la reserva del bot): así no hace falta
+  la Arena como cuenta. Errores nuevos 6027 `SellDuringDuel`, 6028 `InvalidCard`, 6029 `TooFewCards`.
+  Con un sobre pendiente se puede vender (el callback escribe en `card_count`).
+- UI: botón "Sell cards" en la Colección (modo venta, insignia `+precio`, confirmación). Con la colección
+  llena el botón se resalta.
+- Tests: 31/31 de integración (4 nuevos de venta) + 9 unitarios. `.so` 388 192 bytes (+5 632).
+- Upgrade en devnet: slot 533 488 030, 388 192 bytes, costo 0,016462 SOL (la CLI extendió ProgramData
+  sola), sin buffers sobrantes. IDL on-chain actualizado (metadata `C6rVgJh3…`, contiene `sell_card`),
+  costo 0,001302 SOL (la herramienta usa 100 000 µlamports de priority fee por defecto).
+- Verificado en devnet con el código de `app/src/lib` y la wallet `67mmxE…` (sesión nueva `3M4ZmDVs…`):
+  venta de PEPE común en el índice 3 → +10 fichas, 6 → 5 cartas, orden conservado, 12 049 CU, fee 0
+  ([`3stMtcb8…`](https://explorer.solana.com/tx/3stMtcb8XZiePLEDTmLLbYi3W5Pr6adEmyHvSVqy2iGXXsKWtwLdc4dqsgC1uNgy7NJxdiT2u6FS3qhqfG4CBdTm?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F)).
+  Con un duelo activo (`35BH76Ng…`) la venta se rechaza con `0x178b` = 6027 `SellDuringDuel`; después del
+  settle del crank se vende de nuevo (`2kwqHX7v…`). Quedó con 4 cartas y 995 fichas.
+- El ER rechaza en preflight sin logs (`custom program error: 0x178b`): `chain.ts` ahora traduce el código
+  al mensaje del IDL.
+- Las 5 transacciones fallidas de la Arena son reenvíos duplicados del oráculo VRF (`vrfkfM4u…`) de un
+  callback que ya había entrado (mismos datos y cuentas); el programa VRF los rechaza con `0x1` antes de
+  invocar a Candle Clash. No afectan a jugadores.
 
 ## Lecciones de devnet
 

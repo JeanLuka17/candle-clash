@@ -5,6 +5,7 @@ import { BN } from "@coral-xyz/anchor";
 import { base, coder, er, ix, keypairSigner, pda, send, type SentTx, type TxSigner } from "./chain";
 import { DELEGATION_PROGRAM, ER_VALIDATOR, FEEDS, PROGRAM_ID } from "./config";
 import { createSessionIx, saveSession, sweepIx, type StoredSession } from "./session";
+import { t } from "./i18n";
 
 export type Card = { asset: number; rarity: number; power_bps: number };
 export type Pick = { card_idx: number; direction: number };
@@ -97,7 +98,7 @@ export async function fetchPlayerEr(wallet: PublicKey): Promise<Player | null> {
 
 export async function fetchArena(): Promise<Arena> {
   const info = await er.getAccountInfo(ARENA, "confirmed");
-  if (!info) throw new Error("Arena no encontrada en el ER");
+  if (!info) throw new Error("Arena not found on the ER");
   const d = coder.accounts.decode("Arena", info.data);
   return { bot_reserve: big(d.bot_reserve), duels: d.duels.map(toDuel) };
 }
@@ -153,7 +154,7 @@ export async function onboard(
     signers.push(keypairSigner(oldSession!.keypair));
   }
   const label =
-    state === "missing" ? "Crear jugador + delegar + sesión" : state === "created" ? "Delegar + sesión" : "Nueva sesión";
+    state === "missing" ? t("tx.onboardNew") : state === "created" ? t("tx.onboardDelegate") : t("tx.onboardSession");
   const sent = await send("base", signers, ixs, label);
   saveSession(w, session);
   return { sent, session };
@@ -172,11 +173,11 @@ export const openPack = (wallet: PublicKey, s: StoredSession) =>
     "er",
     [keypairSigner(s.keypair)],
     [ix("open_pack", { ...asSession(wallet, s), program_identity: PROGRAM_IDENTITY })],
-    "Abrir sobre",
+    t("tx.openPack"),
   );
 
 export const cancelPack = (wallet: PublicKey, s: StoredSession) =>
-  send("er", [keypairSigner(s.keypair)], [ix("cancel_pack", asSession(wallet, s))], "Reembolsar sobre");
+  send("er", [keypairSigner(s.keypair)], [ix("cancel_pack", asSession(wallet, s))], t("tx.cancelPack"));
 
 export const startDuel = (wallet: PublicKey, s: StoredSession, picks: Pick[], stake: bigint) =>
   send(
@@ -189,7 +190,7 @@ export const startDuel = (wallet: PublicKey, s: StoredSession, picks: Pick[], st
         { picks, stake: new BN(stake.toString()) },
       ),
     ],
-    `Duelo vs bot (${stake} fichas)`,
+    t("tx.startDuel", { stake }),
   );
 
 export const cancelPendingDuel = (wallet: PublicKey, s: StoredSession, slot: number) =>
@@ -197,7 +198,7 @@ export const cancelPendingDuel = (wallet: PublicKey, s: StoredSession, slot: num
     "er",
     [keypairSigner(s.keypair)],
     [ix("cancel_pending_duel", { ...asSession(wallet, s), arena: ARENA }, { slot })],
-    "Cancelar duelo sin VRF",
+    t("tx.cancelDuel"),
   );
 
 /** Manual fallback if the crank misses the settle window (anyone may call it). */
@@ -221,5 +222,9 @@ export const settleDuel = (wallet: PublicKey, s: StoredSession, slot: number) =>
         { slot },
       ),
     ],
-    "Liquidar duelo (manual)",
+    t("tx.settleDuel"),
   );
+
+/** Burns the card at `cardIdx` for chips by rarity (refused on-chain during a duel). */
+export const sellCard = (wallet: PublicKey, s: StoredSession, cardIdx: number) =>
+  send("er", [keypairSigner(s.keypair)], [ix("sell_card", asSession(wallet, s), { card_idx: cardIdx })], t("tx.sellCard"));

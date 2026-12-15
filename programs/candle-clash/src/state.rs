@@ -50,6 +50,10 @@ pub const VRF_TIMEOUT_S: i64 = 30;
 
 pub const PACK_PRICE: u64 = 100;
 pub const PACK_SIZE: usize = 3;
+/// Chips paid by `sell_card`, by rarity. A pack's expected resale value is
+/// 3 × (0.70·10 + 0.22·30 + 0.07·80 + 0.01·250) = 65.1 chips < PACK_PRICE, so
+/// buying packs to sell them never pays.
+pub const SELL_PRICE_BY_RARITY: [u64; 4] = [10, 30, 80, 250];
 /// Cumulative rarity thresholds out of 100: 70 / 22 / 7 / 1 %.
 pub const RARITY_CUMULATIVE_PCT: [u32; 4] = [70, 92, 99, 100];
 

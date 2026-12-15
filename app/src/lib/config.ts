@@ -1,5 +1,6 @@
 import { PublicKey } from "@solana/web3.js";
 import idl from "../idl/candle_clash.json";
+import { numLocale } from "./i18n";
 
 const env = import.meta.env;
 
@@ -25,7 +26,6 @@ export const FEEDS = [
 
 export const ASSETS = ["SOL", "BTC", "ETH", "BONK", "PEPE"] as const;
 export const ASSET_NAMES = ["Solana", "Bitcoin", "Ethereum", "Bonk", "Pepe"] as const;
-export const RARITIES = ["Común", "Rara", "Épica", "Legendaria"] as const;
 
 /**
  * Damage multiplier in bps by [asset][rarity]; mirrors POWER_BPS_TABLE in
@@ -43,13 +43,15 @@ export const POWER_BPS_TABLE: readonly (readonly number[])[] = [
 export const powerBps = (card: { asset: number; rarity: number }) =>
   POWER_BPS_TABLE[card.asset]?.[card.rarity] ?? 0;
 
-/** "×1,44" */
+/** "×1.44" (EN) / "×1,44" (ES) */
 export const fmtPower = (card: { asset: number; rarity: number }) =>
-  "×" + (powerBps(card) / 10_000).toLocaleString("es", { minimumFractionDigits: 2 });
+  "×" + (powerBps(card) / 10_000).toLocaleString(numLocale(), { minimumFractionDigits: 2 });
 
 // Mirrors state.rs.
 export const PACK_PRICE = 100;
 export const PACK_SIZE = 3;
+/** Chips paid by sell_card, by rarity (state.rs SELL_PRICE_BY_RARITY). */
+export const SELL_PRICE_BY_RARITY = [10, 30, 80, 250] as const;
 export const MAX_CARDS = 16;
 export const DECK_SIZE = 3;
 export const NO_DUEL = 255;
@@ -61,7 +63,6 @@ export const DIRECTION_SHORT = -1;
 export const DUEL_RUNNING = 2;
 export const DUEL_RESOLVED = 3;
 export const DUEL_PENDING_VRF = 4;
-export const WINNER = ["Empate", "Ganaste", "Ganó el bot", "Anulado (reembolso)"] as const;
 
 /** Session lifetime (the session program caps it at 7 days). */
 export const SESSION_VALIDITY_S = 24 * 60 * 60;

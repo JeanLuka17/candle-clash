@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { PublicKey } from "@solana/web3.js";
 import { FAUCET_URL, MIN_SOL } from "../lib/config";
+import { numLocale, t, tr } from "../lib/i18n";
 
 type Props = {
   wallet: PublicKey;
@@ -27,40 +28,37 @@ export function FundsCheck({ wallet, solBalance, airdropBusy, airdropError, onAi
 
   return (
     <div className="funds" role="status">
-      <h3>{empty ? "Tu wallet no tiene SOL en devnet" : `Te falta SOL en devnet (tienes ${solBalance?.toLocaleString("es", { maximumFractionDigits: 4 })})`}</h3>
-      <p className="muted">
-        Candle Clash corre en <strong>Solana devnet</strong>: el SOL de mainnet no sirve aquí. Para entrar hacen falta
-        unos {MIN_SOL.toLocaleString("es")} SOL de devnet (son gratis).
-      </p>
+      <h3>
+        {empty
+          ? t("funds.empty")
+          : t("funds.low", { sol: solBalance?.toLocaleString(numLocale(), { maximumFractionDigits: 4 }) ?? "?" })}
+      </h3>
+      <p className="muted">{tr("funds.why", { min: MIN_SOL.toLocaleString(numLocale()) })}</p>
       <ol className="funds__steps">
+        <li>{tr("funds.step1")}</li>
         <li>
-          En Phantom: <strong>Ajustes → Configuración de desarrollador → Modo testnet</strong> activado y red{" "}
-          <strong>Solana Devnet</strong>. Si Phantom muestra saldo y aquí sale 0, está en Mainnet.
-        </li>
-        <li>
-          Pide SOL de prueba:{" "}
+          {t("funds.step2")}{" "}
           <button className="btn btn--primary" onClick={onAirdrop} disabled={airdropBusy}>
-            {airdropBusy ? "Pidiendo…" : "Pedir 1 SOL de devnet"}
+            {airdropBusy ? t("funds.airdropBusy") : t("funds.airdrop")}
           </button>
-          {airdropError && (
-            <span className="funds__err">
-              {" "}
-              El airdrop falló ({airdropError}). Usa el faucet del paso 3.
-            </span>
-          )}
+          {airdropError && <span className="funds__err"> {t("funds.airdropFailed", { reason: airdropError })}</span>}
         </li>
         <li>
-          Si el botón falla: abre{" "}
-          <a href={FAUCET_URL} target="_blank" rel="noreferrer">
-            faucet.solana.com
-          </a>
-          , elige Devnet y pega tu dirección{" "}
-          <button className="btn btn--link funds__addr" onClick={copy} title="Copiar dirección">
-            {address.slice(0, 6)}…{address.slice(-6)} · {copied ? "copiada ✓" : "copiar"}
-          </button>
+          {tr("funds.step3", {
+            faucet: (
+              <a href={FAUCET_URL} target="_blank" rel="noreferrer">
+                faucet.solana.com
+              </a>
+            ),
+            address: (
+              <button className="btn btn--link funds__addr" onClick={copy} title={t("funds.copyTitle")}>
+                {address.slice(0, 6)}…{address.slice(-6)} · {copied ? t("funds.copied") : t("funds.copy")}
+              </button>
+            ),
+          })}
         </li>
       </ol>
-      <p className="muted small">El saldo se actualiza solo cada pocos segundos.</p>
+      <p className="muted small">{t("funds.auto")}</p>
     </div>
   );
 }

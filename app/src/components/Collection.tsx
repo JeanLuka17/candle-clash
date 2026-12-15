@@ -1,6 +1,16 @@
 import { useState } from "react";
 import { CardView } from "./CardView";
-import { MAX_CARDS, PACK_PRICE, PACK_SIZE, VRF_TIMEOUT_S } from "../lib/config";
+import {
+  ASSETS,
+  DECK_SIZE,
+  MAX_CARDS,
+  NO_DUEL,
+  PACK_PRICE,
+  PACK_SIZE,
+  SELL_PRICE_BY_RARITY,
+  VRF_TIMEOUT_S,
+} from "../lib/config";
+import { rarityName, t } from "../lib/i18n";
 import type { Card, Player } from "../lib/game";
 
 type Props = {
@@ -9,16 +19,25 @@ type Props = {
   now: number;
   onOpenPack: () => Promise<Card[] | null>;
   onCancelPack: () => void;
+  onSellCard: (idx: number) => Promise<unknown>;
 };
 
-export function Collection({ player, busy, now, onOpenPack, onCancelPack }: Props) {
+const sellPrice = (c: Card) => SELL_PRICE_BY_RARITY[c.rarity] ?? 0;
+const cardName = (c: Card) => `${ASSETS[c.asset]} ${rarityName(c.rarity)}`;
+
+export function Collection({ player, busy, now, onOpenPack, onCancelPack, onSellCard }: Props) {
   const [reveal, setReveal] = useState<Card[] | null>(null);
   const [flipped, setFlipped] = useState(0);
+  const [selling, setSelling] = useState(false);
+  const [confirm, setConfirm] = useState<number | null>(null);
 
   const full = player.card_count + PACK_SIZE > MAX_CARDS;
   const poor = player.chips < BigInt(PACK_PRICE);
   const packWaitS = now - player.pack_requested_at;
   const opening = busy === "pack";
+  const inDuel = player.active_slot !== NO_DUEL;
+  const tooFew = player.card_count <= DECK_SIZE;
+  const canSell = !inDuel && !tooFew;
 
   const open = async () => {
     const cards = await onOpenPack();
@@ -28,51 +47,92 @@ export function Collection({ player, busy, now, onOpenPack, onCancelPack }: Prop
     cards.forEach((_, i) => setTimeout(() => setFlipped((f) => Math.max(f, i + 1)), 700 + i * 650));
   };
 
+  const sell = async (idx: number) => {
+    await onSellCard(idx);
+    setConfirm(null);
+  };
+
+  const prices = SELL_PRICE_BY_RARITY.map((p, r) => `${rarityName(r)} ${p}`).join(" · ");
+
   return (
     <section className="panel">
       <div className="panel__head">
         <div>
-          <h2>Colección</h2>
-          <p className="muted">
-            {player.card_count}/{MAX_CARDS} cartas · el poder multiplica el movimiento del precio en el duelo
-          </p>
+          <h2>{t("col.title")}</h2>
+          <p className="muted">{t("col.sub", { n: player.card_count, max: MAX_CARDS })}</p>
         </div>
         <div className="pack-actions">
           <button className="btn btn--primary" onClick={open} disabled={!!busy || full || poor || player.pending_pack}>
-            {opening ? "Abriendo… (VRF)" : `Abrir sobre · ${PACK_PRICE} fichas`}
+            {opening ? t("col.opening") : t("col.open", { price: PACK_PRICE })}
           </button>
-          {full && <span className="hint">Colección llena</span>}
-          {!full && poor && <span className="hint">Fichas insuficientes</span>}
+          <button
+            className={`btn ${selling ? "btn--primary" : "btn--ghost"} ${full && !selling ? "is-attention" : ""}`}
+            onClick={() => setSelling((v) => !v)}
+            disabled={!!busy && !selling}
+          >
+            {selling ? t("col.sellDone") : t("col.sellMode")}
+          </button>
+          {full && <span className="hint">{t("col.full")}</span>}
+          {!full && poor && <span className="hint">{t("col.poor")}</span>}
         </div>
       </div>
 
+      {selling && (
+        <div className="notice sell-notice">
+          {inDuel ? t("col.sellDuel") : tooFew ? t("col.sellMin", { n: DECK_SIZE }) : t("col.sellHint", { prices })}
+        </div>
+      )}
+
       {player.pending_pack && !opening && (
         <div className="notice">
-          Hay un sobre esperando el callback VRF ({Math.max(0, packWaitS)} s).
+          {t("col.pending", { s: Math.max(0, packWaitS) })}
           {packWaitS >= VRF_TIMEOUT_S ? (
             <button className="btn btn--ghost" onClick={onCancelPack} disabled={!!busy}>
-              Reembolsar {PACK_PRICE} fichas
+              {t("col.refund", { price: PACK_PRICE })}
             </button>
           ) : (
-            <span className="muted"> Podrás reembolsarlo a los {VRF_TIMEOUT_S} s.</span>
+            <span className="muted">{t("col.refundLater", { s: VRF_TIMEOUT_S })}</span>
           )}
         </div>
       )}
 
-      <div className="grid">
+      <div className={`grid ${selling ? "is-selling" : ""}`}>
         {player.cards.map((c, i) => (
-          <CardView key={i} card={c} />
+          <CardView
+            key={i}
+            card={c}
+            badge={selling && canSell ? t("col.sellBadge", { chips: sellPrice(c) }) : undefined}
+            disabled={selling && !canSell}
+            onClick={selling && canSell && !busy ? () => setConfirm(i) : undefined}
+          />
         ))}
         {Array.from({ length: MAX_CARDS - player.card_count }, (_, i) => (
           <div key={`e${i}`} className="card-slot" />
         ))}
       </div>
 
+      {confirm !== null && player.cards[confirm] && (
+        <div className="modal" role="dialog" aria-label={t("col.sellMode")}>
+          <div className="modal__box sell-confirm">
+            <CardView card={player.cards[confirm]} size="sm" />
+            <p>{t("col.sellConfirm", { card: cardName(player.cards[confirm]), chips: sellPrice(player.cards[confirm]) })}</p>
+            <div className="sell-confirm__actions">
+              <button className="btn btn--ghost" onClick={() => setConfirm(null)} disabled={busy === "sell"}>
+                {t("col.sellNo")}
+              </button>
+              <button className="btn btn--primary" onClick={() => sell(confirm)} disabled={!!busy}>
+                {busy === "sell" ? t("col.selling") : t("col.sellYes")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {reveal && (
-        <div className="modal" role="dialog" aria-label="Sobre abierto">
+        <div className="modal" role="dialog" aria-label={t("col.revealTitle")}>
           <div className="modal__box reveal">
-            <h3>¡Sobre abierto!</h3>
-            <p className="muted">Rareza decidida por VRF de MagicBlock: 70 / 22 / 7 / 1 %</p>
+            <h3>{t("col.revealTitle")}</h3>
+            <p className="muted">{t("col.revealSub")}</p>
             <div className="reveal__cards">
               {reveal.map((c, i) => (
                 <div key={i} className={`reveal__slot ${i < flipped ? "is-shown" : ""}`}>
@@ -84,7 +144,7 @@ export function Collection({ player, busy, now, onOpenPack, onCancelPack }: Prop
               className="btn btn--primary"
               onClick={() => (flipped < reveal.length ? setFlipped(reveal.length) : setReveal(null))}
             >
-              {flipped < reveal.length ? "Revelar todo" : "A la colección"}
+              {flipped < reveal.length ? t("col.revealAll") : t("col.toCollection")}
             </button>
           </div>
         </div>

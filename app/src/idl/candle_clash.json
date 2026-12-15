@@ -1152,6 +1152,77 @@
       }
     },
     {
+      "name": "sell_card",
+      "docs": [
+        "ER. Sells (burns) the card at `card_idx` for `SELL_PRICE_BY_RARITY` chips,",
+        "so a full collection can make room for a pack. Later cards shift down one",
+        "place, keeping the collection's order. Refused while a duel is active (its",
+        "picks index the collection) and when it would leave fewer than DECK_SIZE cards."
+      ],
+      "discriminator": [
+        168,
+        76,
+        156,
+        9,
+        11,
+        34,
+        170,
+        244
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The wallet, or a session key the wallet authorized."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "authority",
+          "docs": [
+            "(checked by `session_auth_or`), and binds the Player PDA below."
+          ],
+          "relations": [
+            "player"
+          ]
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "session_token",
+          "optional": true
+        }
+      ],
+      "args": [
+        {
+          "name": "card_idx",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "settle_duel",
       "docs": [
         "ER. Manual fallback, callable by anyone, if the crank did not run.",
@@ -1548,6 +1619,21 @@
       "code": 6026,
       "name": "VrfNotTimedOut",
       "msg": "VRF request has not timed out yet"
+    },
+    {
+      "code": 6027,
+      "name": "SellDuringDuel",
+      "msg": "cards cannot be sold while a duel is active"
+    },
+    {
+      "code": 6028,
+      "name": "InvalidCard",
+      "msg": "no card at that index"
+    },
+    {
+      "code": 6029,
+      "name": "TooFewCards",
+      "msg": "keep at least 3 cards to build a deck"
     }
   ],
   "types": [

@@ -13,6 +13,7 @@ import { BorshCoder, type Idl } from "@coral-xyz/anchor";
 import idlJson from "../idl/candle_clash.json";
 import sessionIdlJson from "../idl/gpl_session.json";
 import { BASE_RPC, ER_RPC, PRIORITY_MICROLAMPORTS, PROGRAM_ID } from "./config";
+import { t } from "./i18n";
 
 type IdlAccountDef = {
   name: string;
@@ -47,7 +48,7 @@ function metas(
     // An absent optional account (e.g. session_token) is passed as the program id.
     const key =
       given[name] ?? (a.address ? new PublicKey(a.address) : undefined) ?? (a.optional ? PROGRAM_ID : undefined);
-    if (!key) throw new Error(`falta la cuenta ${name}`);
+    if (!key) throw new Error(`missing account ${name}`);
     const isOptionalPlaceholder = a.optional && !given[name];
     return [
       {
@@ -68,7 +69,7 @@ export function ix(
   const def = (idl.instructions as unknown as { name: string; accounts: IdlAccountDef[] }[]).find(
     (i) => i.name === name,
   );
-  if (!def) throw new Error(`instrucción desconocida ${name}`);
+  if (!def) throw new Error(`unknown instruction ${name}`);
   return new TransactionInstruction({
     programId: PROGRAM_ID,
     keys: [...metas(def.accounts, given), ...extra],
@@ -117,6 +118,18 @@ function reasonFromLogs(logs: string[]): string | null {
 }
 
 /**
+ * The ER rejects in preflight without logs ("custom program error: 0x178b"):
+ * map the code to this program's IDL error message.
+ */
+function reasonFromCode(message: string): string | null {
+  const m = message.match(/custom program error: 0x([0-9a-f]+)/i);
+  if (!m) return null;
+  const code = parseInt(m[1], 16);
+  const err = (idl.errors ?? []).find((e) => e.code === code);
+  return err?.msg ?? null;
+}
+
+/**
  * Signs and sends. Base layer: priority fee, rebroadcast every 2 s until
  * confirmed, retry with a fresh blockhash (max 3 attempts) if it expired
  * unlanded; retrying is safe because an expired transaction can never land.
@@ -150,7 +163,8 @@ export async function send(
     } catch (e) {
       const logs: string[] = (e as { logs?: string[] }).logs ?? [];
       console.error(label, e, logs.join("\n"));
-      throw new TxError(`${label}: ${reasonFromLogs(logs) ?? (e as Error).message}`, logs);
+      const msg = (e as Error).message;
+      throw new TxError(`${label}: ${reasonFromLogs(logs) ?? reasonFromCode(msg) ?? msg}`, logs);
     }
 
     while (true) {
@@ -169,7 +183,7 @@ export async function send(
         return { sig, network, label };
       }
       if ((await conn.getBlockHeight("confirmed")) > lastValidBlockHeight) {
-        console.warn(`${label}: ${sig} expiró sin entrar, reintento ${attempt + 1}`);
+        console.warn(`${label}: ${sig} expired without landing, retry ${attempt + 1}`);
         break;
       }
       if (network === "base") {
@@ -180,7 +194,7 @@ export async function send(
       }
     }
   }
-  throw new TxError(`${label}: no entró después de 3 intentos`);
+  throw new TxError(`${label}: did not land after 3 attempts`);
 }
 
 /** Polls `check` until it returns a value or `timeoutS` elapses. */
@@ -196,5 +210,5 @@ export async function waitFor<T>(
     if (v) return v;
     await sleep(everyMs);
   }
-  throw new Error(`Tiempo agotado esperando ${what}`);
+  throw new Error(t("err.timeout", { what }));
 }

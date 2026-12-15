@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { CardView } from "./CardView";
 import { ASSETS, DECK_SIZE, DIRECTION_LONG, DIRECTION_SHORT } from "../lib/config";
 import type { Pick, Player } from "../lib/game";
+import { t } from "../lib/i18n";
 
 type Props = {
   player: Player;
@@ -33,11 +34,11 @@ export function DuelBuilder({ player, botReserve, busy, onStart }: Props) {
   }, [player.chips, botReserve]);
   const stakeError =
     stake <= 0n
-      ? "El stake debe ser mayor que 0"
+      ? t("duel.errStake")
       : stake > player.chips
-        ? "No tienes tantas fichas"
+        ? t("duel.errChips")
         : botReserve !== null && stake > botReserve
-          ? "La reserva del bot no alcanza"
+          ? t("duel.errReserve")
           : null;
   const ready = picks.length === DECK_SIZE && !stakeError;
 
@@ -45,11 +46,8 @@ export function DuelBuilder({ player, botReserve, busy, onStart }: Props) {
     <section className="panel">
       <div className="panel__head">
         <div>
-          <h2>Armar duelo vs bot</h2>
-          <p className="muted">
-            Elige {DECK_SIZE} cartas y apuesta si cada activo sube (LONG) o baja (SHORT) en los próximos 60 s. El
-            bot recibe un mazo al azar (VRF).
-          </p>
+          <h2>{t("duel.title")}</h2>
+          <p className="muted">{t("duel.sub", { n: DECK_SIZE })}</p>
         </div>
       </div>
 
@@ -60,14 +58,14 @@ export function DuelBuilder({ player, botReserve, busy, onStart }: Props) {
             if (!p)
               return (
                 <div key={i} className="deck-slot">
-                  <span className="muted">Carta {i + 1}</span>
+                  <span className="muted">{t("duel.slot", { n: i + 1 })}</span>
                 </div>
               );
             const card = player.cards[p.card_idx];
             return (
               <div key={i} className="deck-slot is-filled">
-                <CardView card={card} size="sm" onClick={() => toggle(p.card_idx)} badge="quitar" />
-                <div className="dir-toggle" role="group" aria-label={`Dirección ${ASSETS[card.asset]}`}>
+                <CardView card={card} size="sm" onClick={() => toggle(p.card_idx)} badge={t("duel.remove")} />
+                <div className="dir-toggle" role="group" aria-label={t("duel.direction", { asset: ASSETS[card.asset] })}>
                   <button
                     className={`dir dir--long ${p.direction === DIRECTION_LONG ? "is-on" : ""}`}
                     onClick={() => setDir(p.card_idx, DIRECTION_LONG)}
@@ -87,7 +85,7 @@ export function DuelBuilder({ player, botReserve, busy, onStart }: Props) {
         </div>
 
         <div className="builder__stake">
-          <label htmlFor="stake">Stake (fichas)</label>
+          <label htmlFor="stake">{t("duel.stake")}</label>
           <div className="stake-row">
             <input
               id="stake"
@@ -101,12 +99,11 @@ export function DuelBuilder({ player, botReserve, busy, onStart }: Props) {
               </button>
             ))}
             <button className="chip-btn" onClick={() => setStakeText(maxStake.toString())}>
-              máx
+              {t("duel.max")}
             </button>
           </div>
           <p className="muted small">
-            Si ganas cobras {(stake * 2n).toString()} · empate: reembolso · reserva del bot:{" "}
-            {botReserve?.toString() ?? "…"}
+            {t("duel.payout", { win: (stake * 2n).toString(), reserve: botReserve?.toString() ?? "…" })}
           </p>
           {stakeError && stakeText !== "" && <p className="warn small">{stakeError}</p>}
           <button
@@ -114,12 +111,12 @@ export function DuelBuilder({ player, botReserve, busy, onStart }: Props) {
             disabled={!ready || !!busy}
             onClick={() => onStart(picks, stake)}
           >
-            {busy === "duel" ? "Pidiendo mazo del bot (VRF)…" : "¡A duelo!"}
+            {busy === "duel" ? t("duel.busy") : t("duel.go")}
           </button>
         </div>
       </div>
 
-      <h3 className="section-title">Tu colección</h3>
+      <h3 className="section-title">{t("duel.yourCollection")}</h3>
       <div className="grid grid--sm">
         {player.cards.map((c, i) => {
           const order = picks.findIndex((p) => p.card_idx === i);

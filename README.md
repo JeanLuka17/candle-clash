@@ -10,22 +10,22 @@ Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**. Runs on *
 
 ## Try it
 
-**Live demo: <https://YOUR-APP.vercel.app>** *(placeholder until the Vercel deploy)*
+**Live demo: <https://candle-clash-two.vercel.app>**
 
 About 2 minutes, all free, on devnet:
 
 1. **Phantom → Settings → Developer Settings → Testnet Mode**, network **Solana Devnet**. On mobile,
    open the link inside Phantom's in-app browser.
-2. **Connect.** If the wallet has no devnet SOL, the app says so and offers a **"Pedir 1 SOL de devnet"**
+2. **Connect.** If the wallet has no devnet SOL, the app says so and offers a **"Get 1 devnet SOL"**
    button (a one-click airdrop, ~2 s), with [faucet.solana.com](https://faucet.solana.com) as a
    fallback. Entering costs about 0.01 devnet SOL.
-3. **Sign once** ("Firmar y entrar"): creates your player (1000 chips, 3 cards), delegates it to the
+3. **Sign once** ("Sign and enter"): creates your player (1000 chips, 3 cards), delegates it to the
    Ephemeral Rollup and authorizes a 24 h session key. No more Phantom popups after this.
-4. **Colección → Abrir sobre** (100 chips): three cards dealt by VRF.
-5. **Duelo → pick 3 cards, LONG or SHORT each → start.** Watch the 60 s live; the crank settles it
+4. **Collection → Open pack** (100 chips): three cards dealt by VRF.
+5. **Duel → pick 3 cards, LONG or SHORT each → Duel!** Watch the 60 s live; the crank settles it
    on its own and the final table shows start and end price, move and damage of every card.
 
-The UI is in Spanish; the flow above names its buttons.
+The UI is in English by default, with an EN / ES switch in the top bar.
 
 ## The problem
 
@@ -59,6 +59,9 @@ and no wallet popup per click. On plain L1 that is too slow, too costly and too 
 2. **Sign once.** You get 1000 chips and 3 common starter cards (SOL, BTC, ETH).
 3. **Collection → Open pack (100 chips).** Three cards are dealt and flipped. A card's power depends on
    its asset and rarity (see below).
+   The collection holds 16 cards. **Sell cards** burns a card for chips by rarity (common 10, rare 30,
+   epic 80, legendary 250) to make room; a pack's expected resale (~65 chips) stays below its price, and
+   selling is refused during a duel or below 3 cards.
 4. **Duel → pick 3 cards**, choose LONG or SHORT for each, set a stake and start.
 5. Watch the 60 s live: a chart per card, a damage bar per card and the live score, you vs the bot.
 6. At the end you get the start and end price of every card, its move and the damage it dealt. The
@@ -172,7 +175,7 @@ flowchart LR
 | Layer | Instructions |
 |---|---|
 | Base | `init_player`, `delegate_player`, `init_arena`, `delegate_arena` |
-| ER | `open_pack`, `open_pack_callback`, `cancel_pack`, `start_duel_vs_bot`, `bot_deck_callback`, `crank_settle_duel`, `settle_duel`, `cancel_pending_duel`, `read_prices` |
+| ER | `open_pack`, `open_pack_callback`, `cancel_pack`, `sell_card`, `start_duel_vs_bot`, `bot_deck_callback`, `crank_settle_duel`, `settle_duel`, `cancel_pending_duel`, `read_prices` |
 
 `open_pack`, `start_duel_vs_bot`, `cancel_pack` and `cancel_pending_duel` accept the wallet **or** a
 session key (`#[session_auth_or]`): a token bound to this program, the session key and the wallet,
@@ -215,7 +218,7 @@ same `dist/` locally.
 ```sh
 # Program
 yarn build          # IDL + SBPF v3 .so (scripts/build-sbf.sh)
-yarn test           # 27 MagicSVM integration tests (base + ER, VRF, Hydra, session keys)
+yarn test           # 31 MagicSVM integration tests (base + ER, VRF, Hydra, session keys)
 cargo test --lib --manifest-path programs/candle-clash/Cargo.toml   # 9 unit tests
 
 # End-to-end on devnet (funds a fresh player from ~/keys/devnet-dev.json)
@@ -224,7 +227,7 @@ node app/scripts/smoke-devnet.mjs
 
 The MagicSVM suite runs the base layer and the ER in-process with the real oracle, VRF, Hydra and
 session-keys programs. It covers scoring, payouts and ties, the settle window and void duels, spoofed
-and late VRF callbacks, crank authentication, pack odds and limits, and session tokens that are
+and late VRF callbacks, crank authentication, pack odds and limits, selling cards, and session tokens that are
 expired, belong to another wallet, or are missing.
 
 ## Project layout

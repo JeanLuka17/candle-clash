@@ -1,4 +1,5 @@
-import { ASSETS, ASSET_NAMES, RARITIES, fmtPower } from "../lib/config";
+import { ASSETS, ASSET_NAMES, fmtPower } from "../lib/config";
+import { rarityName, t } from "../lib/i18n";
 import type { Card } from "../lib/game";
 
 type Props = {
@@ -34,8 +35,8 @@ export function CardView({ card, selected, disabled, faceDown, badge, onClick, s
         <span className="card__front">
           <span className="card__top">
             <span className="card__ticker">{asset}</span>
-            <span className="card__rarity" title={RARITIES[card.rarity]}>
-              {RARITIES[card.rarity]}
+            <span className="card__rarity" title={rarityName(card.rarity)}>
+              {rarityName(card.rarity)}
             </span>
           </span>
           <span className="card__emblem" aria-hidden>
@@ -46,7 +47,7 @@ export function CardView({ card, selected, disabled, faceDown, badge, onClick, s
           </span>
           <span className="card__name">{ASSET_NAMES[card.asset]}</span>
           <span className="card__power">
-            <span className="card__power-label">Poder</span>
+            <span className="card__power-label">{t("card.power")}</span>
             <span className="card__power-value">
               {fmtPower(card)}
             </span>

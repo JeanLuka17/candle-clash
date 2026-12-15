@@ -13,7 +13,7 @@ use {
         ASSET_ETH, ASSET_SOL, CRANK_FUNDED_DUELS, CRANK_ITERATIONS, CRANK_LEAD_S, DECK_SIZE,
         DIRECTION_LONG, DIRECTION_SHORT, DUEL_DURATION_S, DUEL_PENDING_VRF, DUEL_RESOLVED,
         DUEL_RUNNING, ER_SLOTS_PER_SEC, MAX_CARDS, NO_DUEL, PACK_PRICE, PLAYER_SEED, RARITY_COMMON,
-        SETTLE_GRACE_S, STARTING_CHIPS, VRF_TIMEOUT_S, WINNER_A, WINNER_B, WINNER_TIE, WINNER_VOID,
+        SELL_PRICE_BY_RARITY, SETTLE_GRACE_S, STARTING_CHIPS, VRF_TIMEOUT_S, WINNER_A, WINNER_B, WINNER_TIE, WINNER_VOID,
     },
     magicsvm::{MagicSVM, TransactionTarget},
     solana_address::{address, Address},
@@ -63,6 +63,9 @@ const ERR_VRF_NOT_TIMED_OUT: u32 = 6026;
 const ERR_UNAUTHORIZED: u32 = 6019;
 /// `session_keys::SessionError::InvalidToken`.
 const ERR_INVALID_SESSION_TOKEN: u32 = 6001;
+const ERR_SELL_DURING_DUEL: u32 = 6027;
+const ERR_INVALID_CARD: u32 = 6028;
+const ERR_TOO_FEW_CARDS: u32 = 6029;
 
 fn program_id() -> Address {
     program_id_from_idl(env!("CARGO_MANIFEST_DIR"), "candle_clash.json")
@@ -1522,4 +1525,151 @@ fn session_of_another_wallet_cannot_touch_this_player() {
         ERR_INVALID_SESSION_TOKEN,
     );
     assert_eq!(er_player(&w.svm, &victim).chips, STARTING_CHIPS);
+}
+
+fn sell_ix(user: &Address, card_idx: u8) -> Instruction {
+    client_ix(
+        instruction::SellCard { card_idx },
+        accounts::SellCard {
+            signer: as_pubkey(user),
+            authority: as_pubkey(user),
+            session_token: None,
+            player: as_pubkey(&player_address(user)),
+        },
+    )
+}
+
+fn sell(w: &mut World, card_idx: u8) {
+    let user = w.user.pubkey();
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        sell_ix(&user, card_idx),
+    );
+}
+
+#[test]
+fn selling_cards_pays_by_rarity_and_unblocks_a_full_collection() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    for _ in 0..4 {
+        open_pack(&mut w); // 15 cards: a pack no longer fits
+    }
+    let before = er_player(&w.svm, &user);
+    assert_eq!(before.card_count, 15);
+
+    // Sell a pack card from the middle: paid by its rarity, the rest shift down.
+    let sold = before.cards[4];
+    sell(&mut w, 4);
+    let p = er_player(&w.svm, &user);
+    assert_eq!(p.card_count, 14);
+    assert_eq!(
+        p.chips,
+        before.chips + SELL_PRICE_BY_RARITY[sold.rarity as usize]
+    );
+    assert_eq!(p.cards[..4], before.cards[..4]);
+    assert_eq!(p.cards[4..14], before.cards[5..15]);
+    assert_eq!(p.cards[14], Card::default());
+
+    // A starter common sells for the common price.
+    sell(&mut w, 0);
+    let p2 = er_player(&w.svm, &user);
+    assert_eq!(p2.card_count, 13);
+    assert_eq!(p2.chips, p.chips + SELL_PRICE_BY_RARITY[RARITY_COMMON as usize]);
+    assert_eq!(p2.cards[0], Card::new(ASSET_BTC, RARITY_COMMON));
+
+    // 13 + 3 fits again.
+    open_pack(&mut w);
+    assert_eq!(er_player(&w.svm, &user).card_count as usize, MAX_CARDS);
+}
+
+#[test]
+fn reselling_a_pack_never_pays_more_than_it_costs() {
+    // Expected resale of a pack with the 70/22/7/1 % odds, in hundredths of a chip.
+    let pct = [70u64, 22, 7, 1];
+    let ev_centi: u64 = (0..4).map(|r| pct[r] * SELL_PRICE_BY_RARITY[r]).sum::<u64>() * 3;
+    assert!(ev_centi < PACK_PRICE * 100, "pack resale EV {ev_centi}/100 chips");
+}
+
+#[test]
+fn selling_is_refused_during_a_duel_and_allowed_after() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    open_pack(&mut w); // 6 cards, so selling would otherwise be allowed
+
+    // Pending VRF: the duel is already active.
+    let slot = request(&mut w, [DIRECTION_LONG; 3], STAKE);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        sell_ix(&user, 5),
+        ERR_SELL_DURING_DUEL,
+    );
+    let results = fulfill_vrf(&mut w.svm);
+    results[0].clone().expect("bot deck callback");
+    let at = er_slot(&w.svm);
+    let duel = er_arena(&w.svm).duels[slot as usize];
+    // Running: still refused, for a card in the deck and one outside it.
+    for idx in [0u8, 5] {
+        send_err(
+            &mut w.svm,
+            TransactionTarget::Ephemeral,
+            &w.user,
+            sell_ix(&user, idx),
+            ERR_SELL_DURING_DUEL,
+        );
+    }
+    let (end, _, _) = find_end_prices(&duel, |a, b, _| a > b);
+    finish_by_crank(&mut w, slot, &duel, at, end);
+    assert_eq!(er_player(&w.svm, &user).active_slot, NO_DUEL);
+    sell(&mut w, 0);
+    assert_eq!(er_player(&w.svm, &user).card_count, 5);
+}
+
+#[test]
+fn selling_keeps_a_deck_and_checks_index_and_owner() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    // Only the 3 starters: selling would leave no deck.
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        sell_ix(&user, 0),
+        ERR_TOO_FEW_CARDS,
+    );
+    open_pack(&mut w);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        sell_ix(&user, 6),
+        ERR_INVALID_CARD,
+    );
+    // Someone else's wallet cannot sell this player's cards.
+    let stranger = Keypair::new();
+    w.svm.airdrop(&stranger.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    let mut ix = sell_ix(&user, 3);
+    ix.accounts[0] = AccountMeta::new(stranger.pubkey(), true);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &stranger,
+        ix,
+        ERR_UNAUTHORIZED,
+    );
+    // The player's session key can.
+    let session = Keypair::new();
+    let token = create_session(&mut w, &session, 3600);
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        via_session(sell_ix(&user, 3), &session.pubkey(), &token),
+    );
+    let p = er_player(&w.svm, &user);
+    assert_eq!(p.card_count, 5);
+    assert_eq!(p.chips, STARTING_CHIPS - PACK_PRICE + SELL_PRICE_BY_RARITY[pack_cards(&RANDOMNESS)[0].rarity as usize]);
 }
