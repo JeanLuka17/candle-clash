@@ -1,119 +1,195 @@
-# Binary Prediction
+# Candle Clash
 
-Anchor example for a binary up/down prediction flow on MagicBlock Ephemeral Rollups.
+**A collectible card game where every card is a real asset, and it fights with that asset's live price.**
 
-🌐 **Live demo:** https://binary-prediction.magicblock.app
+Open packs, build a 3-card deck from SOL, BTC, ETH, BONK and PEPE, call each card LONG or SHORT, and
+duel a bot for 60 seconds. Damage is the real market move of each asset, read on-chain from
+MagicBlock's Pricing Oracle inside an Ephemeral Rollup. Whoever deals more damage takes the pot.
 
-The example shows a user staking SPL tokens on a directional price move. The program reads a
-MagicBlock `ephemeral-oracle` price feed on the ER, snapshots the opening price at bet time, and
-settles against the same feed after a short per-bet expiry. Correct calls pay the pool's configured
-payout multiplier; ties refund the stake; incorrect calls lose the stake to the pool.
+Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**. Runs on **devnet**.
 
-This is an illustrative feature example, not a production risk engine. The pool is an unhedged
-counterparty, and the example intentionally keeps liquidity accounting simple.
+## The problem
 
-## Software Packages
+Trading games are either fake (simulated prices, off-chain scores) or slow and expensive (every tick
+is a transaction on the base layer, every action a wallet popup). A 60-second duel on live prices
+needs fresh prices on-chain every second, instant moves, provable randomness for packs and decks,
+and no wallet popup per click. On plain L1 that is too slow, too costly and too noisy for a game.
 
-| Software   | Version | Installation Guide                                              |
-| ---------- | ------- | --------------------------------------------------------------- |
-| **Solana** | 3.1.9   | [Install Solana](https://docs.anza.xyz/cli/install)             |
-| **Rust**   | 1.89.0  | [Install Rust](https://www.rust-lang.org/tools/install)         |
-| **Anchor** | 1.0.2   | [Install Anchor](https://www.anchor-lang.com/docs/installation) |
-| **Node**   | 24.10.0 | [Install Node](https://nodejs.org/en/download/current)          |
+## Why Solana
+
+- Fast, cheap base layer where ownership lives: the player's account (chips, cards, stats) is a
+  Solana PDA, and the program is a regular Anchor program on devnet.
+- A composable ecosystem: Pyth Lazer prices, VRF, session keys and cranks all plug into one program.
+- Ephemeral Rollups extend Solana itself: the same program and the same accounts, delegated to a
+  rollup while the game is played.
+
+## Why MagicBlock
+
+| Feature | What Candle Clash uses it for |
+|---|---|
+| **Ephemeral Rollup** (devnet-as, ~10 ms slots, no fees) | The Player and the shared Arena are delegated to the ER. Packs, duels, scoring and settlement all run there in real time. |
+| **Pricing Oracle on the ER** | Pyth Lazer feeds for 5 assets, updated inside the ER. The program reads start prices when a duel starts and end prices when it settles, checking the feed address, owner, feed id and freshness (≤ 10 s). The UI polls the same accounts every second for the live chart. |
+| **VRF** | Pack contents (3 cards, rarity 70 / 22 / 7 / 1 %) and the bot's deck come from verifiable randomness, delivered by a callback bound to a request id. A late or repeated callback fails, and a missing one can be refunded after 30 s. |
+| **Hydra crank** | When a duel starts, the program creates a crank that settles it right after the 60 s, with the Arena as sponsor. Nobody has to send a settle transaction; on devnet it settled 0 s after the duel ended. |
+| **Session keys** (`SessionTokenV2`) | The player signs **once** (create player + delegate + authorize a 24 h session key, in a single transaction). Packs and duels are then signed by the session key: no wallet popups while playing. |
+
+## How to play
+
+1. Open the app and connect **Phantom** (enable Testnet mode → Solana Devnet). You need about
+   0.02 devnet SOL ([faucet.solana.com](https://faucet.solana.com)).
+2. **Sign once.** You get 1000 chips and 3 common starter cards (SOL, BTC, ETH).
+3. **Collection → Open pack (100 chips).** Three cards are dealt and flipped. Rarity sets the card's
+   power: common ×1.00, rare ×1.25, epic ×1.50, legendary ×2.00.
+4. **Duel → pick 3 cards**, choose LONG or SHORT for each, set a stake and start.
+5. Watch the 60 s live: a chart per card, a damage bar per card and the live score, you vs the bot.
+6. At the end you get the start and end price of every card, its move and the damage it dealt. The
+   UI recomputes the score from the on-chain end prices and checks that it matches the program's.
+
+**Scoring.** For each card: `move_bps = (end − start) × 10 000 / start`, and
+`damage = move_bps × direction × power`. A deck's score is the sum of its three cards. The higher
+score wins `2 × stake`; a tie refunds the stake. Both scores can be negative: then the side that lost
+less wins.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        UI[React app<br/>Vite]
+        SK[(Session key<br/>localStorage)]
+    end
+    Phantom[[Phantom]]
+
+    subgraph Base["Solana devnet (base layer)"]
+        PRG[candle_clash program]
+        PB[Player PDA]
+        AB[Arena PDA]
+        TOK[SessionTokenV2]
+        DLP[Delegation Program]
+    end
+
+    subgraph ER["MagicBlock Ephemeral Rollup (devnet-as)"]
+        P[Player]
+        A[Arena · 8 duel slots]
+        ORA[Pricing Oracle<br/>SOL BTC ETH BONK PEPE]
+        VRF[VRF oracle]
+        CR[Hydra crank]
+    end
+
+    UI -- "1 signature: init_player + delegate_player + create_session" --> Phantom
+    Phantom --> PRG
+    PRG --> PB & TOK
+    PB -- delegate --> DLP
+    DLP -. clone .-> P
+    AB -. clone .-> A
+
+    UI -- "open_pack / start_duel_vs_bot<br/>(signed by the session key)" --> P
+    SK --- UI
+    P -- request --> VRF
+    VRF -- callback: cards / bot deck --> P & A
+    A -- start prices --> ORA
+    A -- creates --> CR
+    CR -- "crank_settle_duel at t+60 s" --> A
+    ORA -- end prices --> A
+    UI -- "poll prices every ~1 s" --> ORA
+```
+
+**Accounts**
+
+- `Player` (`[b"player", wallet]`): chips, up to 16 cards, stats, pending pack, active duel slot.
+- `Arena` (`[b"arena"]`): bot chip reserve and 8 duel slots. Each slot keeps a snapshot of both decks,
+  the stake, the start prices, the scores and the crank allowed to settle it.
+
+**Duel lifecycle**
+
+1. `start_duel_vs_bot(picks, stake)` (ER, session key): locks the stake from the player and the bot
+   reserve and requests VRF. Status `PENDING_VRF`.
+2. `bot_deck_callback` (VRF oracle): builds the bot deck, reads the start prices **now**, and creates
+   the Hydra crank. Status `RUNNING`.
+3. `crank_settle_duel` (Hydra, authenticated through the instructions sysvar): after 60 s it reads
+   the end prices, scores both decks, pays out and logs the end prices. Status `RESOLVED`.
+4. Fallbacks: anyone can `settle_duel` within a 10 s grace window. After it the duel is void and both
+   stakes are refunded, so a crank failure never punishes the player. If the VRF callback never
+   arrives, `cancel_pending_duel` refunds after 30 s.
+
+**Instructions**
+
+| Layer | Instructions |
+|---|---|
+| Base | `init_player`, `delegate_player`, `init_arena`, `delegate_arena` |
+| ER | `open_pack`, `open_pack_callback`, `cancel_pack`, `start_duel_vs_bot`, `bot_deck_callback`, `crank_settle_duel`, `settle_duel`, `cancel_pending_duel`, `read_prices` |
+
+`open_pack`, `start_duel_vs_bot`, `cancel_pack` and `cancel_pending_duel` accept the wallet **or** a
+session key (`#[session_auth_or]`): a token bound to this program, the session key and the wallet,
+with on-chain expiry.
+
+## Deployment (devnet)
+
+| | Address |
+|---|---|
+| Program | [`5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC`](https://explorer.solana.com/address/5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC?cluster=devnet) |
+| Arena PDA | [`Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN`](https://explorer.solana.com/address/Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN?cluster=devnet) (delegated; live state on the ER) |
+| ER endpoint | `https://devnet-as.magicblock.app/` (validator `MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57`) |
+| Base RPC | `https://rpc.magicblock.app/devnet` |
+| Pricing Oracle feeds (ER) | SOL [`ENYweb…`](https://explorer.solana.com/address/ENYwebBThHzmzwPLAQvCucUTsjyfBSZdD9ViXksS4jPu?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), BTC [`71wtTR…`](https://explorer.solana.com/address/71wtTRDY8Gxgw56bXFt2oc6qeAbTxzStdNiC425Z51sr?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), ETH [`5vaYr1…`](https://explorer.solana.com/address/5vaYr1hpv8yrSpu8w3K95x22byYxUJCCNCSYJtqVWPvG?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), BONK [`4WWpu2…`](https://explorer.solana.com/address/4WWpu2fva3uZjmZS95fezYFfoydmYi3PU7ApnqG9cYss?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), PEPE [`4vNPKf…`](https://explorer.solana.com/address/4vNPKfsD743Qixa993s4woso36m69H3uuqcnj6GMdH7x?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F) |
+
+ER transactions are shown by the explorer with a custom cluster URL (the app's activity panel links
+each one). Example settle by the Hydra crank:
+[`pQh5b4Pz…`](https://explorer.solana.com/tx/pQh5b4PzaeWSe53dS6DkzKWZ93fRXBHjww3YupjhtDSMtL5mzweqhyw9rqGzbNEotGrVG78aUdRW7JsV9RkvqZ9?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F).
+
+## Run it locally
+
+Requirements: Rust 1.89, Anchor 1.0.2, Node 24, Yarn 1. Building for devnet also needs Solana
+platform-tools v1.56 and, to deploy, the Agave 4.5.0 CLI (see `scripts/`).
 
 ```sh
-agave-install init 3.1.9
-rustup install 1.89.0
-avm use 1.0.2
-```
-
-## Lifecycle
-
-```text
-initialize
-  creates Pool PDA config + pool-authority ATA, stores mint/feed/authority/config
-  seeds LP liquidity, deposits it into the e-token vault, and delegates the pool-authority EATA
-
-approve + place_bet
-  user approves Pool PDA as SPL delegate once
-  pool authority approves Pool PDA as SPL delegate once
-  session signer calls place_bet on the ER
-  program reads oracle price, checks pool liquidity, opens Bet, and pulls stake
-
-settle
-  program reads oracle price after expiry
-  up/down/tie outcome pays the configured multiplier, keeps stake, or refunds stake
-  Bet is reset for reuse
-
-user undelegate + withdraw
-  user token custody returns to the base layer
-```
-
-## Build and Test
-
-Install dependencies and build the program:
-
-```bash
-yarn
-yarn build
-```
-
-Run the Rust test suite in `tests-magicsvm-rs/` in-process with [MagicSVM](https://github.com/magicblock-labs/magicsvm):
-
-```bash
-yarn test
-```
-
-MagicSVM simulates the base layer and the Ephemeral Rollup in one process: no validators, no
-network. The suite runs prediction initialization, betting, settlement, and withdrawal with a
-vendored session-keys program.
-
-`yarn test` runs `cargo +stable test`: MagicSVM needs a newer Rust than the 1.89 toolchain used for program builds.
-
-## Client
-
-The `app/` directory contains a small Vite client for exercising the binary prediction flow.
-
-```bash
+# Frontend against the deployed devnet program
 cd app
-yarn
-yarn dev
+yarn install
+yarn dev            # http://localhost:5173
 ```
 
-By default the client targets MagicBlock devnet — `https://rpc.magicblock.app/devnet` for the base
-layer and `https://devnet-as.magicblock.app` (`wss://devnet-as.magicblock.app`) for the ER — so
-`yarn dev` with no overrides works out of the box against devnet.
+Optional environment variables for the app: `VITE_BASE_RPC`, `VITE_ER_RPC`, `VITE_ER_VALIDATOR`.
 
-To point it at a separately running local MagicBlock cluster, set these environment variables before
-`yarn dev`:
+```sh
+# Program
+yarn build          # IDL + SBPF v3 .so (scripts/build-sbf.sh)
+yarn test           # 26 MagicSVM integration tests (base + ER, VRF, Hydra, session keys)
+cargo test --lib --manifest-path programs/candle-clash/Cargo.toml   # 6 unit tests
 
-```bash
-export VITE_PROVIDER_ENDPOINT=http://localhost:8899
-export VITE_EPHEMERAL_PROVIDER_ENDPOINT=http://localhost:7799
-export VITE_EPHEMERAL_WS_ENDPOINT=ws://localhost:7800
+# End-to-end on devnet (funds a fresh player from ~/keys/devnet-dev.json)
+node app/scripts/smoke-devnet.mjs
 ```
 
-## Instruction Surface
+The MagicSVM suite runs the base layer and the ER in-process with the real oracle, VRF, Hydra and
+session-keys programs. It covers scoring, payouts and ties, the settle window and void duels, spoofed
+and late VRF callbacks, crank authentication, pack odds and limits, and session tokens that are
+expired, belong to another wallet, or are missing.
 
-- `initialize(price_feed, price_feed_id, seed_amount, bet_duration_seconds, min_stake, payout_bps)`
-  — create the singleton pool, store market config, seed LP liquidity, and delegate pool token
-  custody.
-- `place_bet(direction, stake)` — session-authorized ER instruction that reads the feed and opens a
-  per-user bet.
-- `settle()` — settle one open bet against the current feed price.
-- `undelegate_bet()` — optional Bet account undelegation path for users who want to reclaim account
-  rent after finishing with the example.
+## Project layout
 
-## Notes
+```
+programs/candle-clash/   Anchor program (lib.rs, duel.rs scoring, oracle.rs feeds, state.rs)
+tests-magicsvm-rs/       MagicSVM integration tests
+app/                     Vite + React frontend (src/lib: transactions, session keys, prices)
+app/scripts/             devnet smoke test and arena setup
+scripts/                 SBPF v3 build and devnet deploy
+```
 
-- `place_bet` is session-authorized, but SPL Token does not understand session tokens. The user signs
-  a one-time SPL `approve` that makes the Pool PDA a token delegate over their ER token account.
-- The Pool account is initialized once and is not delegated. Pool token custody is owned by a real
-  `poolAuthority` signer; its EATA is delegated during `initialize` and is intentionally not
-  undelegated by this example. The Pool PDA is only the SPL token delegate used by program-signed
-  transfers.
-- Payout math is integer `stake * pool.payout_bps / 10_000`; `payout_bps` is configured when the
-  pool is initialized.
-- One open `Bet` per user is supported. The account is reset in place after settlement.
-- Future production-oriented extensions include shared pooled rounds, multi-market support, crank
-  auto-settlement, richer risk controls, and a Flash API liquidity variant.
+## Status and roadmap
+
+Working on devnet: onboarding with one signature, packs with VRF, duels vs the bot with live prices,
+automatic settlement by the crank, and the live duel screen.
+
+Next:
+
+- Commit the Player back to Solana periodically (`commit_player`). While delegated, the
+  authoritative state lives on the ER.
+- PvP duels, a leaderboard, rarity based on historical volatility, and chips as an SPL token.
+- Close exhausted crank accounts to recover their rent.
+
+## License
+
+[MIT](LICENSE). The project started from MagicBlock's
+[`binary-prediction`](https://github.com/magicblock-labs/magicblock-examples/tree/main/binary-prediction)
+example (MIT, © MagicBlock Pte. Ltd.).

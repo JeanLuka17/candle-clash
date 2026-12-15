@@ -447,6 +447,8 @@ h4 {
   perspective: 800px;
   cursor: default;
   text-align: left;
+  /* Text sizes follow the card width (cqw), so small cards never clip. */
+  container-type: inline-size;
 }
 
 .card.is-clickable {
@@ -522,28 +524,33 @@ h4 {
 
 .card__top {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 4px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .card__ticker {
   font-weight: 800;
-  font-size: 1.05rem;
+  font-size: clamp(0.7rem, 13cqw, 1.1rem);
+  line-height: 1.1;
 }
 
 .card__rarity {
-  font-size: 0.62rem;
+  font-size: clamp(0.5rem, 7.5cqw, 0.68rem);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   color: var(--rarity);
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .card__emblem {
   flex: 1;
   display: grid;
   place-items: center;
+  min-height: 0;
 }
 
 .card__candle {
@@ -554,13 +561,13 @@ h4 {
 
 .card__wick {
   width: 2px;
-  height: 14px;
+  height: 10cqw;
   background: var(--tone);
 }
 
 .card__body {
-  width: 20px;
-  height: 38px;
+  width: 15cqw;
+  height: 28cqw;
   border-radius: 3px;
   background: linear-gradient(180deg, var(--tone), var(--tone2));
   box-shadow: 0 0 18px color-mix(in srgb, var(--tone) 60%, transparent);
@@ -569,51 +576,59 @@ h4 {
 .card__candle::after {
   content: "";
   width: 2px;
-  height: 10px;
+  height: 7cqw;
   background: var(--tone2);
 }
 
 .card__name {
-  font-size: 0.78rem;
+  font-size: clamp(0.55rem, 9cqw, 0.8rem);
   color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .card__power {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 4px;
   margin-top: 4px;
-  padding-top: 6px;
+  padding-top: 5px;
   border-top: 1px solid var(--line);
+  white-space: nowrap;
 }
 
 .card__power-label {
-  font-size: 0.65rem;
+  font-size: clamp(0.5rem, 7cqw, 0.66rem);
   color: var(--muted);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
 }
 
 .card__power-value {
+  font-size: clamp(0.62rem, 10cqw, 0.95rem);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .card--sm .card__front {
-  padding: 7px;
-}
-
-.card--sm .card__ticker {
-  font-size: 0.9rem;
-}
-
-.card--sm .card__body {
-  width: 14px;
-  height: 26px;
+  padding: 7cqw;
 }
 
 .card--sm .card__name {
   display: none;
+}
+
+/* Narrow cards (live duel rows): drop the label, keep the multiplier. */
+@container (max-width: 96px) {
+  .card__power {
+    justify-content: center;
+  }
+
+  .card__power-label {
+    display: none;
+  }
 }
 
 .card__badge {
@@ -998,6 +1013,12 @@ h4 {
 .live__result small {
   display: block;
   font-size: 1rem;
+}
+
+.live__why {
+  max-width: 340px;
+  font-size: 0.85rem;
+  color: var(--text);
 }
 
 .live__result.is-w1 {

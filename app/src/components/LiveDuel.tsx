@@ -31,6 +31,22 @@ function DamageBar({ damage, scale }: { damage: bigint; scale: number }) {
   );
 }
 
+/**
+ * One line for results that read as a paradox: the winner is whoever has the
+ * higher score, even when both scores are negative.
+ */
+function explain(winner: number, me: bigint, bot: bigint): string | null {
+  if (winner === 3) return null;
+  const pair = `(${fmtPts(me)} vs ${fmtPts(bot)} pts)`;
+  if (me < 0n && bot < 0n) {
+    if (winner === 1) return `Los dos perdieron puntos, pero perdiste menos que el bot ${pair}.`;
+    if (winner === 2) return `Los dos perdieron puntos, pero el bot perdió menos que tú ${pair}.`;
+    return `Los dos perdieron exactamente lo mismo ${pair}.`;
+  }
+  if (me === 0n && bot === 0n) return "Ningún precio se movió lo suficiente: nadie hizo daño.";
+  return null;
+}
+
 export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onSettle, onDone }: Props) {
   const end = duel.start_ts + duel.duration_s;
   const running = duel.status === DUEL_RUNNING;
@@ -144,7 +160,9 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
     );
   } else {
     const delta = chipsBefore !== null ? chipsNow - chipsBefore : null;
+    const why = explain(duel.winner, duel.score_a, duel.score_b);
     phase = (
+      <>
       <span className={`live__result is-w${duel.winner}`}>
         {WINNER[duel.winner]}
         {delta !== null && (
@@ -155,6 +173,8 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
           </small>
         )}
       </span>
+      {why && <span className="live__why">{why}</span>}
+      </>
     );
   }
 
@@ -214,7 +234,10 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
           {lines.map((l, i) => (
             <tr key={i}>
               <td>
-                {ASSETS[l.card.asset]} <span className="muted">×{(l.card.power_bps / 10_000).toFixed(2)}</span>
+                {ASSETS[l.card.asset]}{" "}
+                <span className="muted">
+                  ×{(l.card.power_bps / 10_000).toLocaleString("es", { minimumFractionDigits: 2 })}
+                </span>
               </td>
               <td className={l.pick.direction === DIRECTION_LONG ? "pos" : "neg"}>
                 {l.pick.direction === DIRECTION_LONG ? "LONG" : "SHORT"}

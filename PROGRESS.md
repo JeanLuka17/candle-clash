@@ -1,6 +1,6 @@
 # Candle Clash — Progreso
 
-Estado al 15 dic 2026 (Día 5 terminado: pantalla de duelo en vivo; sin commit). Especificación: [SPEC.md](SPEC.md).
+Estado al 15 dic 2026 (Días 6a y 6b sin commit: UI, README, LICENSE y análisis de rareza por volatilidad. El IDL on-chain sigue sin subir: espera confirmación del costo, ~0,015 SOL). Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
 
@@ -123,6 +123,26 @@ Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-dev
 - Decode del feed: 8 + 32 + VerificationLevel (1 byte si `Full`, 2 si `Partial`) y luego el mensaje.
 - Precios chicos como `0,0₅1793` (el subíndice cuenta los ceros); todo en formato `es` (coma decimal).
 
+### Día 6a — pulido y entrega
+- Cartas: el texto se escala con el ancho de la carta (`container-type: inline-size` + `cqw`). La
+  rareza va en su propia línea y, por debajo de 96 px, se oculta la etiqueta "Poder" y queda solo `×1,25`.
+- Resultado: una línea lo explica cuando ambos puntajes son negativos ("perdiste menos que el bot").
+- README en inglés para el jurado; LICENSE MIT con la atribución y la licencia de `binary-prediction`
+  (© 2024 MagicBlock Pte. Ltd.). El repo de ejemplos ahora se llama `magicblock-labs/magicblock-examples`.
+- IDL on-chain: Anchor 1.0 lo sube con el Program Metadata Program (`npx @solana-program/program-metadata@0.5.1`),
+  comprimido con zlib: ~5,4 KB, renta ~0,0144 SOL (recuperable con `anchor idl close`).
+
+### Día 6b — rareza por volatilidad (solo análisis, programa sin cambios)
+- `analysis/volatility.py` (solo stdlib, gráficos SVG; pip no está disponible y no se instaló nada)
+  y `analysis/sample_er.py` (graba el oracle del ER a 1 Hz). El informe está en `analysis/REPORT.md`.
+- Datos: CoinGecko 30 d por hora (principal), 90 d y 1 d como control, y 25 min del ER real. La API
+  de velas de Pyth Benchmarks da 404.
+- Propuesta: poder ∝ 1 / movimiento absoluto medio en 60 s, con el más volátil en ×1,00 (por debajo
+  de 1 el truncamiento convierte los movimientos de 1 bps en 0 de daño), usando la mediana de las 4
+  ventanas: SOL ×1,44, BTC ×1,42, ETH ×1,40, BONK ×1,04, PEPE ×1,00.
+- Al implementarlo: las cartas acuñadas guardan su `power_bps` (decidir si se migran); conviene una
+  cuenta de configuración actualizable en vez de constantes.
+
 ## Lecciones de devnet
 
 1. **SBPF v3 obligatorio.** Devnet (Agave 4.5.0) activó `disable_sbpf_v0_v1_v2_deployment`
@@ -160,4 +180,5 @@ Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-dev
 - `init_arena` lo puede ejecutar cualquiera (ya se hizo en devnet; tenerlo en cuenta en un redeploy).
 - 8 slots en total para toda la Arena: como máximo 8 duelos a la vez.
 - `Anchor.toml` apunta a `tests/fixtures/dlp.so`, que no existe (solo afecta a `anchor test`, no a `yarn test`).
-- `README.md` sigue siendo el de binary-prediction (Día 7). Fase 3: PvP, ranking, rareza por volatilidad.
+- Fase 3: PvP, ranking, rareza por volatilidad.
+- Verificar en el navegador que el texto de las cartas chicas no se corte (no hubo navegador para comprobarlo).

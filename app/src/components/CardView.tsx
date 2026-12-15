@@ -34,7 +34,9 @@ export function CardView({ card, selected, disabled, faceDown, badge, onClick, s
         <span className="card__front">
           <span className="card__top">
             <span className="card__ticker">{asset}</span>
-            <span className="card__rarity">{RARITIES[card.rarity]}</span>
+            <span className="card__rarity" title={RARITIES[card.rarity]}>
+              {RARITIES[card.rarity]}
+            </span>
           </span>
           <span className="card__emblem" aria-hidden>
             <span className="card__candle">
@@ -45,7 +47,9 @@ export function CardView({ card, selected, disabled, faceDown, badge, onClick, s
           <span className="card__name">{ASSET_NAMES[card.asset]}</span>
           <span className="card__power">
             <span className="card__power-label">Poder</span>
-            <span className="card__power-value">×{(card.power_bps / 10_000).toFixed(2)}</span>
+            <span className="card__power-value">
+              ×{(card.power_bps / 10_000).toLocaleString("es", { minimumFractionDigits: 2 })}
+            </span>
           </span>
         </span>
       </span>
