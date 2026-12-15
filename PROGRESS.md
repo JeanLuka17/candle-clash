@@ -1,0 +1,126 @@
+# Candle Clash — Progreso
+
+Estado al 15 dic 2026 (Día 4a terminado). Especificación: [SPEC.md](SPEC.md).
+
+## Despliegue actual (devnet)
+
+| Qué | Valor |
+|---|---|
+| Program id | `5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC` (keypair en `target/deploy/candle_clash-keypair.json`, gitignored: **respaldarla**) |
+| ProgramData | `9McLGJBd3VVokDR8bcVTosJirTxeHH6t7wKEmkyZ5Tqf`, 354 000 bytes, SBPF v3, desplegado en el slot 533387769 |
+| Upgrade authority / pagador | `47HQ5KWdobXAbdku62Gg1cutQdPM8EWjhqNrXtWAsfrY` (`~/keys/devnet-dev.json`) |
+| Arena PDA (`[b"arena"]`) | `Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN`, delegada en el slot 533387784, `bot_reserve` 1 000 000, fondeada para la renta de 1000 cranks |
+| ER | `https://devnet-as.magicblock.app/` (validador 2.1.2) |
+| Validador ER | `MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57` |
+| Base RPC | `https://rpc.magicblock.app/devnet` (Agave 4.5.0) |
+| Router | `https://devnet-router.magicblock.app/` (`getDelegationStatus`) |
+
+Feeds del Pricing Oracle (solo en el ER), en orden de asset id, con el exponente
+tomado de `pyth_lazer_list.json` (el de la cuenta dice +8 y está mal):
+
+| id | Activo | Lazer id | Cuenta | Exp. |
+|---|---|---|---|---|
+| 0 | SOL/USD | 6 | `ENYwebBThHzmzwPLAQvCucUTsjyfBSZdD9ViXksS4jPu` | −8 |
+| 1 | BTC/USD | 1 | `71wtTRDY8Gxgw56bXFt2oc6qeAbTxzStdNiC425Z51sr` | −8 |
+| 2 | ETH/USD | 2 | `5vaYr1hpv8yrSpu8w3K95x22byYxUJCCNCSYJtqVWPvG` | −8 |
+| 3 | BONK/USD | 9 | `4WWpu2fva3uZjmZS95fezYFfoydmYi3PU7ApnqG9cYss` | −10 |
+| 4 | PEPE/USD | 4 | `4vNPKfsD743Qixa993s4woso36m69H3uuqcnj6GMdH7x` | −10 |
+
+Otros: cola VRF delegada `5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc`, programa
+VRF `Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz`, Hydra ephemeral
+`eHyd5BU8QffvHi4GnXwxrK4WpS7pM2x9UGKHBWii7mf`.
+
+## Verificado en la red real (smoke test, Día 4a)
+
+`node app/scripts/smoke-devnet.mjs` con el jugador `13K9ZnPAL9kaHkKXHWSCPTYQkC451Fq51mPxvzQEoSSZ`
+(keypair en `~/keys/candle-clash-smoke/`, le quedan ~0,03 SOL):
+
+- `init_player` y `delegate_player` en base; el Player aparece en el ER en ~2 s.
+- `open_pack`: el callback VRF real llega en ~1,4 s.
+- `start_duel_vs_bot`: el callback VRF llega en ~1,6 s (67 690 CU) y crea el crank.
+- El cranker público de MagicBlock (`DCuc1bsf…`) hizo el settle 0 s después del final
+  del duelo (`Trigger` + `crank_settle_duel`, 43 258 CU). 77 transacciones del crank, 0 errores.
+
+## Qué hay en el programa
+
+Base: `init_player`, `delegate_player`, `init_arena(bot_reserve)`, `delegate_arena`.
+ER: `read_prices`, `start_duel_vs_bot(picks, stake)`, `bot_deck_callback`,
+`crank_settle_duel(slot)`, `settle_duel(slot)`, `cancel_pending_duel(slot)`,
+`open_pack`, `open_pack_callback`, `cancel_pack`.
+
+Tests: `yarn test` (22 MagicSVM) + `cargo test --lib` en el programa (6 unitarios).
+Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-devnet.sh`.
+
+## Decisiones tomadas
+
+### Día 1 — oracle y Player
+- Proyecto renombrado a `candle_clash` con un program id nuevo (el de binary-prediction era de MagicBlock).
+- Las 5 direcciones de feed están fijas en `oracle.rs` (PDA `[b"price_feed", b"pyth-lazer", "<id>"]`
+  bajo `PriCems…`). Se validan la dirección, el owner `PriCems…`, `feed_id == dirección`,
+  `posted_slot > 0`, precio > 0 y `|ahora − publish_time| ≤ 10 s`.
+- Las copias en base son del Delegation Program, así que el chequeo de owner hace que solo
+  se pueda leer en el ER.
+- `init_player` usa `init` (no `init_if_needed`) para que no se puedan volver a acuñar fichas.
+
+### Día 2 — Arena y duelos
+- SDK `ephemeral-rollups-sdk` 0.18.2 (la línea compatible con Anchor 1.0.2) con las features `vrf` y `crank`.
+- `DuelSlot` guarda una copia de las cartas de ambos mazos (`cards_a`/`cards_b`), porque el
+  bot no tiene Player. `Player.active_slot` permite un solo duelo activo por jugador.
+- El stake se descuenta al jugador **y** a la reserva del bot al empezar; el pago es `2*stake` o, en empate, el reembolso.
+- Puntaje en i128 con checked ops, trunca hacia 0. `delegate_arena` lee solo el
+  discriminador y la authority (una Arena completa desbordaba el stack BPF).
+
+### Día 3 — VRF, sobres y crank
+- El duelo empieza en el callback VRF, no en la solicitud (estado `PENDING_VRF` → `RUNNING`).
+  Los precios de inicio se leen en el callback.
+- Cada callback queda ligado a `request_id` y al estado, así que uno tardío o repetido falla.
+  `cancel_pending_duel` y `cancel_pack` reembolsan después de 30 s sin callback.
+- Sobres: 100 fichas, 3 cartas, rareza 70/22/7/1 % (bytes de la randomness), tope de 16 cartas.
+- El settle lo hace un crank Hydra creado en el callback, con la Arena como sponsor.
+  `crank_settle_duel` se autentica con `hydra_crank_caller`; si el crank es otro o la
+  ejecución llega antes del final, no hace nada.
+- `settle_duel` manual queda como respaldo dentro de `SETTLE_GRACE_S = 10`. **Pasado el plazo,
+  el duelo se anula y se devuelven los stakes** (antes el jugador perdía): el momento lo
+  decide el crank, así que una falla del crank no debe castigar al jugador.
+- El crank empieza 2 s antes del final y corre cada 20 slots, 75 veces (se midieron 100 slots/s en el ER).
+- `bot_deck` mezcla los 32 bytes en secuencia (un XOR simple anulaba bloques iguales; lo encontró una prueba de mutación).
+
+## Lecciones de devnet
+
+1. **SBPF v3 obligatorio.** Devnet (Agave 4.5.0) activó `disable_sbpf_v0_v1_v2_deployment`
+   (`B8JJX…`, slot 528 768 000). Anchor 1.0.2 fija platform-tools v1.52, que no tiene target
+   v3, así que `scripts/build-sbf.sh` reemplaza el `.so` con
+   `cargo build-sbf --arch v3 --tools-version v1.56` (Rust 1.89, con las correcciones de v3).
+   El ER también tiene v3 activo.
+2. **CLI Agave 4.5.0 solo para desplegar.** La CLI 3.1.10 del PATH verifica contra su
+   lista de features vieja y rechaza v3. La 4.5.0 está en `~/.local/share/agave/v4.5.0/`
+   (`scripts/install-agave-cli.sh`, con SHA-256 verificado). El script de deploy exige que
+   la versión de la CLI coincida con la del cluster. **No usar `--skip-feature-verify`**: quita
+   el chequeo que detecta un build incorrecto antes de dejar ~0,91 SOL atrapados en un buffer.
+3. **Fee de prioridad + reenvío en base.** Devnet descartó `delegate_player` sin fee de
+   prioridad (blockhash expirado, la firma nunca apareció). Ahora se usa `setComputeUnitPrice`
+   (20 000 µlamports), reenvío cada 2 s y reintento con blockhash nuevo (seguro: una
+   transacción expirada ya no puede confirmarse). En el ER no hace falta.
+4. **`program_identity` en toda instrucción `#[vrf]`.** `open_pack` y `start_duel_vs_bot`
+   necesitan el PDA `[b"identity"]` del programa; el IDL no lo resuelve solo.
+5. En el ER el preflight no simula: la transacción se ejecuta igual. Mantener `skipPreflight: false`.
+6. Las features nuevas de Agave no aparecen en `solana feature status` de una CLI vieja:
+   consultar directamente la cuenta de la feature.
+
+## Pendientes
+
+- **Día 4 — frontend:** wallet (Phantom, devnet), session keys (`start_duel_vs_bot` y
+  `open_pack` exigen hoy la firma de la wallet), colección y armado del duelo. Reemplazar
+  `app/src/idl/binary_prediction.json` y `app/src/lib/binaryPrediction.ts`. Reusar el envío
+  con fee de prioridad y reenvío del smoke test.
+- **Día 5:** pantalla de duelo en vivo y animación de sobres.
+- **`commit_player`** con `MagicIntentBundleBuilder`: commit cada pocos duelos o al cerrar
+  sesión (el commit 11 sin fee-vault falla).
+- **Cerrar cranks agotados:** cada uno retiene unos 15 600 lamports de renta en la Arena
+  (fondeada para 1000 duelos). Falta una instrucción que haga `close` con la Arena como authority.
+- **Ajustar el crank:** se usaron 77 transacciones por duelo cuando bastaba una. Se puede bajar
+  `CRANK_ITERATIONS` o subir el intervalo, a costa de menos margen si el ER va lento.
+- `init_arena` lo puede ejecutar cualquiera (ya se hizo en devnet; tenerlo en cuenta en un redeploy).
+- 8 slots en total para toda la Arena: como máximo 8 duelos a la vez.
+- `Anchor.toml` apunta a `tests/fixtures/dlp.so`, que no existe (solo afecta a `anchor test`, no a `yarn test`).
+- `README.md` sigue siendo el de binary-prediction (Día 7). Fase 3: PvP, ranking, rareza por volatilidad.
