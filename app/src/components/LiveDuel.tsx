@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CardView } from "./CardView";
 import { Sparkline } from "./Sparkline";
-import { ASSETS, DIRECTION_LONG, DUEL_PENDING_VRF, DUEL_RESOLVED, DUEL_RUNNING, SETTLE_GRACE_S, VRF_TIMEOUT_S, WINNER } from "../lib/config";
+import { ASSETS, DIRECTION_LONG, DUEL_PENDING_VRF, DUEL_RESOLVED, DUEL_RUNNING, SETTLE_GRACE_S, VRF_TIMEOUT_S, WINNER, fmtPower } from "../lib/config";
 import { explorerTx } from "../lib/chain";
 import type { Duel } from "../lib/game";
 import { fetchPrices, findEndPrices, fmtBps, fmtPrice, fmtPts, scoreSide, toNumber, type CardLine } from "../lib/prices";
@@ -236,7 +236,7 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
               <td>
                 {ASSETS[l.card.asset]}{" "}
                 <span className="muted">
-                  ×{(l.card.power_bps / 10_000).toLocaleString("es", { minimumFractionDigits: 2 })}
+                  {fmtPower(l.card)}
                 </span>
               </td>
               <td className={l.pick.direction === DIRECTION_LONG ? "pos" : "neg"}>

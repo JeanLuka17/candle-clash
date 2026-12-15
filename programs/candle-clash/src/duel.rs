@@ -18,11 +18,13 @@ pub fn move_bps(start: i64, end: i64) -> Result<i128> {
         .ok_or(ErrorCode::MathOverflow.into())
 }
 
-/// damage = move_bps * direction * power_bps / 10000
+/// damage = move_bps * direction * power / 10000, with power from
+/// `POWER_BPS_TABLE[asset][rarity]` (the stored `card.power_bps` is ignored).
 pub fn card_damage(card: &Card, direction: i8, start: i64, end: i64) -> Result<i128> {
+    let power = power_bps(card.asset, card.rarity).ok_or(ErrorCode::InvalidAsset)?;
     move_bps(start, end)?
         .checked_mul(direction as i128)
-        .and_then(|v| v.checked_mul(card.power_bps as i128))
+        .and_then(|v| v.checked_mul(power as i128))
         .and_then(|v| v.checked_div(BPS))
         .ok_or(ErrorCode::MathOverflow.into())
 }
@@ -210,7 +212,7 @@ mod tests {
     fn move_and_damage() {
         assert_eq!(move_bps(100, 110).unwrap(), 1_000);
         assert_eq!(move_bps(100, 90).unwrap(), -1_000);
-        let legendary = Card::new(0, RARITY_LEGENDARY);
+        let legendary = Card::new(ASSET_PEPE, RARITY_LEGENDARY);
         assert_eq!(
             card_damage(&legendary, DIRECTION_SHORT, 100, 90).unwrap(),
             2_000
@@ -219,9 +221,60 @@ mod tests {
             card_damage(&legendary, DIRECTION_LONG, 100, 90).unwrap(),
             -2_000
         );
+        // SOL legendary is x2.88: 1000 bps * 28800 / 10000.
+        let sol = Card::new(ASSET_SOL, RARITY_LEGENDARY);
+        assert_eq!(sol.power_bps, 28_800);
+        assert_eq!(card_damage(&sol, DIRECTION_LONG, 100, 110).unwrap(), 2_880);
         assert!(move_bps(0, 10).is_err());
         // No overflow at i64 extremes thanks to i128.
         assert!(move_bps(1, i64::MAX).is_ok());
+    }
+
+    #[test]
+    fn scoring_uses_the_table_not_the_stored_power() {
+        // A card minted before the table (stored x1.00) scores with today's table.
+        let old_sol = Card {
+            asset: ASSET_SOL,
+            rarity: RARITY_COMMON,
+            power_bps: 10_000,
+        };
+        assert_eq!(
+            card_damage(&old_sol, DIRECTION_LONG, 10_000, 10_007).unwrap(),
+            10
+        );
+        // Bot cards (common) are rebalanced the same way.
+        let (cards, picks) = bot_deck([9; 32]);
+        for (c, p) in cards.iter().zip(&picks) {
+            let want =
+                100 * p.direction as i128 * POWER_BPS_TABLE[c.asset as usize][0] as i128 / 10_000;
+            assert_eq!(card_damage(c, p.direction, 10_000, 10_100).unwrap(), want);
+        }
+        // Unknown asset or rarity is rejected instead of panicking.
+        for bad in [
+            Card {
+                asset: 5,
+                rarity: 0,
+                power_bps: 10_000,
+            },
+            Card {
+                asset: 0,
+                rarity: 4,
+                power_bps: 10_000,
+            },
+        ] {
+            assert!(card_damage(&bad, DIRECTION_LONG, 100, 101).is_err());
+        }
+    }
+
+    #[test]
+    fn power_table_keeps_rarity_ratios_and_floor() {
+        for row in POWER_BPS_TABLE {
+            assert!(row.iter().all(|p| *p >= 10_000), "no power below x1.00");
+            assert!(
+                row.windows(2).all(|w| w[0] < w[1]),
+                "rarity must increase power"
+            );
+        }
     }
 
     #[test]
@@ -279,7 +332,7 @@ mod tests {
             let cards = pack_cards(&rand_with(roll, 3));
             for c in cards {
                 assert_eq!(c.rarity, rarity, "roll {roll}");
-                assert_eq!(c.power_bps, POWER_BPS_BY_RARITY[rarity as usize]);
+                assert_eq!(c.power_bps, POWER_BPS_TABLE[3][rarity as usize]);
                 assert_eq!(c.asset, 3);
             }
         }

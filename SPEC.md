@@ -40,7 +40,8 @@ Asset ids (feeds del Pricing Oracle, leer SOLO en el ER):
   (verificar direcciones de feed y exponente en pyth_lazer_list.json; NO usar el exponent de la cuenta)
 
 Card { asset: u8, rarity: u8 /*0 común,1 rara,2 épica,3 legendaria*/, power_bps: u16 }
-  power_bps por rareza: 10000 / 12500 / 15000 / 20000
+  power_bps por (activo, rareza): tabla POWER_BPS_TABLE en state.rs (analysis/REPORT.md);
+  el puntaje usa la tabla, el power_bps guardado es solo informativo
 
 Player PDA  seeds [b"player", authority]
   authority: Pubkey
@@ -78,7 +79,7 @@ Pick { card_idx: u8, direction: i8 /*+1 LONG, -1 SHORT*/ }
 
 **Puntaje de cada carta:**
 `move_bps = (end - start) * 10000 / start` (aritmética entera con checked ops)
-`damage = move_bps * direction * power_bps / 10000`
+`damage = move_bps * direction * POWER_BPS_TABLE[asset][rarity] / 10000`
 Puntaje del jugador = suma de sus 3 cartas. Gana el mayor; empate → se devuelve el stake.
 Pago: ganador recibe `2 * stake` (vs bot: el bot "paga" desde una reserva de la Arena).
 

@@ -13,8 +13,26 @@ pub const RARITY_RARE: u8 = 1;
 pub const RARITY_EPIC: u8 = 2;
 pub const RARITY_LEGENDARY: u8 = 3;
 
-/// Damage multiplier per rarity, in basis points (indexed by rarity).
-pub const POWER_BPS_BY_RARITY: [u16; 4] = [10_000, 12_500, 15_000, 20_000];
+/// Damage multiplier in basis points, by [asset][rarity]. Inversely proportional
+/// to each asset's typical 60 s move, with the most volatile (PEPE) anchored at
+/// x1.00 so no power drops below 1 and truncates 1 bps moves to 0 damage.
+/// Derivation and simulations: analysis/REPORT.md. Scoring reads this table,
+/// not `Card::power_bps`, so cards minted before it are rebalanced too.
+pub const POWER_BPS_TABLE: [[u16; 4]; ASSET_COUNT] = [
+    [14_400, 18_000, 21_600, 28_800], // SOL
+    [14_200, 17_700, 21_300, 28_300], // BTC
+    [14_000, 17_500, 21_000, 28_000], // ETH
+    [10_400, 13_000, 15_600, 20_900], // BONK
+    [10_000, 12_500, 15_000, 20_000], // PEPE
+];
+
+/// Power used for scoring: `POWER_BPS_TABLE[asset][rarity]`.
+pub fn power_bps(asset: u8, rarity: u8) -> Option<u16> {
+    POWER_BPS_TABLE
+        .get(asset as usize)
+        .and_then(|row| row.get(rarity as usize))
+        .copied()
+}
 
 pub const MAX_CARDS: usize = 16;
 pub const STARTING_CHIPS: u64 = 1_000;
@@ -70,6 +88,8 @@ pub struct Card {
     pub asset: u8,
     /// 0 common, 1 rare, 2 epic, 3 legendary.
     pub rarity: u8,
+    /// Table power when the card was minted. Informational only: scoring uses
+    /// `power_bps(asset, rarity)`, so older cards follow table changes.
     pub power_bps: u16,
 }
 
@@ -78,7 +98,7 @@ impl Card {
         Self {
             asset,
             rarity,
-            power_bps: POWER_BPS_BY_RARITY[rarity as usize],
+            power_bps: power_bps(asset, rarity).unwrap_or_default(),
         }
     }
 }

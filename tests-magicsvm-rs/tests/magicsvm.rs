@@ -426,7 +426,7 @@ fn init_player_creates_player_with_starter_cards() {
         Card {
             asset: ASSET_SOL,
             rarity: RARITY_COMMON,
-            power_bps: 10_000
+            power_bps: 14_400
         }
     );
     assert_eq!(
@@ -434,7 +434,7 @@ fn init_player_creates_player_with_starter_cards() {
         Card {
             asset: ASSET_BTC,
             rarity: RARITY_COMMON,
-            power_bps: 10_000
+            power_bps: 14_200
         }
     );
     assert_eq!(
@@ -442,7 +442,7 @@ fn init_player_creates_player_with_starter_cards() {
         Card {
             asset: ASSET_ETH,
             rarity: RARITY_COMMON,
-            power_bps: 10_000
+            power_bps: 14_000
         }
     );
     assert!(p.cards[3..MAX_CARDS].iter().all(|c| *c == Card::default()));
@@ -720,15 +720,27 @@ fn picks(directions: [i8; DECK_SIZE]) -> [Pick; DECK_SIZE] {
     })
 }
 
+/// Power by [asset][rarity] from analysis/REPORT.md, written out here rather
+/// than imported so a change to the program's table has to be made on purpose.
+const EXPECTED_POWER: [[i128; 4]; ASSET_COUNT] = [
+    [14_400, 18_000, 21_600, 28_800], // SOL
+    [14_200, 17_700, 21_300, 28_300], // BTC
+    [14_000, 17_500, 21_000, 28_000], // ETH
+    [10_400, 13_000, 15_600, 20_900], // BONK
+    [10_000, 12_500, 15_000, 20_000], // PEPE
+];
+
 /// Independent re-implementation of SPEC §5 scoring (not calling the program crate).
+/// Power comes from the (asset, rarity) table, never from the stored `power_bps`.
 fn expected_score(cards: &[Card], deck: &[Pick], start: &[i64], end: &[i64]) -> i64 {
     cards
         .iter()
         .zip(deck)
         .map(|(c, p)| {
             let a = c.asset as usize;
+            let power = EXPECTED_POWER[a][c.rarity as usize];
             let mv = (end[a] as i128 - start[a] as i128) * 10_000 / start[a] as i128;
-            (mv * p.direction as i128 * c.power_bps as i128 / 10_000) as i64
+            (mv * p.direction as i128 * power / 10_000) as i64
         })
         .sum()
 }

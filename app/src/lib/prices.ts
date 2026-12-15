@@ -1,7 +1,7 @@
 // Live oracle prices on the ER, compact formatting, and the duel score math
 // mirrored from programs/candle-clash/src/duel.rs (integer, truncating toward 0).
 import { er } from "./chain";
-import { FEEDS } from "./config";
+import { FEEDS, powerBps } from "./config";
 import { ARENA, type Card, type Duel, type Pick } from "./game";
 
 /** Real exponents from pyth_lazer_list.json (the account stores +8, which is wrong). */
@@ -57,9 +57,9 @@ const BPS = 10_000n;
 /** move_bps = (end - start) * 10000 / start */
 export const moveBps = (start: bigint, end: bigint) => ((end - start) * BPS) / start;
 
-/** damage = move_bps * direction * power_bps / 10000 */
+/** damage = move_bps * direction * power / 10000, power from the (asset, rarity) table */
 export const cardDamage = (card: Card, pick: Pick, start: bigint, end: bigint) =>
-  (moveBps(start, end) * BigInt(pick.direction) * BigInt(card.power_bps)) / BPS;
+  (moveBps(start, end) * BigInt(pick.direction) * BigInt(powerBps(card))) / BPS;
 
 export type CardLine = { card: Card; pick: Pick; start: bigint; end: bigint; move: bigint; damage: bigint };
 

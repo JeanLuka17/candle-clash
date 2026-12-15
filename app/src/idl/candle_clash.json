@@ -1616,6 +1616,10 @@
           },
           {
             "name": "power_bps",
+            "docs": [
+              "Table power when the card was minted. Informational only: scoring uses",
+              "`power_bps(asset, rarity)`, so older cards follow table changes."
+            ],
             "type": "u16"
           }
         ]

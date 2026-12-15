@@ -1,6 +1,6 @@
 # Candle Clash — Progreso
 
-Estado al 15 dic 2026 (Días 6a y 6b sin commit: UI, README, LICENSE y análisis de rareza por volatilidad. El IDL on-chain sigue sin subir: espera confirmación del costo, ~0,015 SOL). Especificación: [SPEC.md](SPEC.md).
+Estado al 15 dic 2026 (Día 6c sin commit: poder por tabla (activo, rareza) en el programa, tests y UI; upgrade desplegado en devnet y verificado con duelos reales; IDL subido on-chain). Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
 
@@ -142,6 +142,25 @@ Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-dev
   ventanas: SOL ×1,44, BTC ×1,42, ETH ×1,40, BONK ×1,04, PEPE ×1,00.
 - Al implementarlo: las cartas acuñadas guardan su `power_bps` (decidir si se migran); conviene una
   cuenta de configuración actualizable en vez de constantes.
+
+### Día 6c — poder por tabla (activo, rareza)
+- `POWER_BPS_TABLE[asset][rarity]` en `state.rs` (la tabla principal de `analysis/REPORT.md`).
+  `card_damage` usa la tabla e ignora `Card.power_bps`: las cartas ya acuñadas y las del bot quedan
+  balanceadas sin migrar cuentas. `Card::new` guarda el valor de la tabla (solo informativo).
+  Activo o rareza fuera de rango → `InvalidAsset` (antes habría sido panic por índice).
+- Tests: 26/26 de integración (cartas iniciales con 14 400 / 14 200 / 14 000; `expected_score` con su
+  propia copia de la tabla) y 8 unitarios (carta vieja con 10 000 guardado puntúa con la tabla; bot;
+  piso ×1,00 y orden por rareza).
+- UI: `POWER_BPS_TABLE`, `powerBps`, `fmtPower` en `app/src/lib/config.ts` (CardView, tabla final y
+  marcador en vivo).
+- Upgrade en devnet: slot 533 453 268, 382 560 bytes, costo 0,0042 SOL, sin buffers sobrantes.
+- Verificado en devnet con el código de `app/src/lib` y una wallet con cartas acuñadas antes de la
+  tabla (poder guardado 10 000). Duelo con movimiento real: SOL LONG −0,080 % → −11, BTC SHORT
+  −0,030 % → +4. On-chain −7 / −17, recalculado por la UI −7 / −17 (coincide); con el poder
+  guardado habría sido −5 / −17. Settle [`219dE3v3…`](https://explorer.solana.com/tx/219dE3v3npNJcstsV6vgqLYnXDnWYrjmm5TxLpDgg7sw1RvbNaAQJwf3335zYxAQcZDL1koex6nydQrRhey9Pvnv?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F).
+  Las cartas del bot ya se crean con el poder de la tabla (SOL común 14 400).
+- IDL subido: metadata `C6rVgJh31emAec6QekWNZhyvDv5nKzKYyFDEMnXxCPnd` (seed `idl`), costo 0,01466 SOL.
+  Se subió el IDL del build nuevo: solo difiere del desplegado en un comentario de `power_bps`.
 
 ## Lecciones de devnet
 

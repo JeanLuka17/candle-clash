@@ -38,8 +38,8 @@ and no wallet popup per click. On plain L1 that is too slow, too costly and too 
 1. Open the app and connect **Phantom** (enable Testnet mode → Solana Devnet). You need about
    0.02 devnet SOL ([faucet.solana.com](https://faucet.solana.com)).
 2. **Sign once.** You get 1000 chips and 3 common starter cards (SOL, BTC, ETH).
-3. **Collection → Open pack (100 chips).** Three cards are dealt and flipped. Rarity sets the card's
-   power: common ×1.00, rare ×1.25, epic ×1.50, legendary ×2.00.
+3. **Collection → Open pack (100 chips).** Three cards are dealt and flipped. A card's power depends on
+   its asset and rarity (see below).
 4. **Duel → pick 3 cards**, choose LONG or SHORT for each, set a stake and start.
 5. Watch the 60 s live: a chart per card, a damage bar per card and the live score, you vs the bot.
 6. At the end you get the start and end price of every card, its move and the damage it dealt. The
@@ -49,6 +49,22 @@ and no wallet popup per click. On plain L1 that is too slow, too costly and too 
 `damage = move_bps × direction × power`. A deck's score is the sum of its three cards. The higher
 score wins `2 × stake`; a tie refunds the stake. Both scores can be negative: then the side that lost
 less wins.
+
+**Power by asset and rarity.** A volatile asset moves more in 60 s, so it gets a smaller multiplier.
+Power is inversely proportional to each asset's typical 60 s move, with the most volatile (PEPE)
+anchored at ×1.00; rarity keeps the 1 : 1.25 : 1.5 : 2 ratio. Derivation, data and simulations:
+[analysis/REPORT.md](analysis/REPORT.md).
+
+| Asset | Common | Rare | Epic | Legendary |
+|---|---|---|---|---|
+| SOL | ×1.44 | ×1.80 | ×2.16 | ×2.88 |
+| BTC | ×1.42 | ×1.77 | ×2.13 | ×2.83 |
+| ETH | ×1.40 | ×1.75 | ×2.10 | ×2.80 |
+| BONK | ×1.04 | ×1.30 | ×1.56 | ×2.09 |
+| PEPE | ×1.00 | ×1.25 | ×1.50 | ×2.00 |
+
+The program reads this table when it scores (`POWER_BPS_TABLE` in `state.rs`), not the power stored
+on the card, so cards minted earlier and the bot's cards follow it too.
 
 ## Architecture
 
@@ -128,6 +144,7 @@ with on-chain expiry.
 | | Address |
 |---|---|
 | Program | [`5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC`](https://explorer.solana.com/address/5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC?cluster=devnet) |
+| IDL (Program Metadata) | [`C6rVgJh31emAec6QekWNZhyvDv5nKzKYyFDEMnXxCPnd`](https://explorer.solana.com/address/C6rVgJh31emAec6QekWNZhyvDv5nKzKYyFDEMnXxCPnd?cluster=devnet) |
 | Arena PDA | [`Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN`](https://explorer.solana.com/address/Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN?cluster=devnet) (delegated; live state on the ER) |
 | ER endpoint | `https://devnet-as.magicblock.app/` (validator `MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57`) |
 | Base RPC | `https://rpc.magicblock.app/devnet` |
@@ -155,7 +172,7 @@ Optional environment variables for the app: `VITE_BASE_RPC`, `VITE_ER_RPC`, `VIT
 # Program
 yarn build          # IDL + SBPF v3 .so (scripts/build-sbf.sh)
 yarn test           # 26 MagicSVM integration tests (base + ER, VRF, Hydra, session keys)
-cargo test --lib --manifest-path programs/candle-clash/Cargo.toml   # 6 unit tests
+cargo test --lib --manifest-path programs/candle-clash/Cargo.toml   # 8 unit tests
 
 # End-to-end on devnet (funds a fresh player from ~/keys/devnet-dev.json)
 node app/scripts/smoke-devnet.mjs

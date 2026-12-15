@@ -1,4 +1,4 @@
-import { ASSETS, ASSET_NAMES, RARITIES } from "../lib/config";
+import { ASSETS, ASSET_NAMES, RARITIES, fmtPower } from "../lib/config";
 import type { Card } from "../lib/game";
 
 type Props = {
@@ -48,7 +48,7 @@ export function CardView({ card, selected, disabled, faceDown, badge, onClick, s
           <span className="card__power">
             <span className="card__power-label">Poder</span>
             <span className="card__power-value">
-              ×{(card.power_bps / 10_000).toLocaleString("es", { minimumFractionDigits: 2 })}
+              {fmtPower(card)}
             </span>
           </span>
         </span>

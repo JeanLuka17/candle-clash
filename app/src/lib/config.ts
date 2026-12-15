@@ -27,6 +27,26 @@ export const ASSETS = ["SOL", "BTC", "ETH", "BONK", "PEPE"] as const;
 export const ASSET_NAMES = ["Solana", "Bitcoin", "Ethereum", "Bonk", "Pepe"] as const;
 export const RARITIES = ["Común", "Rara", "Épica", "Legendaria"] as const;
 
+/**
+ * Damage multiplier in bps by [asset][rarity]; mirrors POWER_BPS_TABLE in
+ * programs/candle-clash/src/state.rs (derivation: analysis/REPORT.md). The
+ * program scores with this table, not with the power stored on the card.
+ */
+export const POWER_BPS_TABLE: readonly (readonly number[])[] = [
+  [14_400, 18_000, 21_600, 28_800], // SOL
+  [14_200, 17_700, 21_300, 28_300], // BTC
+  [14_000, 17_500, 21_000, 28_000], // ETH
+  [10_400, 13_000, 15_600, 20_900], // BONK
+  [10_000, 12_500, 15_000, 20_000], // PEPE
+];
+
+export const powerBps = (card: { asset: number; rarity: number }) =>
+  POWER_BPS_TABLE[card.asset]?.[card.rarity] ?? 0;
+
+/** "×1,44" */
+export const fmtPower = (card: { asset: number; rarity: number }) =>
+  "×" + (powerBps(card) / 10_000).toLocaleString("es", { minimumFractionDigits: 2 });
+
 // Mirrors state.rs.
 export const PACK_PRICE = 100;
 export const PACK_SIZE = 3;
