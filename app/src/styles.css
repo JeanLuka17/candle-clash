@@ -159,6 +159,15 @@ h4 {
   font-size: 0.9rem;
 }
 
+.stat-pill__label {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.stat-pill__sep {
+  color: var(--muted);
+}
+
 .stat-pill.session {
   font-size: 0.8rem;
   color: var(--text);

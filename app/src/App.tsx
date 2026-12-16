@@ -446,10 +446,21 @@ export default function App() {
           </div>
         </div>
         <div className="topbar__right">
-          {funds && funds.table !== null && (
-            <div className="stat-pill" title={t("stat.chips")}>
+          {funds && (funds.table !== null || funds.wallet !== null) && (
+            <div className="stat-pill" title={t("stat.funds.title")}>
               <span className="chip-icon" aria-hidden />
-              {fmtUsdc(table)} cUSDC
+              {funds.table !== null && (
+                <span>
+                  <span className="stat-pill__label">{t("stat.table")}</span> {fmtUsdc(table)}
+                </span>
+              )}
+              {funds.table !== null && funds.wallet !== null && <span className="stat-pill__sep">·</span>}
+              {funds.wallet !== null && (
+                <span>
+                  <span className="stat-pill__label">{t("stat.wallet")}</span> {fmtUsdc(funds.wallet)}
+                </span>
+              )}{" "}
+              cUSDC
             </div>
           )}
           {player && (

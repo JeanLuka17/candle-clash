@@ -1,13 +1,17 @@
 # Candle Clash — datos para el pitch
 
 Solo datos medidos o comprobables, con su fuente. No es un guion. Fechas: 15 dic 2026, devnet.
+**Programa principal: `3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6`** (cUSDC, el que usa la app en
+https://candle-clash-two.vercel.app). Las secciones Velocidad, Costo, Cómputo y Uso real se midieron con
+la **versión anterior con fichas**, programa `5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC` (misma lógica
+de duelo, oracle, VRF y crank); los datos propios de cUSDC están en su sección.
 "Medido desde la máquina de desarrollo" = una sola ubicación de red; las latencias de RPC
 dependen de dónde esté quien juega.
 
 Explorer del ER: `https://explorer.solana.com/tx/<firma>?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F`.
 Explorer de base: `https://explorer.solana.com/tx/<firma>?cluster=devnet`.
 
-## Velocidad
+## Velocidad (versión con fichas, `5jyX…`)
 
 | Dato | Valor | Fuente / cómo verificarlo |
 |---|---|---|
@@ -21,7 +25,7 @@ Explorer de base: `https://explorer.solana.com/tx/<firma>?cluster=devnet`.
 | Airdrop de 1 SOL de devnet desde la app | 1,5–2,7 s | 3 pruebas con wallets nuevas contra `rpc.magicblock.app/devnet` (15 dic) |
 | Firmas de wallet para jugar | **1** (crear jugador + delegar + session key de 24 h en una transacción); 0 por sobre o duelo | `5M12cfEu…` en base: `InitPlayer, DelegatePlayer, CreateSessionV2` |
 
-## Costo
+## Costo (versión con fichas, `5jyX…`)
 
 | Dato | Valor | Fuente |
 |---|---|---|
@@ -33,7 +37,7 @@ Explorer de base: `https://explorer.solana.com/tx/<firma>?cluster=devnet`.
 | Programa desplegado | 388 237 bytes de ProgramData, renta 1,00004 SOL en devnet | Cuenta `9McLGJBd…` |
 | Upgrades del Día 6c, 6d y 7b | 0,0042, 0,00197 y 0,016462 SOL (7b: +5 632 bytes de programa) | PROGRESS.md |
 
-## Cómputo (CU por transacción, ER)
+## Cómputo (CU por transacción, ER; versión con fichas, `5jyX…`)
 
 | Instrucción | CU | Muestra |
 |---|---|---|
@@ -49,7 +53,7 @@ Explorer de base: `https://explorer.solana.com/tx/<firma>?cluster=devnet`.
 Todas muy por debajo del límite de 200 000 CU por instrucción. Fuente: `computeUnitsConsumed` de
 las transacciones de la Arena y del programa en el ER (15 dic).
 
-## Uso real en devnet
+## Uso real en devnet (versión con fichas, `5jyX…`)
 
 - **11 duelos contra el bot** jugados en devnet (request ids 1–11). Los 7 últimos (5–11) tienen el
   settle del crank con el log de precios finales; los 4 primeros son anteriores a ese log (Días 3–4).
@@ -76,15 +80,16 @@ las transacciones de la Arena y del programa en el ER (15 dic).
 
 ## Calidad
 
-- **31 tests de integración** (MagicSVM: base + ER en proceso con los programas reales de oracle,
-  VRF, Hydra y session keys) + **9 unitarios**. Todos pasan (`yarn test`, `cargo test --lib`, 15 dic; 31 tras agregar `sell_card`).
+- **41 tests de integración** (MagicSVM: base + ER en proceso con los programas reales de oracle,
+  VRF, Hydra, session keys y eSPL) + **9 unitarios**. Todos pasan (`yarn test`, `cargo test --lib`, 16 dic).
 - Cubren: callbacks VRF falsos o tardíos, crank no autenticado, session keys vencidas o de otra
   wallet, feeds equivocados o viejos (> 10 s), duelos anulados con reembolso, empates, movimientos < 1 bps,
-  venta de cartas (precio por rareza, bloqueada en duelo y con menos de 4 cartas, reventa de un sobre < su precio).
-- Build de producción del frontend: 78,4 KB app + 141,6 KB React + 384 KB Solana/Anchor
-  (gzip 24,8 / 45,4 / 110,1 KB; UI en inglés y español). Sin secretos en el bundle (solo URLs públicas de RPC).
+  venta de cartas (precio por rareza, bloqueada en duelo y con menos de 4 cartas, reventa de un sobre < su precio),
+  cuenta de juego cUSDC (nadie más la mueve, el retiro va solo a la wallet del dueño).
+- Build de producción del frontend: 104,6 KB app + 141,6 KB React + 384 KB Solana/Anchor
+  (gzip 31,6 / 45,4 / 110,1 KB, 16 dic; UI en inglés y español). Sin secretos en el bundle (solo URLs públicas de RPC).
 
-## cUSDC: valor real (rama `feature/cusdc`, programa `3G3C…` en devnet, 15 dic)
+## cUSDC: valor real (programa principal `3G3C…` en devnet, 15–16 dic)
 
 Diseño actual (plan B): el saldo en la mesa está en una **cuenta de juego**, el ATA de cUSDC de la PDA
 `[b"game", wallet]`; solo el programa la mueve. La wallet nunca aprueba a ninguna clave.
@@ -96,10 +101,11 @@ Diseño actual (plan B): el saldo en la mesa está en una **cuenta de juego**, e
 | Transacciones del ER que firma la wallet | **0** (todo lo del ER lo firma la session key) | idem |
 | Depósito wallet → mesa | saldo en el ER **4,2 s** después de enviar | smoke `GUr2mwcy…` |
 | Retiro mesa → wallet (1 ventana de Phantom) | **5,6–7,5 s** desde la firma hasta verlo en la wallet | prueba con el código de la app: `cash_out` `vCJFpAYP…` + retiro `5vWHyaxg…`; recuperación `27twHZzC…` |
+| Retiro con Phantom real | **195 cUSDC** de la mesa llegaron a la wallet, sin aviso de bloqueo | Prueba del usuario en el preview (16 dic) |
 | Qué puede hacer una session key filtrada | jugar y retirar **solo a la wallet del dueño**; no puede mover la cuenta de juego con un transfer SPL ni pagar a otra cuenta | tests `no_key_has_token_authority_over_the_game_account`, `a_session_key_cashes_out_only_to_the_wallet`, `nobody_else_can_cash_out_a_players_table` |
 | CU en el ER (fee 0) | `open_pack` 44 394 · `start_duel_vs_bot` 73 835 · settle del crank 66 382 · `sell_card` 35 187 · `cash_out` 15 061 · callback del mazo del bot 85 640 | smoke `3Jp1kjiz…`, `kcmM4pdH…`, `v48uHzmT…`, `4BSmfUEK…`, `vCJFpAYP…` |
 | Costo en SOL del jugador | entrada ~0,02 SOL (jugador 0,0007 + delegación 0,0031 + sesión 0,0057 + faucet y depósito ~0,010\*); primer retiro +0,0039 (abrir su cuenta en el ER); cada retiro 0,0030; **0 por sobre, duelo o venta** | Δ del pagador en devnet. \*Depósito medido 0,008011 sin la cuenta de juego + 0,00204 de renta de esa cuenta |
-| Tests | 41 MagicSVM + 9 unitarios | `yarn test` en la rama |
+| Tests | 41 MagicSVM + 9 unitarios | `yarn test` |
 | Liquidez inicial | vault 10 000 cUSDC (cubre 50 duelos simultáneos de 100 cUSDC), faucet 30 000 cUSDC (100 wallets × 3) | `setup-arena.mjs` |
 | Despliegue del programa cUSDC | 490 632 bytes; renta ~1,26 SOL (recuperable si se cierra) | `solana program show 3G3C…` |
 
@@ -110,8 +116,8 @@ en el futuro"), así que se cambió a la cuenta de juego en PDA.
 ## Integraciones de MagicBlock usadas
 
 Ephemeral Rollup (Player y Arena delegados), Pricing Oracle en el ER (5 feeds Pyth Lazer), VRF
-(sobres y mazo del bot), Hydra crank (liquidación automática), Session Keys V2. Cinco en un solo programa Anchor.
-En la rama `feature/cusdc`, además Ephemeral SPL Token (saldo en la mesa y vault).
+(sobres y mazo del bot), Hydra crank (liquidación automática), Session Keys V2 y Ephemeral SPL Token
+(cuenta de juego en la mesa y vault). Seis en un solo programa Anchor.
 
 ## Límites conocidos (por si preguntan)
 

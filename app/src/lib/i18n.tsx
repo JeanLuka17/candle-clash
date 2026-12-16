@@ -9,7 +9,9 @@ const STORAGE_KEY = "candle-clash:lang";
 const en = {
   "brand.sub": "card duels on live prices · MagicBlock devnet",
   "lang.switch": "Language",
-  "stat.chips": "cUSDC on the table (Ephemeral Rollup)",
+  "stat.funds.title": "Table: cUSDC in your game account on the Ephemeral Rollup, ready to play. Wallet: cUSDC in your Phantom wallet (devnet).",
+  "stat.table": "Table",
+  "stat.wallet": "Wallet",
   "stat.record.title": "Wins / losses",
   "stat.record": "{w}W · {l}L",
   "session.until": "session until",
@@ -217,7 +219,9 @@ export type Key = keyof typeof en;
 const es: Record<Key, string> = {
   "brand.sub": "duelos de cartas con precios en vivo · MagicBlock devnet",
   "lang.switch": "Idioma",
-  "stat.chips": "cUSDC en la mesa (Ephemeral Rollup)",
+  "stat.funds.title": "Mesa: cUSDC en tu cuenta de juego en el Ephemeral Rollup, listos para jugar. Wallet: cUSDC en tu wallet Phantom (devnet).",
+  "stat.table": "Mesa",
+  "stat.wallet": "Wallet",
   "stat.record.title": "Victorias / derrotas",
   "stat.record": "{w}V · {l}D",
   "session.until": "sesión hasta",

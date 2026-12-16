@@ -1,20 +1,40 @@
 # Candle Clash — Progreso
 
-Estado al 15 dic 2026. **`main`** = versión que se entrega (fichas, programa `5jyX…`, app en vivo en **https://candle-clash-two.vercel.app**). **Rama `feature/cusdc`** = Mejora 1, valor real con el token de prueba cUSDC, como programa NUEVO `3G3C…`. **Plan B en curso**: Phantom bloqueó la entrada por el SPL Approve a la
-session key; ahora el saldo vive en una cuenta de juego (PDA) y la wallet no aprueba nada. Etapa 1
-(entrada + depósito) probada por el usuario con Phantom real, sin bloqueo. Etapa 2 (retiro con
-`cash_out`, reintento al vencer el blockhash, montos, tabla final) desplegada; falta que el usuario
-pruebe el RETIRO con Phantom en el preview. Especificación: [SPEC.md](SPEC.md).
+Estado al 16 dic 2026. **`main`** = versión que se entrega: **cUSDC, programa `3G3C…`** (plan B,
+cuenta de juego sin approve), app en vivo en **https://candle-clash-two.vercel.app**. La rama
+`feature/cusdc` se fusionó en `main` el 16 dic, después de que el usuario probara con Phantom real la
+entrada, sobres, duelo y el retiro (195 cUSDC llegaron a la wallet). La **versión anterior con fichas**
+es el programa `5jyX…`: sigue desplegado en devnet pero la app ya no lo usa. Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
+
+### Programa principal (cUSDC)
+
+| Qué | Valor |
+|---|---|
+| Program id | `3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6` (keypair `~/keys/candle-clash-cusdc/program.json`; `scripts/deploy-devnet.sh` la usa) |
+| ProgramData | `FRKogoWZi7jXqEC6m3frCCoKALFMETNCpNm7VdFzMRpf`, 490 632 bytes desde el upgrade de la etapa 2b (slot 533 541 913) |
+| IDL on-chain | `AVCwQY16RE2hn1s6mtZYRTKyp7ZkzkqHiNE6fgrAo87f` |
+| Arena PDA | `CevjSWqib4ksPMA2kjWcVnsN8dYtKZPU96uDVCoqwk9C`, delegada |
+| Mint cUSDC | `7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr` (6 decimales, keypair `~/keys/cusdc-mint.json`, metadata `4PXbhu8R…`) |
+| Vault / faucet | vault PDA `6ijRR4p3…` (10 000 cUSDC en el ER), faucet PDA `TfAWnJHa…` (30 000 cUSDC) |
+| App en vivo (Vercel) | https://candle-clash-two.vercel.app (producción = `main`, Root Directory `app`) |
+| Upgrade authority / pagador | `47HQ5KWdobXAbdku62Gg1cutQdPM8EWjhqNrXtWAsfrY` (`~/keys/devnet-dev.json`) |
+
+Detalle en la sección "Mejora 1" más abajo.
+
+### Versión anterior con fichas (`5jyX…`, ya no la usa la app)
 
 | Qué | Valor |
 |---|---|
 | Program id | `5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC` (keypair en `target/deploy/candle_clash-keypair.json`, gitignored: **respaldarla**) |
 | ProgramData | `9McLGJBd3VVokDR8bcVTosJirTxeHH6t7wKEmkyZ5Tqf`, 388 192 bytes desde el upgrade del Día 7b (slot 533 488 030), SBPF v3. Deploy en el slot 533387769; upgrade con session keys en el slot 533391925 (la CLI 4.5.0 extendió la cuenta sola, costó ~0,07 SOL); upgrade del Día 5 (log de precios finales) en el slot 533407105, 381 688 bytes |
-| App en vivo (Vercel) | https://candle-clash-two.vercel.app (Root Directory `app`) |
-| Upgrade authority / pagador | `47HQ5KWdobXAbdku62Gg1cutQdPM8EWjhqNrXtWAsfrY` (`~/keys/devnet-dev.json`) |
 | Arena PDA (`[b"arena"]`) | `Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN`, delegada en el slot 533387784, `bot_reserve` 1 000 000, fondeada para la renta de 1000 cranks |
+
+### Infraestructura común
+
+| Qué | Valor |
+|---|---|
 | ER | `https://devnet-as.magicblock.app/` (validador 2.1.2) |
 | Validador ER | `MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57` |
 | Base RPC | `https://rpc.magicblock.app/devnet` (Agave 4.5.0) |
@@ -237,7 +257,7 @@ Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-dev
   callback que ya había entrado (mismos datos y cuentas); el programa VRF los rechaza con `0x1` antes de
   invocar a Candle Clash. No afectan a jugadores.
 
-### Mejora 1 — cUSDC en vez de fichas (rama `feature/cusdc`)
+### Mejora 1 — cUSDC en vez de fichas (rama `feature/cusdc`, fusionada en `main` el 16 dic)
 Valores acordados: 1 ficha = 0,1 cUSDC (sobre 10, venta 1/3/8/25, stake 0,1–100), faucet 100 cUSDC,
 3 reclamos por wallet con 10 min entre cada uno, allowance de la session key ≤ 100 cUSDC.
 
@@ -351,6 +371,15 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
 - **Costo total del plan B:** la wallet `47HQ…` pasó de 2,5306 a 2,4138 SOL (0,117 SOL: dos
   upgrades 0,0383, IDL 0,0019, fondeo del jugador del smoke 0,04 + 0,0367).
 
+### Merge a `main` (16 dic)
+- **Prueba del usuario:** retiro con Phantom real en el preview: los 195 cUSDC de la mesa llegaron a la
+  wallet. Versión cUSDC validada (entrada, sobres, duelo, retiro).
+- Encabezado: el badge decía "0 cUSDC" con todo el saldo en la wallet. Ahora muestra
+  "Mesa X · Wallet Y cUSDC" (EN: "Table · Wallet"), con tooltip que explica cada uno.
+- `feature/cusdc` fusionada en `main` (fast-forward); README, PITCH_FACTS y este archivo toman `3G3C…`
+  como el programa principal y `5jyX…` como la versión anterior con fichas. Vercel despliega
+  producción desde `main`.
+
 ## Lecciones de devnet
 
 1. **SBPF v3 obligatorio.** Devnet (Agave 4.5.0) activó `disable_sbpf_v0_v1_v2_deployment`
@@ -389,6 +418,4 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
 - 8 slots en total para toda la Arena: como máximo 8 duelos a la vez.
 - `Anchor.toml` apunta a `tests/fixtures/dlp.so`, que no existe (solo afecta a `anchor test`, no a `yarn test`).
 - Fase 3: PvP, ranking.
-- cUSDC plan B: el usuario prueba el RETIRO con Phantom real en el preview (1 ventana; la 1ª vez, 2 transacciones de base).
-- `main`: la tabla final puede quedarse en "Buscando los precios finales…" (mismo efecto de `LiveDuel.tsx`); arreglado solo en `feature/cusdc`.
 - Verificar en el navegador que el texto de las cartas chicas no se corte (no hubo navegador para comprobarlo).

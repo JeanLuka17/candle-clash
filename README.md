@@ -10,15 +10,14 @@ Everything is paid in **cUSDC**, a devnet test SPL token: you put value on the t
 payouts and card sales move it instantly inside the Ephemeral Rollup (MagicBlock's Ephemeral SPL
 Token), and you can cash it out to your wallet at any time.
 
-> Branch `feature/cusdc`. The cUSDC build is a separate program (`3G3C…`, deployed on devnet) so the
-> chips version on `main` (`5jyX…`) and its live demo keep working.
+> The game runs on program `3G3C…` (devnet). An earlier version with off-chain-value chips instead of
+> cUSDC lives on as program `5jyX…`; it is still deployed but no longer used by the app.
 
 Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**. Runs on **devnet**.
 
 ## Try it
 
-**Live demo (chips, `main`): <https://candle-clash-two.vercel.app>** ·
-**cUSDC preview (this branch):** <https://candle-clash-git-feature-cusdc-jean-luka.vercel.app>
+**Live demo: <https://candle-clash-two.vercel.app>**
 
 About 2 minutes, all free, on devnet:
 
@@ -234,15 +233,15 @@ ER copy: the app shows them as "on their way" and the next cash out brings them 
 
 | | Address |
 |---|---|
-| Program (cUSDC) | [`3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6`](https://explorer.solana.com/address/3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6?cluster=devnet) |
+| Program | [`3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6`](https://explorer.solana.com/address/3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6?cluster=devnet) |
 | IDL (Program Metadata) | [`AVCwQY16RE2hn1s6mtZYRTKyp7ZkzkqHiNE6fgrAo87f`](https://explorer.solana.com/address/AVCwQY16RE2hn1s6mtZYRTKyp7ZkzkqHiNE6fgrAo87f?cluster=devnet) |
-| Arena PDA (cUSDC) | [`CevjSWqib4ksPMA2kjWcVnsN8dYtKZPU96uDVCoqwk9C`](https://explorer.solana.com/address/CevjSWqib4ksPMA2kjWcVnsN8dYtKZPU96uDVCoqwk9C?cluster=devnet) (delegated; live state on the ER) |
+| Arena PDA | [`CevjSWqib4ksPMA2kjWcVnsN8dYtKZPU96uDVCoqwk9C`](https://explorer.solana.com/address/CevjSWqib4ksPMA2kjWcVnsN8dYtKZPU96uDVCoqwk9C?cluster=devnet) (delegated; live state on the ER) |
 | cUSDC mint | [`7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr`](https://explorer.solana.com/address/7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr?cluster=devnet) (6 decimals, test token, no freeze authority; Metaplex metadata "cUSDC") |
 | Table vault | PDA `6ijRR4p3iCLvYCF2pg42h5euYvGXmS7Az4UyHoHWMwi4`, token account [`85qJvDdz…`](https://explorer.solana.com/address/85qJvDdzb9fQYBsp3skWzbAAY1sDzYNmbdnEbbDvKDFS?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F) (10 000 cUSDC on the ER) |
 | Faucet | PDA `TfAWnJHaevn8r5wg332m8ndYsc7WaPhU2E246PKph5S`, token account [`8wS4U4cX…`](https://explorer.solana.com/address/8wS4U4cXzZfTzFkUhtHy6pyXeoUGvMbzgv1WPciKUjzc?cluster=devnet) (30 000 cUSDC) |
-| Program (chips, `main`) | [`5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC`](https://explorer.solana.com/address/5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC?cluster=devnet) |
-| IDL (Program Metadata) | [`C6rVgJh31emAec6QekWNZhyvDv5nKzKYyFDEMnXxCPnd`](https://explorer.solana.com/address/C6rVgJh31emAec6QekWNZhyvDv5nKzKYyFDEMnXxCPnd?cluster=devnet) |
-| Arena PDA (chips) | [`Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN`](https://explorer.solana.com/address/Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN?cluster=devnet) (delegated; live state on the ER) |
+| Previous version (chips, no longer used by the app) | [`5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC`](https://explorer.solana.com/address/5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC?cluster=devnet) |
+| … its IDL | [`C6rVgJh31emAec6QekWNZhyvDv5nKzKYyFDEMnXxCPnd`](https://explorer.solana.com/address/C6rVgJh31emAec6QekWNZhyvDv5nKzKYyFDEMnXxCPnd?cluster=devnet) |
+| … its Arena PDA | [`Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN`](https://explorer.solana.com/address/Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN?cluster=devnet) (delegated; live state on the ER) |
 | ER endpoint | `https://devnet-as.magicblock.app/` (validator `MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57`) |
 | Base RPC | `https://rpc.magicblock.app/devnet` |
 | Pricing Oracle feeds (ER) | SOL [`ENYweb…`](https://explorer.solana.com/address/ENYwebBThHzmzwPLAQvCucUTsjyfBSZdD9ViXksS4jPu?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), BTC [`71wtTR…`](https://explorer.solana.com/address/71wtTRDY8Gxgw56bXFt2oc6qeAbTxzStdNiC425Z51sr?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), ETH [`5vaYr1…`](https://explorer.solana.com/address/5vaYr1hpv8yrSpu8w3K95x22byYxUJCCNCSYJtqVWPvG?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), BONK [`4WWpu2…`](https://explorer.solana.com/address/4WWpu2fva3uZjmZS95fezYFfoydmYi3PU7ApnqG9cYss?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), PEPE [`4vNPKf…`](https://explorer.solana.com/address/4vNPKfsD743Qixa993s4woso36m69H3uuqcnj6GMdH7x?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F) |
