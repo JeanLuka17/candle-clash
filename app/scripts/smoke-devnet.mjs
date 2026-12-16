@@ -7,11 +7,12 @@
 //        the player authorizes once; 0: signed by the player wallet)
 //
 // Flow: fund player -> init_player + delegate_player (base) -> session key ->
-// claim 100 test cUSDC from the faucet + eSPL deposit onto the table (base) ->
-// approve the session key on the ER -> open_pack (ER, wait real VRF callback)
-// -> start_duel_vs_bot (ER, wait VRF callback) -> wait for the Hydra crank to
-// settle after 60 s -> sell_card -> cash out (revoke + eSPL withdraw) -> print
-// the cUSDC balances at every step.
+// claim 100 test cUSDC from the faucet + eSPL deposit into the player's GAME
+// ACCOUNT (the cUSDC ATA of the PDA [b"game", wallet]) on the ER (base) ->
+// open_pack (ER, wait real VRF callback) -> start_duel_vs_bot (ER, wait VRF
+// callback) -> wait for the Hydra crank to settle after 60 s -> sell_card ->
+// print the cUSDC balances at every step. No SPL approval anywhere: the
+// session key only acts through the program. Cash out comes in the next stage.
 // Every signature is printed with an explorer link. The player keypair is saved
 // under ~/keys/candle-clash-smoke/ so its leftover SOL can be recovered.
 import fs from "node:fs";
@@ -29,7 +30,7 @@ import {
   TransactionInstruction,
 } from "@solana/web3.js";
 import anchor from "@coral-xyz/anchor";
-import { approveIx, ataOf, createAtaIdempotentIx, decodeTokenAccount, depositIxs, revokeIx, withdrawIxs } from "../src/lib/espl.ts";
+import { ataOf, createAtaIdempotentIx, decodeTokenAccount, depositIxs } from "../src/lib/espl.ts";
 
 const { BorshCoder, BN } = anchor;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -47,7 +48,6 @@ const CUSDC = 1_000_000n;
 const MINT = new PublicKey("7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr");
 const STAKE = BigInt(Math.round(Number(process.env.STAKE ?? "5") * 1e6));
 const PACK_PRICE = 10n * CUSDC;
-const SESSION_ALLOWANCE = 100n * CUSDC;
 const usdc = (v) => `${Number(v) / 1e6} cUSDC`;
 if (!(FUND_SOL > 0 && FUND_SOL <= MAX_FUND_SOL)) {
   throw new Error(`FUND_SOL must be in (0, ${MAX_FUND_SOL}]`);
@@ -224,7 +224,9 @@ const programIdentity = pda([Buffer.from("identity")]);
 const tableVault = pda([Buffer.from("table_vault")]);
 const faucet = pda([Buffer.from("faucet")]);
 const playerAta = ataOf(MINT, player.publicKey);
-const vaultAccounts = { player_ata: playerAta, "vault.table_vault": tableVault };
+const game = pda([Buffer.from("game"), player.publicKey.toBuffer()]);
+const gameAta = ataOf(MINT, game);
+const vaultAccounts = { game, game_ata: gameAta, "vault.table_vault": tableVault };
 const tokenAt = async (conn, a) => {
   const info = await conn.getAccountInfo(a, "confirmed");
   return info && info.data.length >= 165 ? decodeTokenAccount(info.data) : null;
@@ -237,7 +239,7 @@ const erDelegated = async (a) => {
   });
   return !!(await r.json()).result?.isDelegated;
 };
-const table = async () => ((await erDelegated(playerAta)) ? ((await tokenAt(er, playerAta))?.amount ?? 0n) : 0n);
+const table = async () => ((await erDelegated(gameAta)) ? ((await tokenAt(er, gameAta))?.amount ?? 0n) : 0n);
 const walletUsdc = async () => (await tokenAt(base, playerAta))?.amount ?? 0n;
 const feeds = Object.fromEntries(
   ["sol_feed", "btc_feed", "eth_feed", "bonk_feed", "pepe_feed"].map((n, i) => [`feeds.${n}`, FEEDS[i]]),
@@ -334,12 +336,11 @@ if (USE_SESSION) {
 }
 const asActor = { signer: actor.publicKey, authority: player.publicKey, ...sessionAccounts, ...vaultAccounts };
 
-// 2c) cUSDC on the table: faucet claim + eSPL deposit (base), then the session
-// key's bounded allowance (ER, signed by the wallet).
+// 2c) cUSDC on the table: faucet claim + eSPL deposit into the game account (base).
 if ((await table()) < 20n * CUSDC) {
   const claim = await base.getAccountInfo(pda([Buffer.from("faucet_claim"), player.publicKey.toBuffer()]));
   const claims = claim ? coder.accounts.decode("FaucetClaim", claim.data).claims : 0;
-  const ixs = [createAtaIdempotentIx(player.publicKey, player.publicKey, MINT)];
+  const ixs = [createAtaIdempotentIx(player.publicKey, player.publicKey, MINT), createAtaIdempotentIx(player.publicKey, game, MINT)];
   let amount = await walletUsdc();
   if (claims < 3) {
     ixs.push(
@@ -355,16 +356,13 @@ if ((await table()) < 20n * CUSDC) {
   }
   if (amount === 0n) throw new Error("no cUSDC: the faucet is used up for this wallet");
   const depositAt = Date.now();
-  await send(base, [player], [...ixs, ...depositIxs(player.publicKey, MINT, amount, ER_VALIDATOR)], `faucet + eSPL deposit ${usdc(amount)} (base)`);
+  await send(base, [player], [...ixs, ...depositIxs(player.publicKey, MINT, amount, ER_VALIDATOR, player.publicKey, undefined, game)], `faucet + eSPL deposit ${usdc(amount)} into the game account (base)`);
   await waitFor("table balance on the ER", 60, async () => (await table()) >= amount);
   log(`table balance visible on the ER ${((Date.now() - depositAt) / 1000).toFixed(1)}s after sending the deposit`);
 }
-if (USE_SESSION) {
-  await send(er, [player], [approveIx(MINT, player.publicKey, actor.publicKey, SESSION_ALLOWANCE)], `approve session key ${usdc(SESSION_ALLOWANCE)} (ER)`);
-}
 const balances = async (label) => {
-  const t = await tokenAt(er, playerAta);
-  log(`${label}: wallet ${usdc(await walletUsdc())} · table ${usdc(await table())} · allowance ${usdc(t?.delegatedAmount ?? 0n)} · vault ${usdc((await tokenAt(er, ataOf(MINT, tableVault)))?.amount ?? 0n)}`);
+  const w = await tokenAt(base, playerAta);
+  log(`${label}: wallet ${usdc(await walletUsdc())} (delegate: ${w?.delegate ? w.delegate.toBase58() : "none"}) · table ${usdc(await table())} · vault ${usdc((await tokenAt(er, ataOf(MINT, tableVault)))?.amount ?? 0n)}`);
 };
 await balances("cUSDC");
 
@@ -471,21 +469,12 @@ if (p.card_count > 3) {
   if (gained !== SELL[card.rarity]) throw new Error("sell_card paid the wrong amount");
 }
 
-// 7) Cash out: revoke the session allowance (ER), withdraw the table to the wallet (base).
-const out = await table();
-const walletBefore = await walletUsdc();
-await send(er, [player], [revokeIx(MINT, player.publicKey)], "revoke session allowance (ER)");
-const withdrawAt = Date.now();
-await send(base, [player], withdrawIxs(player.publicKey, MINT, out, ER_VALIDATOR), `eSPL withdraw ${usdc(out)} (base)`);
-await waitFor("cUSDC back in the wallet", 120, async () => (await walletUsdc()) >= walletBefore + out, 1000);
-log(`withdraw landed in the wallet ${((Date.now() - withdrawAt) / 1000).toFixed(1)}s after sending`);
-await balances("after cash out");
+await balances("end");
 
 console.log("\n================ RESULT ================");
 console.log(`winner      : ${WINNER[settled.winner]}`);
 console.log(`score player: ${num(settled.score_a)} bps   score bot: ${num(settled.score_b)} bps`);
 console.log(`table cUSDC : ${usdc(tableBefore)} -> ${usdc(tableAfter)} (stake ${usdc(STAKE)})`);
-console.log(`cashed out  : ${usdc(out)}`);
 console.log(`stats       : wins ${p.wins}, losses ${p.losses}, duels ${p.duels_played}`);
 console.log(`cards       : ${p.card_count}`);
 console.log(`player SOL  : ${(await base.getBalance(player.publicKey)) / LAMPORTS_PER_SOL}`);

@@ -1,6 +1,8 @@
 # Candle Clash — Progreso
 
-Estado al 15 dic 2026. **`main`** = versión que se entrega (fichas, programa `5jyX…`, app en vivo en **https://candle-clash-two.vercel.app**). **Rama `feature/cusdc`** = Mejora 1, valor real con el token de prueba cUSDC, como programa NUEVO `3G3C…` (desplegado en devnet y verificado con el smoke test completo). Especificación: [SPEC.md](SPEC.md).
+Estado al 15 dic 2026. **`main`** = versión que se entrega (fichas, programa `5jyX…`, app en vivo en **https://candle-clash-two.vercel.app**). **Rama `feature/cusdc`** = Mejora 1, valor real con el token de prueba cUSDC, como programa NUEVO `3G3C…`. **Plan B en curso**: Phantom bloqueó la entrada por el SPL Approve a la
+session key; ahora el saldo vive en una cuenta de juego (PDA) y la wallet no aprueba nada. Etapa 1
+(programa + entrada + depósito) desplegada; falta que el usuario pruebe la ENTRADA en el preview. Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
 
@@ -287,6 +289,39 @@ Valores acordados: 1 ficha = 0,1 cUSDC (sobre 10, venta 1/3/8/25, stake 0,1–10
   ([`NqXTb8q3…`](https://explorer.solana.com/tx/NqXTb8q3cg3Gzh481kfCP6u4b9LqB9t7A9D3Gm6k7UAgokwEcgGXgM7eFQxS2XX25Di8EufE7KjZ22XVKyrC8bD?cluster=devnet), 103 602 CU, 0,003017 SOL, en la wallet 4,2 s después).
   Vault 10 000 → 10 014 (+10 sobre, +5 stake perdido, −1 venta). Fee 0 en todas las del ER.
 
+### Mejora 1, plan B — cuenta de juego sin approve
+**Por qué.** Con Phantom real, la entrada se bloqueó: "Solicitud bloqueada. Estás autorizando a este
+sitio web a retirar fondos de tu cuenta en el futuro". Era el paso 3 del lote de entrada: un SPL
+`Approve` de la cuenta cUSDC de la wallet a la session key, en el ER. Phantom rechaza el lote entero
+(ninguna transacción de esa wallet llegó a `3G3C`).
+
+**Diseño.** Cada jugador tiene una *cuenta de juego*: el ATA de cUSDC de la PDA `[b"game", wallet]`,
+delegado al ER con eSPL. El programa cobra sobres y stakes firmando con las seeds de esa PDA y paga
+desde el vault a esa cuenta. La session key solo actúa a través del programa. La wallet firma solo
+transacciones de **base** que sacan tokens de su propia cuenta: crear jugador + sesión, y faucet +
+crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y nada en el ER.
+
+- **Etapa 1 (commit `cf5e39d` + arreglo).** Programa (`game` + `game_ata` en `open_pack` y
+  `start_duel_vs_bot`, pagos al `game_ata`), tests MagicSVM 39/39 (sin allowance; ninguna clave puede
+  mover la cuenta de juego con un transfer SPL directo; no se puede usar la cuenta de otro jugador),
+  unitarios 9/9. Frontend: entrada en 2 transacciones de base; se quitaron allowance, re-autorizar y
+  el retiro (vuelve en la etapa 2).
+- **Guardia** `node app/scripts/check-wallet-txs.mjs [--simulate]`: arma con el código de la app las
+  27 combinaciones de transacciones que firma la wallet (3 estados del jugador × 5 situaciones de
+  saldo, faucet y depósito) y falla si alguna va al ER, tiene una instrucción SPL Token, llama a un
+  programa fuera de la lista, deposita fuera de la cuenta de juego o no crea antes esa cuenta. Revisa
+  también el código (todo `send("er")` lo firma la session key). Autoprueba: marca la transacción de
+  approve vieja. `--simulate` simula la entrada en devnet con una wallet de airdrop: sin
+  instrucciones internas Approve/Revoke/SetAuthority/CloseAccount, la cuenta de la wallet sin delegado.
+- **Upgrade de `3G3C`** en el slot 533 531 804 (479 208 bytes, 0,006372 SOL) e IDL on-chain
+  actualizado (0,000424 SOL).
+- **Lección:** el shuttle de eSPL acredita el ATA canónico del destino, y ese ATA **tiene que existir
+  en base**. El primer smoke (jugador `4ZWDCtKR…`) depositó 100 cUSDC sin crearlo: el eATA quedó
+  delegado con saldo 0 y el ER nunca proyectó la cuenta. Ahora el paso de depósito crea el ATA de la
+  cuenta de juego (idempotente) y la guardia lo exige.
+- **Pendiente etapa 2 (después de la prueba con Phantom):** `cash_out` en el ER (destino fijo: la
+  cuenta de la propia wallet) + retiro eSPL en base; docs (README, PITCH_FACTS).
+
 ## Lecciones de devnet
 
 1. **SBPF v3 obligatorio.** Devnet (Agave 4.5.0) activó `disable_sbpf_v0_v1_v2_deployment`
@@ -325,5 +360,5 @@ Valores acordados: 1 ficha = 0,1 cUSDC (sobre 10, venta 1/3/8/25, stake 0,1–10
 - 8 slots en total para toda la Arena: como máximo 8 duelos a la vez.
 - `Anchor.toml` apunta a `tests/fixtures/dlp.so`, que no existe (solo afecta a `anchor test`, no a `yarn test`).
 - Fase 3: PvP, ranking.
-- cUSDC: probar en navegador con Phantom real que `signAllTransactions` firma base + ER en una ventana.
+- cUSDC plan B: el usuario prueba la ENTRADA con Phantom real en el preview (2 transacciones de base en una ventana).
 - Verificar en el navegador que el texto de las cartas chicas no se corte (no hubo navegador para comprobarlo).

@@ -91,6 +91,11 @@ function checkStep(name: string, wallet: PublicKey, step: BatchStep) {
         const source = ix.keys[17].pubkey;
         if (!destination.equals(gameAta(wallet))) fail(`${name}: deposit destination ${destination.toBase58()} is not the game account`);
         if (!source.equals(playerAta(wallet))) fail(`${name}: deposit source is not the wallet's own token account`);
+        // eSPL only projects the balance onto an ATA that exists on base.
+        const created = step.instructions
+          .slice(0, i)
+          .some((p) => p.programId.equals(ATA_PROGRAM) && p.keys[1]?.pubkey.equals(destination));
+        if (!created) fail(`${name}: the game account is not created on base before the deposit`);
       }
     }
   }

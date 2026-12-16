@@ -246,7 +246,8 @@ const claimFaucetIx = (wallet: PublicKey) =>
 /**
  * Base step that puts cUSDC on the table: creates the wallet's token account
  * if needed, optionally claims the faucet into it, then deposits `amount` from
- * it into the game account's ER balance through eSPL (the wallet signs as the
+ * it into the game account's ER balance through eSPL (the game account must
+ * exist on base first, created here idempotently; the wallet signs as the
  * source owner; the game PDA is the destination and signs nothing).
  */
 export function cashInStep(wallet: PublicKey, claim: boolean, amount: bigint): BatchStep {
@@ -254,6 +255,9 @@ export function cashInStep(wallet: PublicKey, claim: boolean, amount: bigint): B
     network: "base",
     instructions: [
       createAtaIdempotentIx(wallet, wallet, CUSDC_MINT),
+      // The eSPL shuttle credits the destination's canonical ATA: it must exist
+      // on base, or the ER never projects the balance (the deposit is lost).
+      createAtaIdempotentIx(wallet, gameAddress(wallet), CUSDC_MINT),
       ...(claim ? [claimFaucetIx(wallet)] : []),
       ...depositIxs(wallet, CUSDC_MINT, amount, ER_VALIDATOR, wallet, undefined, gameAddress(wallet)),
     ],
