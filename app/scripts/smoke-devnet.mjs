@@ -11,8 +11,11 @@
 // ACCOUNT (the cUSDC ATA of the PDA [b"game", wallet]) on the ER (base) ->
 // open_pack (ER, wait real VRF callback) -> start_duel_vs_bot (ER, wait VRF
 // callback) -> wait for the Hydra crank to settle after 60 s -> sell_card ->
-// print the cUSDC balances at every step. No SPL approval anywhere: the
-// session key only acts through the program. Cash out comes in the next stage.
+// cash out: (first time) the wallet opens its own cUSDC account on the ER
+// (init + delegate eATA, base), the session key moves the table to it with
+// cash_out (ER), and an eSPL withdraw brings it back to the wallet (base).
+// Prints the cUSDC balances at every step. No SPL approval anywhere: the
+// session key only acts through the program.
 // Every signature is printed with an explorer link. The player keypair is saved
 // under ~/keys/candle-clash-smoke/ so its leftover SOL can be recovered.
 import fs from "node:fs";
@@ -30,7 +33,7 @@ import {
   TransactionInstruction,
 } from "@solana/web3.js";
 import anchor from "@coral-xyz/anchor";
-import { ataOf, createAtaIdempotentIx, decodeTokenAccount, depositIxs } from "../src/lib/espl.ts";
+import { ataOf, createAtaIdempotentIx, decodeTokenAccount, delegateOwnAtaIxs, depositIxs, TOKEN_PROGRAM, withdrawIxs } from "../src/lib/espl.ts";
 
 const { BorshCoder, BN } = anchor;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -469,12 +472,31 @@ if (p.card_count > 3) {
   if (gained !== SELL[card.rarity]) throw new Error("sell_card paid the wrong amount");
 }
 
-await balances("end");
+// 7) Cash out the whole table, as the app does.
+const out = await table();
+const walletBefore = await walletUsdc();
+if (!(await erDelegated(playerAta))) {
+  await send(base, [player], [createAtaIdempotentIx(player.publicKey, player.publicKey, MINT), ...delegateOwnAtaIxs(player.publicKey, MINT, ER_VALIDATOR)], "open the wallet's cUSDC account on the ER (base)");
+  await waitFor("wallet account on the ER", 60, () => erDelegated(playerAta));
+}
+await send(
+  er,
+  [actor],
+  [ix("cash_out", { ...asActor, wallet_ata: playerAta, token_program: TOKEN_PROGRAM }, { amount: new BN(out.toString()) })],
+  `cash_out ${usdc(out)} game account -> wallet (ER${USE_SESSION ? ", session key" : ""})`,
+);
+log(`game account ${usdc(await table())} · wallet copy on the ER ${usdc((await tokenAt(er, playerAta))?.amount ?? 0n)}`);
+const withdrawAt = Date.now();
+await send(base, [player], [createAtaIdempotentIx(player.publicKey, player.publicKey, MINT), ...withdrawIxs(player.publicKey, MINT, out, ER_VALIDATOR)], `eSPL withdraw ${usdc(out)} (base)`);
+await waitFor("cUSDC back in the wallet", 120, async () => (await walletUsdc()) >= walletBefore + out, 1000);
+log(`withdraw landed in the wallet ${((Date.now() - withdrawAt) / 1000).toFixed(1)}s after sending`);
+await balances("after cash out");
 
 console.log("\n================ RESULT ================");
 console.log(`winner      : ${WINNER[settled.winner]}`);
 console.log(`score player: ${num(settled.score_a)} bps   score bot: ${num(settled.score_b)} bps`);
 console.log(`table cUSDC : ${usdc(tableBefore)} -> ${usdc(tableAfter)} (stake ${usdc(STAKE)})`);
+console.log(`cashed out  : ${usdc(out)}`);
 console.log(`stats       : wins ${p.wins}, losses ${p.losses}, duels ${p.duels_played}`);
 console.log(`cards       : ${p.card_count}`);
 console.log(`player SOL  : ${(await base.getBalance(player.publicKey)) / LAMPORTS_PER_SOL}`);

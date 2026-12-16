@@ -49,6 +49,9 @@ export function Cashier(p: Props) {
         </div>
       </div>
 
+      {funds.inTransit > 0n && (
+        <p className="warn small">{t("cash.inTransit", { amount: fmtUsdc(funds.inTransit) })}</p>
+      )}
       {p.owed > 0n && (
         <p className="warn small">
           {t("cash.owed", { amount: fmtUsdc(p.owed) })}{" "}
@@ -72,9 +75,11 @@ export function Cashier(p: Props) {
             {busy === "deposit" ? t("cash.busy") : t("cash.deposit", { amount: fmtUsdc(wallet) })}
           </button>
         )}
-        {(funds.table ?? 0n) > 0n && (
+        {(funds.table ?? 0n) + funds.inTransit > 0n && (
           <button className="btn btn--ghost" onClick={p.onCashOut} disabled={!!busy}>
-            {busy === "cashout" ? t("cash.busy") : t("cash.cashOut", { amount: fmtUsdc(funds.table ?? 0n) })}
+            {busy === "cashout"
+              ? t("cash.busy")
+              : t("cash.cashOut", { amount: fmtUsdc((funds.table ?? 0n) + funds.inTransit) })}
           </button>
         )}
       </div>

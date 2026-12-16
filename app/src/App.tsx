@@ -313,8 +313,11 @@ export default function App() {
   /** Whole table back to the wallet: one popup (base), the session key moves it on the ER. */
   const doCashOut = () =>
     run("cashout", async () => {
-      if (!phantom || !wallet || !session || !funds || !funds.table) throw new Error(t("err.noSession"));
-      const amount = funds.table;
+      if (!phantom || !wallet || !session || !funds) throw new Error(t("err.noSession"));
+      // Whatever is still on the wallet's ER copy (an earlier cash out whose
+      // withdraw failed) comes back with it.
+      const amount = (funds.table ?? 0n) + funds.inTransit;
+      if (amount === 0n) return;
       const before = funds.wallet ?? 0n;
       const sent = await cashOut(walletSigner(phantom, wallet), session, amount, (tx) => addLog(tx.label, tx, "ok"));
       for (const tx of sent) addLog(tx.label, tx, "ok");

@@ -199,6 +199,12 @@ export type FaucetState = { claims: number; lastClaimTs: number };
 export type Funds = {
   wallet: bigint | null;
   table: bigint | null;
+  /**
+   * cUSDC already moved off the table to the wallet's own account on the ER
+   * (cash out's ER step) but not yet withdrawn to base, e.g. because the
+   * withdraw failed. The next cash out brings it back too.
+   */
+  inTransit: bigint;
   faucet: FaucetState | null;
   /** Table vault on the ER: bot bankroll plus stakes in play. */
   vault: bigint | null;
@@ -211,10 +217,13 @@ async function tokenAt(conn: typeof base, address: PublicKey): Promise<TokenAcco
 
 export async function fetchFunds(wallet: PublicKey): Promise<Funds> {
   const game = gameAta(wallet);
-  const [onBase, delegated, onEr, claimInfo, vault] = await Promise.all([
-    tokenAt(base, playerAta(wallet)),
+  const own = playerAta(wallet);
+  const [onBase, delegated, onEr, ownDelegated, ownOnEr, claimInfo, vault] = await Promise.all([
+    tokenAt(base, own),
     isDelegatedOnEr(game).catch(() => false),
     tokenAt(er, game),
+    isDelegatedOnEr(own).catch(() => false),
+    tokenAt(er, own),
     base.getAccountInfo(faucetClaimAddress(wallet), "confirmed"),
     tokenAt(er, VAULT_ATA),
   ]);
@@ -226,6 +235,7 @@ export async function fetchFunds(wallet: PublicKey): Promise<Funds> {
   return {
     wallet: onBase?.amount ?? null,
     table: delegated ? (onEr?.amount ?? 0n) : null,
+    inTransit: ownDelegated ? (ownOnEr?.amount ?? 0n) : 0n,
     faucet,
     vault: vault?.amount ?? null,
   };

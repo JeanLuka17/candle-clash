@@ -117,7 +117,7 @@ function checkStep(name: string, wallet: PublicKey, step: BatchStep) {
 }
 
 // ------------------------------------------------------------- static checks
-const empty: Funds = { wallet: null, table: null, faucet: null, vault: null };
+const empty: Funds = { wallet: null, table: null, inTransit: 0n, faucet: null, vault: null };
 const fundsCases: [string, Funds][] = [
   ["new wallet", empty],
   ["50 cUSDC in the wallet", { ...empty, wallet: 50n * CUSDC }],
