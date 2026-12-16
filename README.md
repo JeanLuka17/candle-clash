@@ -17,7 +17,8 @@ Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**. Runs on *
 
 ## Try it
 
-**Live demo: <https://candle-clash-two.vercel.app>**
+**Live demo (chips, `main`): <https://candle-clash-two.vercel.app>** ·
+**cUSDC preview (this branch):** <https://candle-clash-git-feature-cusdc-jean-luka.vercel.app>
 
 About 2 minutes, all free, on devnet:
 
@@ -26,14 +27,14 @@ About 2 minutes, all free, on devnet:
 2. **Connect.** If the wallet has no devnet SOL, the app says so and offers a **"Get 1 devnet SOL"**
    button (a one-click airdrop, ~2 s), with [faucet.solana.com](https://faucet.solana.com) as a
    fallback. Entering costs about 0.02 devnet SOL.
-3. **Sign once** ("Sign and enter", one Phantom popup for 3 transactions): creates your player
-   (3 cards), delegates it to the Ephemeral Rollup, authorizes a 24 h session key, claims
-   **100 test cUSDC** from the in-app faucet and puts them on the table, and lets the session key spend
-   up to 100 cUSDC of it. No more Phantom popups while playing.
+3. **Sign once** ("Sign and enter", one Phantom popup for 2 base-layer transactions): creates your
+   player (3 cards), delegates it to the Ephemeral Rollup, authorizes a 24 h session key, claims
+   **100 test cUSDC** from the in-app faucet and deposits them into your **game account** on the
+   table. You never approve any key to spend your tokens. No more Phantom popups while playing.
 4. **Collection → Open pack** (10 cUSDC): three cards dealt by VRF.
 5. **Duel → pick 3 cards, LONG or SHORT each → Duel!** Watch the 60 s live; the crank settles it
    on its own and the final table shows start and end price, move and damage of every card.
-6. **Your cUSDC → Cash out** brings the table balance back to your wallet.
+6. **Your cUSDC → Cash out** brings the table balance back to your wallet: one popup, ~5–8 s.
    **Get 100 test cUSDC** tops up again: 3 claims per wallet, 10 minutes apart.
 
 The UI is in English by default, with an EN / ES switch in the top bar.
@@ -63,7 +64,7 @@ and no wallet popup per click. On plain L1 that is too slow, too costly and too 
 | **VRF** | Pack contents (3 cards, rarity 70 / 22 / 7 / 1 %) and the bot's deck come from verifiable randomness, delivered by a callback bound to a request id. A late or repeated callback fails, and a missing one can be refunded after 30 s. |
 | **Hydra crank** | When a duel starts, the program creates a crank that settles it right after the 60 s, with the Arena as sponsor. Nobody has to send a settle transaction; on devnet it settled 0 s after the duel ended. |
 | **Ephemeral SPL Token** | The player's cUSDC and the table vault are delegated token accounts: the ER projects them as normal SPL accounts, so the program moves stakes and payouts with plain SPL Token CPIs in real time. Deposit and cash out use the eSPL shuttle (~2 s each way on devnet). |
-| **Session keys** (`SessionTokenV2`) | The player signs **once** (create player + delegate + authorize a 24 h session key + faucet and deposit + token allowance, in one popup). Packs and duels are then signed by the session key: no wallet popups while playing. The session key can only spend cUSDC through an explicit SPL allowance of at most 100 cUSDC, approved by the wallet on the ER and revoked on cash out. |
+| **Session keys** (`SessionTokenV2`) | The player signs **once** (create player + delegate + authorize a 24 h session key + faucet and deposit, in one popup). Packs, duels, sales and the cash out's ER step are then signed by the session key: no wallet popups while playing. The session key holds **no token authority**: the player's cUSDC sits in a game account owned by a program PDA, so the key can only act through the program's rules, and cash out can only pay the wallet's own account. |
 
 ## How to play
 
@@ -164,9 +165,10 @@ flowchart LR
     ORA -- end prices --> A
     UI -- "poll prices every ~1 s" --> ORA
     TV[(Table vault<br/>cUSDC)]
-    PT[(Player cUSDC<br/>table balance)]
-    UI -- "eSPL deposit / cash out" --> PT
-    P -- "stake, pack (session key allowance)" --> TV
+    PT[(Game account<br/>cUSDC of PDA game,wallet)]
+    UI -- "eSPL deposit" --> PT
+    PT -- "cash_out (to the wallet only) + eSPL withdraw" --> UI
+    P -- "stake, pack (program, PDA signature)" --> TV
     TV -- "payout, sale" --> PT
 ```
 
@@ -177,7 +179,10 @@ flowchart LR
 - `Arena` (`[b"arena"]`): `committed` (cUSDC locked by running duels, 2 × stake each) and 8 duel
   slots. Each slot keeps a snapshot of both decks, the stake, the start prices, the scores and the
   crank allowed to settle it.
-- Player money: the wallet's cUSDC token account (ATA). On the ER it is the table balance.
+- Player money on the table: the **game account**, the cUSDC token account (ATA) of the
+  `[b"game", wallet]` PDA, delegated to the ER through eSPL. Only the program can move it (PDA
+  signature): to the vault for packs and stakes, and to the wallet's own token account on cash out.
+  Neither the wallet nor the session key has any SPL authority over it.
 - Table vault: the token account of the `[b"table_vault"]` PDA, the bot's bankroll plus the stakes in
   play. Only the program can pay out of it (PDA signature); every duel start checks that the vault
   covers all running duels.
@@ -186,9 +191,9 @@ flowchart LR
 
 **Duel lifecycle**
 
-1. `start_duel_vs_bot(picks, stake)` (ER, session key): moves the stake from the player's token
-   account to the vault (through the session key's allowance), commits 2 × stake of the vault and
-   requests VRF. Status `PENDING_VRF`.
+1. `start_duel_vs_bot(picks, stake)` (ER, session key): moves the stake from the player's game
+   account to the vault (signed by the game PDA), commits 2 × stake of the vault and requests VRF.
+   Status `PENDING_VRF`.
 2. `bot_deck_callback` (VRF oracle): builds the bot deck, reads the start prices **now**, and creates
    the Hydra crank. Status `RUNNING`.
 3. `crank_settle_duel` (Hydra, authenticated through the instructions sysvar): after 60 s it reads
@@ -198,20 +203,32 @@ flowchart LR
    stake is refunded, so a crank failure never punishes the player. If the VRF callback never
    arrives, `cancel_pending_duel` refunds after 30 s. A duel nobody settled within 5 minutes can be
    voided by anyone with `expire_duel`, which frees the slot and credits the stake to `owed`
-   (`claim_owed` pays it), so a player whose token account left the ER cannot lock a slot.
+   (`claim_owed` pays it), so a player whose game account left the ER cannot lock a slot.
 
 **Instructions**
 
 | Layer | Instructions |
 |---|---|
 | Base | `init_player`, `delegate_player`, `init_arena`, `delegate_arena`, `claim_faucet` (100 cUSDC, 3 per wallet, 10 min apart) |
-| ER | `open_pack`, `open_pack_callback`, `cancel_pack`, `sell_card`, `start_duel_vs_bot`, `bot_deck_callback`, `crank_settle_duel`, `settle_duel`, `cancel_pending_duel`, `expire_duel`, `claim_owed`, `read_prices` |
-| Client (eSPL + SPL Token) | deposit and cash out (eSPL shuttle), `Approve` / `Revoke` of the session key on the ER |
+| ER | `open_pack`, `open_pack_callback`, `cancel_pack`, `sell_card`, `start_duel_vs_bot`, `bot_deck_callback`, `crank_settle_duel`, `settle_duel`, `cancel_pending_duel`, `expire_duel`, `claim_owed`, `cash_out`, `read_prices` |
+| Client (eSPL, base) | deposit into the game account (shuttle), open the wallet's own account on the ER (init + delegate its eATA, first cash out only), withdraw (shuttle) |
 
-`open_pack`, `start_duel_vs_bot`, `cancel_pack`, `cancel_pending_duel`, `sell_card` and `claim_owed`
-accept the wallet **or** a session key (`#[session_auth_or]`): a token bound to this program, the
-session key and the wallet, with on-chain expiry. Spending also needs the SPL allowance: the program
-checks that the signer is the token account's owner or its approved delegate with enough allowance.
+`open_pack`, `start_duel_vs_bot`, `cancel_pack`, `cancel_pending_duel`, `sell_card`, `claim_owed` and
+`cash_out` accept the wallet **or** a session key (`#[session_auth_or]`): a token bound to this
+program, the session key and the wallet, with on-chain expiry.
+
+**What the wallet signs.** Only base-layer transactions, and never an SPL `Approve`, `Revoke` or
+`SetAuthority` (Phantom blocks those as a drainer pattern): entry (player + session; faucet + game
+account + deposit) and cash out (first time: open its own account on the ER; then the eSPL
+withdraw). `node app/scripts/check-wallet-txs.mjs --simulate` builds every one of them with the app's
+code, fails on any ER transaction, SPL Token instruction, unknown program, foreign eATA or foreign
+deposit/withdraw destination, and simulates them on devnet checking the inner instructions and that
+the wallet's token account ends with no delegate. Its self-test feeds it the old approve transaction.
+
+**Cash out.** The session key signs `cash_out(amount)` on the ER, which moves cUSDC from the game
+account to the ER copy of the wallet's own token account (the program fixes that destination); the
+wallet then signs the eSPL withdraw on base. If that withdraw fails, the cUSDC wait on the wallet's
+ER copy: the app shows them as "on their way" and the next cash out brings them back.
 
 ## Deployment (devnet)
 
@@ -256,15 +273,18 @@ same `dist/` locally.
 ```sh
 # Program
 yarn build          # IDL + SBPF v3 .so (scripts/build-sbf.sh)
-yarn test           # 39 MagicSVM integration tests (base + ER, VRF, Hydra, session keys, cUSDC)
+yarn test           # 41 MagicSVM integration tests (base + ER, VRF, Hydra, session keys, cUSDC)
 cargo test --lib --manifest-path programs/candle-clash/Cargo.toml   # 9 unit tests
 
 # Deploy the cUSDC program and set up the Arena, faucet and table vault (asks before sending)
 bash scripts/deploy-devnet.sh
 
-# End-to-end on devnet (funds a fresh player from ~/keys/devnet-dev.json): faucet, deposit,
-# allowance, pack, duel, sale and cash out
+# End-to-end on devnet (funds a fresh player from ~/keys/devnet-dev.json): faucet, deposit into
+# the game account, pack, duel, sale and cash out
 node app/scripts/smoke-devnet.mjs
+
+# Every transaction the wallet can be asked to sign: base only, no SPL approvals (+ devnet simulation)
+node app/scripts/check-wallet-txs.mjs --simulate
 
 # The app's eSPL instruction builders match the official SDK byte for byte
 node spikes/cusdc/check-espl.mjs
@@ -274,8 +294,9 @@ The MagicSVM suite runs the base layer and the ER in-process with the real oracl
 session-keys programs. It covers scoring, payouts and ties, the settle window and void duels, spoofed
 and late VRF callbacks, crank authentication, pack odds and limits, selling cards, session tokens that are
 expired, belong to another wallet, or are missing, and the cUSDC rules: stake limits, vault coverage,
-the session key's allowance (and how much a leaked session key could move), the faucet limits and
-expired duels.
+the game account (no key can move it with a raw SPL transfer, nobody can spend another player's),
+`cash_out` (only to the wallet's own account, only up to the balance, never for another wallet), the
+faucet limits and expired duels.
 
 ## Project layout
 

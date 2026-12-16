@@ -2,7 +2,9 @@
 
 Estado al 15 dic 2026. **`main`** = versión que se entrega (fichas, programa `5jyX…`, app en vivo en **https://candle-clash-two.vercel.app**). **Rama `feature/cusdc`** = Mejora 1, valor real con el token de prueba cUSDC, como programa NUEVO `3G3C…`. **Plan B en curso**: Phantom bloqueó la entrada por el SPL Approve a la
 session key; ahora el saldo vive en una cuenta de juego (PDA) y la wallet no aprueba nada. Etapa 1
-(programa + entrada + depósito) desplegada; falta que el usuario pruebe la ENTRADA en el preview. Especificación: [SPEC.md](SPEC.md).
+(entrada + depósito) probada por el usuario con Phantom real, sin bloqueo. Etapa 2 (retiro con
+`cash_out`, reintento al vencer el blockhash, montos, tabla final) desplegada; falta que el usuario
+pruebe el RETIRO con Phantom en el preview. Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
 
@@ -319,8 +321,35 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
   en base**. El primer smoke (jugador `4ZWDCtKR…`) depositó 100 cUSDC sin crearlo: el eATA quedó
   delegado con saldo 0 y el ER nunca proyectó la cuenta. Ahora el paso de depósito crea el ATA de la
   cuenta de juego (idempotente) y la guardia lo exige.
-- **Pendiente etapa 2 (después de la prueba con Phantom):** `cash_out` en el ER (destino fijo: la
-  cuenta de la propia wallet) + retiro eSPL en base; docs (README, PITCH_FACTS).
+- **Prueba del usuario (15 dic):** entrada con Phantom real sin bloqueo (al 2º intento), 2 sobres y
+  un duelo de 5 cUSDC ganado. Reportó tres problemas, resueltos en la etapa 2a (`beac832`):
+  - El 1er intento falló con "Simulation failed … Logs: []" porque tardó en firmar: el blockhash
+    venció. El RPC de devnet no dice "blockhash not found", así que `submit` consulta la red
+    (`getBlockHeight` / `isBlockhashValid`) y `sendBatch` reconstruye el paso pendiente y pide firmar
+    de nuevo (hasta 3 rondas) con aviso en la UI; los pasos que ya entraron no se reenvían. Otros
+    errores de preflight muestran los logs reales (`getLogs()`). Probado en devnet con una wallet que
+    firma tarde a propósito: venció, avisó y entró en la 2ª ronda.
+  - "Duelo vs bot (5000000 cUSDC)": el stake iba sin formato en `game.ts`. Revisados todos los
+    montos de la UI con un script que lista cada `t()` con montos: era el único.
+  - La tabla final quedaba en "Buscando los precios finales…": el efecto dependía del objeto `duel`,
+    que App recrea cada 1,5 s al leer el ER, y se cancelaba antes de terminar sus ~13 lecturas
+    seguidas al ER de Asia. Ahora depende del id del duelo, lee en paralelo y una transacción
+    ilegible (web3.js rechaza las de versión 1) no aborta la búsqueda. **`main` tiene el mismo
+    efecto con `duel` en las dependencias** (`LiveDuel.tsx`); no se tocó.
+- **Etapa 2b/2c, retiro (`31909a8`, `46ef909`).** `cash_out(amount)` en el ER (wallet o session key)
+  mueve de la cuenta de juego a la copia en el ER de la cuenta de la propia wallet (destino fijo).
+  En la app es una sola ventana de Phantom, todo en base: la 1ª vez, abrir la cuenta de la wallet en
+  el ER (init + delegate de su eATA, 0,0039 SOL); luego, el retiro eSPL (0,0030 SOL). Entre ambas, la
+  session key firma `cash_out`. Tests 41/41 (+2). Upgrade de `3G3C` en el slot 533 541 913
+  (490 632 bytes, 0,0319 SOL) e IDL (0,0014 SOL). La guardia cubre el retiro y lo simula.
+  - **Caso borde encontrado en devnet:** si `cash_out` entra y el retiro de base falla (al jugador
+    del smoke le faltó SOL), los cUSDC quedan en la copia de la wallet en el ER. La app los lee como
+    "en camino" (`Funds.inTransit`), avisa y el siguiente retiro los trae (`cash_out` solo mueve lo
+    que falta). Probado: 89 cUSDC recuperados con un retiro, en 5,6 s.
+  - Prueba completa con el código de la app (sesión nueva → depósito de 20 → retiro): `cash_out`
+    `vCJFpAYP…` (15 061 CU, fee 0) por la session key y retiro `5vWHyaxg…`; de vuelta en 7,5 s.
+- **Costo total del plan B:** la wallet `47HQ…` pasó de 2,5306 a 2,4138 SOL (0,117 SOL: dos
+  upgrades 0,0383, IDL 0,0019, fondeo del jugador del smoke 0,04 + 0,0367).
 
 ## Lecciones de devnet
 
@@ -360,5 +389,6 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
 - 8 slots en total para toda la Arena: como máximo 8 duelos a la vez.
 - `Anchor.toml` apunta a `tests/fixtures/dlp.so`, que no existe (solo afecta a `anchor test`, no a `yarn test`).
 - Fase 3: PvP, ranking.
-- cUSDC plan B: el usuario prueba la ENTRADA con Phantom real en el preview (2 transacciones de base en una ventana).
+- cUSDC plan B: el usuario prueba el RETIRO con Phantom real en el preview (1 ventana; la 1ª vez, 2 transacciones de base).
+- `main`: la tabla final puede quedarse en "Buscando los precios finales…" (mismo efecto de `LiveDuel.tsx`); arreglado solo en `feature/cusdc`.
 - Verificar en el navegador que el texto de las cartas chicas no se corte (no hubo navegador para comprobarlo).

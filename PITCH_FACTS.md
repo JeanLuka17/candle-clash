@@ -86,20 +86,26 @@ las transacciones de la Arena y del programa en el ER (15 dic).
 
 ## cUSDC: valor real (rama `feature/cusdc`, programa `3G3C…` en devnet, 15 dic)
 
+Diseño actual (plan B): el saldo en la mesa está en una **cuenta de juego**, el ATA de cUSDC de la PDA
+`[b"game", wallet]`; solo el programa la mueve. La wallet nunca aprueba a ninguna clave.
+
 | Dato | Valor | Fuente |
 |---|---|---|
-| Depósito wallet → mesa (eSPL shuttle) | **1,7 s** hasta verse en el ER; 0,006861 SOL la primera vez | `spikes/cusdc/RESULTS.md` |
-| Retiro mesa → wallet | **2,4 s**; 0,003005 SOL | idem |
-| `Approve` de la session key en el ER | 123 CU, fee 0 | idem |
-| Gasto por delegado vía CPI (stake/sobre) | 7 760 CU | programa de prueba `C69JC1wj…` |
-| Pago desde el vault firmado por PDA | 7 723 CU | idem |
-| Firmas para entrar con 100 cUSDC en la mesa | **1 ventana de Phantom** (3 transacciones con `signAllTransactions`) | `app/src/lib/game.ts` `onboard`; sin probar aún con Phantom real |
-| Pérdida máxima si se filtra la session key | su allowance: ≤ 100 cUSDC, revocado al retirar | test `a_leaked_session_key_can_move_at_most_its_allowance` |
-| Tests | 39 MagicSVM (8 de cUSDC) + 9 unitarios | `yarn test` en la rama |
-| Smoke test en devnet (programa desplegado) | faucet + depósito → saldo en el ER en **4,1 s**; retiro → wallet en **4,2 s** (desde el envío, con confirmación en base) | `smoke-devnet.mjs`, firmas `4NL9bDRZ…` y `NqXTb8q3…` (PROGRESS.md) |
-| CU en el ER con cUSDC | `open_pack` 40 995 · `start_duel_vs_bot` 79 423 · settle del crank 62 989 · `sell_card` 33 667 · approve 123 · revoke 102 | mismas firmas del smoke test |
-| Costo en SOL del jugador | faucet + depósito 0,008011 SOL; retiro 0,003017 SOL; 0 por sobre, duelo o venta | Δ del pagador en esas transacciones |
+| Entrar con 100 cUSDC en la mesa | **1 ventana de Phantom**, 2 transacciones de base (jugador + sesión; faucet + cuenta de juego + depósito) | Probado por el usuario con Phantom real en el preview: sin aviso de bloqueo |
+| Approve / Revoke / SetAuthority que firma la wallet | **0** en todo el flujo (entrar, depositar, retirar) | `node app/scripts/check-wallet-txs.mjs --simulate`: 29 combinaciones estáticas + 4 simuladas en devnet, sin instrucciones internas de approve y la cuenta de la wallet sin delegado |
+| Transacciones del ER que firma la wallet | **0** (todo lo del ER lo firma la session key) | idem |
+| Depósito wallet → mesa | saldo en el ER **4,2 s** después de enviar | smoke `GUr2mwcy…` |
+| Retiro mesa → wallet (1 ventana de Phantom) | **5,6–7,5 s** desde la firma hasta verlo en la wallet | prueba con el código de la app: `cash_out` `vCJFpAYP…` + retiro `5vWHyaxg…`; recuperación `27twHZzC…` |
+| Qué puede hacer una session key filtrada | jugar y retirar **solo a la wallet del dueño**; no puede mover la cuenta de juego con un transfer SPL ni pagar a otra cuenta | tests `no_key_has_token_authority_over_the_game_account`, `a_session_key_cashes_out_only_to_the_wallet`, `nobody_else_can_cash_out_a_players_table` |
+| CU en el ER (fee 0) | `open_pack` 44 394 · `start_duel_vs_bot` 73 835 · settle del crank 66 382 · `sell_card` 35 187 · `cash_out` 15 061 · callback del mazo del bot 85 640 | smoke `3Jp1kjiz…`, `kcmM4pdH…`, `v48uHzmT…`, `4BSmfUEK…`, `vCJFpAYP…` |
+| Costo en SOL del jugador | entrada ~0,02 SOL (jugador 0,0007 + delegación 0,0031 + sesión 0,0057 + faucet y depósito ~0,010\*); primer retiro +0,0039 (abrir su cuenta en el ER); cada retiro 0,0030; **0 por sobre, duelo o venta** | Δ del pagador en devnet. \*Depósito medido 0,008011 sin la cuenta de juego + 0,00204 de renta de esa cuenta |
+| Tests | 41 MagicSVM + 9 unitarios | `yarn test` en la rama |
 | Liquidez inicial | vault 10 000 cUSDC (cubre 50 duelos simultáneos de 100 cUSDC), faucet 30 000 cUSDC (100 wallets × 3) | `setup-arena.mjs` |
+| Despliegue del programa cUSDC | 490 632 bytes; renta ~1,26 SOL (recuperable si se cierra) | `solana program show 3G3C…` |
+
+Historia (por si preguntan): la primera versión daba a la session key un SPL `Approve` de ≤ 100
+cUSDC. Phantom bloqueó la entrada ("Estás autorizando a este sitio web a retirar fondos de tu cuenta
+en el futuro"), así que se cambió a la cuenta de juego en PDA.
 
 ## Integraciones de MagicBlock usadas
 
