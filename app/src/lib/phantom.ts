@@ -7,6 +7,7 @@ type PhantomProvider = {
   connect: (opts?: { onlyIfTrusted?: boolean }) => Promise<{ publicKey: PublicKey }>;
   disconnect: () => Promise<void>;
   signTransaction: (tx: Transaction) => Promise<Transaction>;
+  signAllTransactions?: (txs: Transaction[]) => Promise<Transaction[]>;
   on: (event: "accountChanged" | "disconnect", cb: (pk?: PublicKey | null) => void) => void;
   removeAllListeners?: (event: string) => void;
 };
@@ -25,4 +26,5 @@ export const getPhantom = (): PhantomProvider | null => {
 export const walletSigner = (p: PhantomProvider, publicKey: PublicKey): TxSigner => ({
   publicKey,
   sign: (tx) => p.signTransaction(tx),
+  signAll: p.signAllTransactions ? (txs) => p.signAllTransactions!(txs) : undefined,
 });

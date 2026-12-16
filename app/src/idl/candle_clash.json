@@ -1,5 +1,5 @@
 {
-  "address": "5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC",
+  "address": "3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6",
   "metadata": {
     "name": "candle_clash",
     "version": "0.1.0",
@@ -32,7 +32,7 @@
             "the callback was issued by the VRF program for this program."
           ],
           "signer": true,
-          "address": "62vstjzCJhNiPm5nPFpVdgZsyvCCirzMqNezxYWMhtpE"
+          "address": "F4zTqRLwzb2ua929h8LrCChjwvdMvcQzvcjrLRGZHm51"
         },
         {
           "name": "arena",
@@ -167,6 +167,64 @@
           }
         },
         {
+          "name": "arena",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  114,
+                  101,
+                  110,
+                  97
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "player_ata",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "accounts": [
+            {
+              "name": "vault_ata",
+              "writable": true,
+              "address": "85qJvDdzb9fQYBsp3skWzbAAY1sDzYNmbdnEbbDvKDFS"
+            },
+            {
+              "name": "table_vault",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      116,
+                      97,
+                      98,
+                      108,
+                      101,
+                      95,
+                      118,
+                      97,
+                      117,
+                      108,
+                      116
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "token_program",
+              "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          ]
+        },
+        {
           "name": "session_token",
           "optional": true
         }
@@ -176,7 +234,7 @@
     {
       "name": "cancel_pending_duel",
       "docs": [
-        "ER. The player gets both stakes back if the bot-deck VRF callback has",
+        "ER. The player gets the stake back if the bot-deck VRF callback has",
         "not arrived `VRF_TIMEOUT_S` after the request. A late callback then fails."
       ],
       "discriminator": [
@@ -249,6 +307,47 @@
           }
         },
         {
+          "name": "player_ata",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "accounts": [
+            {
+              "name": "vault_ata",
+              "writable": true,
+              "address": "85qJvDdzb9fQYBsp3skWzbAAY1sDzYNmbdnEbbDvKDFS"
+            },
+            {
+              "name": "table_vault",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      116,
+                      97,
+                      98,
+                      108,
+                      101,
+                      95,
+                      118,
+                      97,
+                      117,
+                      108,
+                      116
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "token_program",
+              "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          ]
+        },
+        {
           "name": "session_token",
           "optional": true
         }
@@ -259,6 +358,203 @@
           "type": "u8"
         }
       ]
+    },
+    {
+      "name": "claim_faucet",
+      "docs": [
+        "Base layer. Devnet faucet: sends `FAUCET_AMOUNT` test cUSDC to the",
+        "caller's token account, at most `FAUCET_MAX_CLAIMS` times per wallet and",
+        "`FAUCET_COOLDOWN_S` apart. The faucet PDA's token account is pre-funded",
+        "by the mint authority, which keeps minting off-chain and out of the app."
+      ],
+      "discriminator": [
+        80,
+        7,
+        251,
+        108,
+        55,
+        145,
+        135,
+        68
+      ],
+      "accounts": [
+        {
+          "name": "wallet",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "faucet_claim",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  97,
+                  117,
+                  99,
+                  101,
+                  116,
+                  95,
+                  99,
+                  108,
+                  97,
+                  105,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "faucet",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  97,
+                  117,
+                  99,
+                  101,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "faucet_ata",
+          "writable": true
+        },
+        {
+          "name": "wallet_ata",
+          "docs": [
+            "The wallet's cUSDC account (the client creates it idempotently first)."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "claim_owed",
+      "docs": [
+        "ER. Pays out `Player.owed` (stakes refunded by `expire_duel`)."
+      ],
+      "discriminator": [
+        200,
+        254,
+        0,
+        109,
+        32,
+        151,
+        223,
+        144
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The wallet, or a session key the wallet authorized."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "authority",
+          "docs": [
+            "(checked by `session_auth_or`), and binds the Player PDA below."
+          ],
+          "relations": [
+            "player"
+          ]
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "player_ata",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "accounts": [
+            {
+              "name": "vault_ata",
+              "writable": true,
+              "address": "85qJvDdzb9fQYBsp3skWzbAAY1sDzYNmbdnEbbDvKDFS"
+            },
+            {
+              "name": "table_vault",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      116,
+                      97,
+                      98,
+                      108,
+                      101,
+                      95,
+                      118,
+                      97,
+                      117,
+                      108,
+                      116
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "token_program",
+              "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          ]
+        },
+        {
+          "name": "session_token",
+          "optional": true
+        }
+      ],
+      "args": []
     },
     {
       "name": "crank_settle_duel",
@@ -343,6 +639,47 @@
         {
           "name": "instructions_sysvar",
           "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "player_ata",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "accounts": [
+            {
+              "name": "vault_ata",
+              "writable": true,
+              "address": "85qJvDdzb9fQYBsp3skWzbAAY1sDzYNmbdnEbbDvKDFS"
+            },
+            {
+              "name": "table_vault",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      116,
+                      97,
+                      98,
+                      108,
+                      101,
+                      95,
+                      118,
+                      97,
+                      117,
+                      108,
+                      116
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "token_program",
+              "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          ]
         }
       ],
       "args": [
@@ -397,38 +734,38 @@
             "program": {
               "kind": "const",
               "value": [
-                70,
-                113,
-                14,
-                183,
-                235,
-                252,
-                175,
-                53,
-                26,
-                43,
-                116,
-                5,
-                65,
-                201,
-                82,
-                30,
-                28,
-                97,
-                177,
-                231,
+                33,
                 145,
-                55,
-                132,
-                233,
-                86,
-                180,
-                133,
-                56,
-                34,
-                250,
+                144,
+                78,
+                59,
+                94,
+                102,
+                103,
+                204,
+                179,
+                191,
                 189,
-                209
+                179,
+                5,
+                12,
+                91,
+                116,
+                159,
+                123,
+                224,
+                209,
+                55,
+                203,
+                144,
+                101,
+                58,
+                20,
+                243,
+                34,
+                150,
+                122,
+                173
               ]
             }
           }
@@ -524,7 +861,7 @@
         },
         {
           "name": "owner_program",
-          "address": "5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC"
+          "address": "3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6"
         },
         {
           "name": "delegation_program",
@@ -583,38 +920,38 @@
             "program": {
               "kind": "const",
               "value": [
-                70,
-                113,
-                14,
-                183,
-                235,
-                252,
-                175,
-                53,
-                26,
-                43,
-                116,
-                5,
-                65,
-                201,
-                82,
-                30,
-                28,
-                97,
-                177,
-                231,
+                33,
                 145,
-                55,
-                132,
-                233,
-                86,
-                180,
-                133,
-                56,
-                34,
-                250,
+                144,
+                78,
+                59,
+                94,
+                102,
+                103,
+                204,
+                179,
+                191,
                 189,
-                209
+                179,
+                5,
+                12,
+                91,
+                116,
+                159,
+                123,
+                224,
+                209,
+                55,
+                203,
+                144,
+                101,
+                58,
+                20,
+                243,
+                34,
+                150,
+                122,
+                173
               ]
             }
           }
@@ -715,7 +1052,7 @@
         },
         {
           "name": "owner_program",
-          "address": "5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC"
+          "address": "3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6"
         },
         {
           "name": "delegation_program",
@@ -729,11 +1066,86 @@
       "args": []
     },
     {
+      "name": "expire_duel",
+      "docs": [
+        "ER, callable by anyone. Clears a duel that is still unsettled",
+        "`STALE_DUEL_S` after its end (or after a VRF request that was never",
+        "answered nor cancelled): void, its commitment released and the stake",
+        "credited to `Player.owed` (paid by `claim_owed`). Touches no token",
+        "account, so it works even if the player's cannot be written on the ER."
+      ],
+      "discriminator": [
+        14,
+        97,
+        26,
+        205,
+        151,
+        231,
+        171,
+        230
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "signer": true
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player.authority",
+                "account": "Player"
+              }
+            ]
+          }
+        },
+        {
+          "name": "arena",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  114,
+                  101,
+                  110,
+                  97
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "slot",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "init_arena",
       "docs": [
-        "Base layer, once. Creates the shared Arena with a bot chip reserve and",
-        "funds it with the ephemeral rent of `CRANK_FUNDED_DUELS` settle cranks",
-        "(the delegated Arena sponsors every duel's crank on the ER)."
+        "Base layer, once. Creates the shared Arena and funds it with the",
+        "ephemeral rent of `CRANK_FUNDED_DUELS` settle cranks (the delegated Arena",
+        "sponsors every duel's crank on the ER). The bot's bankroll is the table",
+        "vault's cUSDC, deposited and delegated by the setup script."
       ],
       "discriminator": [
         24,
@@ -774,18 +1186,13 @@
           "address": "11111111111111111111111111111111"
         }
       ],
-      "args": [
-        {
-          "name": "bot_reserve",
-          "type": "u64"
-        }
-      ]
+      "args": []
     },
     {
       "name": "init_player",
       "docs": [
-        "Base layer. Creates the Player PDA with 1000 chips and three common",
-        "starter cards (SOL, BTC, ETH)."
+        "Base layer. Creates the Player PDA with three common starter cards",
+        "(SOL, BTC, ETH). Money lives in the wallet's cUSDC token account."
       ],
       "discriminator": [
         114,
@@ -836,8 +1243,8 @@
     {
       "name": "open_pack",
       "docs": [
-        "ER. Charges `PACK_PRICE` chips and requests VRF; the cards are created",
-        "by `open_pack_callback`."
+        "ER. Charges `PACK_PRICE` cUSDC into the table vault and requests VRF;",
+        "the cards are created by `open_pack_callback`."
       ],
       "discriminator": [
         75,
@@ -894,6 +1301,47 @@
           "name": "oracle_queue",
           "writable": true,
           "address": "5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc"
+        },
+        {
+          "name": "player_ata",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "accounts": [
+            {
+              "name": "vault_ata",
+              "writable": true,
+              "address": "85qJvDdzb9fQYBsp3skWzbAAY1sDzYNmbdnEbbDvKDFS"
+            },
+            {
+              "name": "table_vault",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      116,
+                      97,
+                      98,
+                      108,
+                      101,
+                      95,
+                      118,
+                      97,
+                      117,
+                      108,
+                      116
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "token_program",
+              "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          ]
         },
         {
           "name": "session_token",
@@ -957,7 +1405,7 @@
             "the callback was issued by the VRF program for this program."
           ],
           "signer": true,
-          "address": "62vstjzCJhNiPm5nPFpVdgZsyvCCirzMqNezxYWMhtpE"
+          "address": "F4zTqRLwzb2ua929h8LrCChjwvdMvcQzvcjrLRGZHm51"
         },
         {
           "name": "player",
@@ -1154,7 +1602,8 @@
     {
       "name": "sell_card",
       "docs": [
-        "ER. Sells (burns) the card at `card_idx` for `SELL_PRICE_BY_RARITY` chips,",
+        "ER. Sells (burns) the card at `card_idx` for `SELL_PRICE_BY_RARITY` cUSDC",
+        "from the table vault,",
         "so a full collection can make room for a pack. Later cards shift down one",
         "place, keeping the collection's order. Refused while a duel is active (its",
         "picks index the collection) and when it would leave fewer than DECK_SIZE cards."
@@ -1209,6 +1658,64 @@
               }
             ]
           }
+        },
+        {
+          "name": "arena",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  114,
+                  101,
+                  110,
+                  97
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "player_ata",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "accounts": [
+            {
+              "name": "vault_ata",
+              "writable": true,
+              "address": "85qJvDdzb9fQYBsp3skWzbAAY1sDzYNmbdnEbbDvKDFS"
+            },
+            {
+              "name": "table_vault",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      116,
+                      97,
+                      98,
+                      108,
+                      101,
+                      95,
+                      118,
+                      97,
+                      117,
+                      108,
+                      116
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "token_program",
+              "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          ]
         },
         {
           "name": "session_token",
@@ -1307,6 +1814,47 @@
               "name": "pepe_feed"
             }
           ]
+        },
+        {
+          "name": "player_ata",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "accounts": [
+            {
+              "name": "vault_ata",
+              "writable": true,
+              "address": "85qJvDdzb9fQYBsp3skWzbAAY1sDzYNmbdnEbbDvKDFS"
+            },
+            {
+              "name": "table_vault",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      116,
+                      97,
+                      98,
+                      108,
+                      101,
+                      95,
+                      118,
+                      97,
+                      117,
+                      108,
+                      116
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "token_program",
+              "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          ]
         }
       ],
       "args": [
@@ -1319,8 +1867,8 @@
     {
       "name": "start_duel_vs_bot",
       "docs": [
-        "ER. Locks `stake` chips (and the same from the bot reserve), reserves a",
-        "slot and requests VRF. The duel does NOT start here: no prices are read",
+        "ER. Moves `stake` cUSDC from the player into the table vault and",
+        "commits the vault to the double payout, reserves a slot and requests VRF. The duel does NOT start here: no prices are read",
         "until `bot_deck_callback` delivers the randomness. Returns the slot."
       ],
       "discriminator": [
@@ -1398,6 +1946,47 @@
           "address": "5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc"
         },
         {
+          "name": "player_ata",
+          "writable": true
+        },
+        {
+          "name": "vault",
+          "accounts": [
+            {
+              "name": "vault_ata",
+              "writable": true,
+              "address": "85qJvDdzb9fQYBsp3skWzbAAY1sDzYNmbdnEbbDvKDFS"
+            },
+            {
+              "name": "table_vault",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      116,
+                      97,
+                      98,
+                      108,
+                      101,
+                      95,
+                      118,
+                      97,
+                      117,
+                      108,
+                      116
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "token_program",
+              "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          ]
+        },
+        {
           "name": "session_token",
           "optional": true
         },
@@ -1471,6 +2060,19 @@
       ]
     },
     {
+      "name": "FaucetClaim",
+      "discriminator": [
+        88,
+        39,
+        189,
+        221,
+        15,
+        215,
+        24,
+        248
+      ]
+    },
+    {
       "name": "Player",
       "discriminator": [
         205,
@@ -1528,12 +2130,12 @@
     {
       "code": 6008,
       "name": "InvalidStake",
-      "msg": "stake must be > 0"
+      "msg": "stake must be between 0.1 and 100 cUSDC"
     },
     {
       "code": 6009,
-      "name": "InsufficientChips",
-      "msg": "not enough chips for this stake"
+      "name": "InsufficientFunds",
+      "msg": "not enough cUSDC on the table"
     },
     {
       "code": 6010,
@@ -1558,7 +2160,7 @@
     {
       "code": 6014,
       "name": "ReserveTooLow",
-      "msg": "bot reserve cannot cover this stake"
+      "msg": "the table vault cannot cover this payout"
     },
     {
       "code": 6015,
@@ -1634,6 +2236,46 @@
       "code": 6029,
       "name": "TooFewCards",
       "msg": "keep at least 3 cards to build a deck"
+    },
+    {
+      "code": 6030,
+      "name": "NotTokenDelegate",
+      "msg": "the session key is not approved to spend this cUSDC: authorize it again"
+    },
+    {
+      "code": 6031,
+      "name": "InsufficientAllowance",
+      "msg": "the session key's cUSDC allowance is too low: authorize more"
+    },
+    {
+      "code": 6032,
+      "name": "InvalidTokenAccount",
+      "msg": "not the expected cUSDC token account"
+    },
+    {
+      "code": 6033,
+      "name": "FaucetLimit",
+      "msg": "faucet limit reached for this wallet"
+    },
+    {
+      "code": 6034,
+      "name": "FaucetCooldown",
+      "msg": "wait 10 minutes between faucet claims"
+    },
+    {
+      "code": 6035,
+      "name": "FaucetEmpty",
+      "msg": "the faucet is empty"
+    },
+    {
+      "code": 6036,
+      "name": "DuelNotStale",
+      "msg": "the duel is not stale yet"
+    },
+    {
+      "code": 6037,
+      "name": "NothingOwed",
+      "msg": "nothing to claim"
     }
   ],
   "types": [
@@ -1651,9 +2293,10 @@
             "type": "pubkey"
           },
           {
-            "name": "bot_reserve",
+            "name": "committed",
             "docs": [
-              "Chips the bot pays out from (and collects into)."
+              "cUSDC the table vault has promised to running duels: 2 × stake each",
+              "(the most a duel can pay out). Only the rest of the vault is spendable."
             ],
             "type": "u64"
           },
@@ -1847,6 +2490,29 @@
       }
     },
     {
+      "name": "FaucetClaim",
+      "docs": [
+        "Per-wallet faucet usage. PDA seeds: [b\"faucet_claim\", wallet]. Base layer only."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "claims",
+            "type": "u8"
+          },
+          {
+            "name": "last_claim_ts",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
       "name": "Pick",
       "type": {
         "kind": "struct",
@@ -1882,7 +2548,10 @@
             "type": "pubkey"
           },
           {
-            "name": "chips",
+            "name": "owed",
+            "docs": [
+              "cUSDC refunded by `expire_duel`, paid out by `claim_owed`."
+            ],
             "type": "u64"
           },
           {

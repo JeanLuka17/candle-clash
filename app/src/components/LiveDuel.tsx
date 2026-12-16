@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CardView } from "./CardView";
 import { Sparkline } from "./Sparkline";
-import { ASSETS, DIRECTION_LONG, DUEL_PENDING_VRF, DUEL_RESOLVED, DUEL_RUNNING, SETTLE_GRACE_S, VRF_TIMEOUT_S, fmtPower } from "../lib/config";
+import {
+  ASSETS,
+  DIRECTION_LONG,
+  DUEL_PENDING_VRF,
+  DUEL_RESOLVED,
+  DUEL_RUNNING,
+  SETTLE_GRACE_S,
+  STALE_DUEL_S,
+  VRF_TIMEOUT_S,
+  fmtPower,
+  fmtUsdc,
+} from "../lib/config";
 import { t, tr, winnerText } from "../lib/i18n";
 import { explorerTx } from "../lib/chain";
 import type { Duel } from "../lib/game";
@@ -11,10 +22,9 @@ type Props = {
   duel: Duel;
   now: number;
   busy: string | null;
-  chipsBefore: bigint | null;
-  chipsNow: bigint;
   onCancel: () => void;
   onSettle: () => void;
+  onExpire: () => void;
   onDone: () => void;
 };
 
@@ -48,7 +58,7 @@ function explain(winner: number, me: bigint, bot: bigint): string | null {
   return null;
 }
 
-export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onSettle, onDone }: Props) {
+export function LiveDuel({ duel, now, busy, onCancel, onSettle, onExpire, onDone }: Props) {
   const end = duel.start_ts + duel.duration_s;
   const running = duel.status === DUEL_RUNNING;
   const resolved = duel.status === DUEL_RESOLVED;
@@ -157,22 +167,26 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
             {t("live.settleManual")}
           </button>
         )}
+        {now - end > STALE_DUEL_S && (
+          <button className="btn btn--ghost" onClick={onExpire} disabled={!!busy}>
+            {t("live.expire")}
+          </button>
+        )}
       </>
     );
   } else {
-    const delta = chipsBefore !== null ? chipsNow - chipsBefore : null;
+    // Net result for the player: the vault pays 2x stake on a win, the stake back on a tie or void.
+    const delta = duel.winner === 1 ? duel.stake : duel.winner === 2 ? -duel.stake : 0n;
     const why = explain(duel.winner, duel.score_a, duel.score_b);
     phase = (
       <>
       <span className={`live__result is-w${duel.winner}`}>
         {winnerText(duel.winner)}
-        {delta !== null && (
-          <small className={delta > 0n ? "pos" : delta < 0n ? "neg" : ""}>
-            {" "}
-            {delta > 0n ? "+" : ""}
-            {delta.toString()} {t("live.chips")}
-          </small>
-        )}
+        <small className={delta > 0n ? "pos" : delta < 0n ? "neg" : ""}>
+          {" "}
+          {delta > 0n ? "+" : delta < 0n ? "−" : "±"}
+          {fmtUsdc(delta < 0n ? -delta : delta)} {t("live.chips")}
+        </small>
       </span>
       {why && <span className="live__why">{why}</span>}
       </>
@@ -278,7 +292,7 @@ export function LiveDuel({ duel, now, busy, chipsBefore, chipsNow, onCancel, onS
           <div className="bar__fill" style={{ width: `${progress}%` }} />
         </div>
         <p className="muted small center">
-          {t("live.stakeLine", { stake: duel.stake.toString() })}
+          {t("live.stakeLine", { stake: fmtUsdc(duel.stake) })}
           {running && t("live.estimate")}
         </p>
       </div>

@@ -1,20 +1,34 @@
 import { useMemo, useState } from "react";
 import { CardView } from "./CardView";
-import { ASSETS, DECK_SIZE, DIRECTION_LONG, DIRECTION_SHORT } from "../lib/config";
+import {
+  ASSETS,
+  DECK_SIZE,
+  DIRECTION_LONG,
+  DIRECTION_SHORT,
+  MAX_STAKE,
+  MIN_STAKE,
+  fmtUsdc,
+  parseUsdc,
+} from "../lib/config";
 import type { Pick, Player } from "../lib/game";
 import { t } from "../lib/i18n";
 
 type Props = {
   player: Player;
-  botReserve: bigint | null;
+  /** cUSDC on the table (ER). */
+  table: bigint;
+  /** What the session key may still spend. */
+  allowance: bigint;
+  /** What the table vault can still cover (balance minus 2x the stakes in play); null = unknown. */
+  vaultFree: bigint | null;
   busy: string | null;
   onStart: (picks: Pick[], stake: bigint) => void;
 };
 
-export function DuelBuilder({ player, botReserve, busy, onStart }: Props) {
+export function DuelBuilder({ player, table, allowance, vaultFree, busy, onStart }: Props) {
   // Ordered picks: card index -> direction.
   const [picks, setPicks] = useState<Pick[]>([]);
-  const [stakeText, setStakeText] = useState("50");
+  const [stakeText, setStakeText] = useState("5");
 
   const toggle = (idx: number) =>
     setPicks((p) =>
@@ -27,19 +41,21 @@ export function DuelBuilder({ player, botReserve, busy, onStart }: Props) {
   const setDir = (idx: number, direction: number) =>
     setPicks((p) => p.map((x) => (x.card_idx === idx ? { ...x, direction } : x)));
 
-  const stake = /^\d+$/.test(stakeText) ? BigInt(stakeText) : 0n;
-  const maxStake = useMemo(() => {
-    const r = botReserve ?? player.chips;
-    return player.chips < r ? player.chips : r;
-  }, [player.chips, botReserve]);
+  const stake = parseUsdc(stakeText) ?? 0n;
+  const maxStake = useMemo(
+    () => [table, allowance, MAX_STAKE, vaultFree ?? MAX_STAKE].reduce((a, b) => (b < a ? b : a)),
+    [table, allowance, vaultFree],
+  );
   const stakeError =
-    stake <= 0n
-      ? t("duel.errStake")
-      : stake > player.chips
+    stake < MIN_STAKE || stake > MAX_STAKE
+      ? t("duel.errStake", { min: fmtUsdc(MIN_STAKE), max: fmtUsdc(MAX_STAKE) })
+      : stake > table
         ? t("duel.errChips")
-        : botReserve !== null && stake > botReserve
+        : vaultFree !== null && stake > vaultFree
           ? t("duel.errReserve")
-          : null;
+          : stake > allowance
+            ? t("err.allowance")
+            : null;
   const ready = picks.length === DECK_SIZE && !stakeError;
 
   return (
@@ -89,21 +105,21 @@ export function DuelBuilder({ player, botReserve, busy, onStart }: Props) {
           <div className="stake-row">
             <input
               id="stake"
-              inputMode="numeric"
+              inputMode="decimal"
               value={stakeText}
-              onChange={(e) => setStakeText(e.target.value.replace(/[^\d]/g, ""))}
+              onChange={(e) => setStakeText(e.target.value.replace(/[^\d.,]/g, ""))}
             />
-            {[10n, 50n, 100n].map((v) => (
-              <button key={v.toString()} className="chip-btn" onClick={() => setStakeText(v.toString())}>
-                {v.toString()}
+            {["1", "5", "10"].map((v) => (
+              <button key={v} className="chip-btn" onClick={() => setStakeText(v)}>
+                {v}
               </button>
             ))}
-            <button className="chip-btn" onClick={() => setStakeText(maxStake.toString())}>
+            <button className="chip-btn" onClick={() => setStakeText((Number(maxStake) / 1e6).toString())}>
               {t("duel.max")}
             </button>
           </div>
           <p className="muted small">
-            {t("duel.payout", { win: (stake * 2n).toString(), reserve: botReserve?.toString() ?? "…" })}
+            {t("duel.payout", { win: fmtUsdc(stake * 2n), reserve: vaultFree !== null ? fmtUsdc(vaultFree) : "…" })}
           </p>
           {stakeError && stakeText !== "" && <p className="warn small">{stakeError}</p>}
           <button

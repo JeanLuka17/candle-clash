@@ -1,19 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
+import { Cashier } from "./components/Cashier";
 import { Collection } from "./components/Collection";
 import { DuelBuilder } from "./components/DuelBuilder";
 import { LiveDuel } from "./components/LiveDuel";
 import { Onboarding } from "./components/Onboarding";
 import { base, explorerTx, waitFor, type SentTx } from "./lib/chain";
-import { AIRDROP_SOL, ASSETS, DUEL_PENDING_VRF, FAUCET_URL, MIN_SOL, NO_DUEL, SELL_PRICE_BY_RARITY } from "./lib/config";
+import {
+  AIRDROP_SOL,
+  ASSETS,
+  DUEL_PENDING_VRF,
+  FAUCET_URL,
+  MIN_SOL,
+  NO_DUEL,
+  PACK_PRICE,
+  SELL_PRICE_BY_RARITY,
+  fmtUsdc,
+} from "./lib/config";
 import { getLang, numLocale, rarityName, setLang, t, tr, type Lang } from "./lib/i18n";
 import {
+  allowanceFor,
   cancelPack,
   cancelPendingDuel,
+  cashOut,
+  claimOwed,
+  depositAll,
+  expireDuel,
   fetchArena,
   fetchBaseState,
+  fetchFunds,
   fetchPlayerEr,
+  getTestUsdc,
   onboard,
+  reapprove,
   openPack,
   sellCard,
   settleDuel,
@@ -21,6 +40,7 @@ import {
   type Arena,
   type BaseState,
   type Card,
+  type Funds,
   type Pick,
   type Player,
 } from "./lib/game";
@@ -30,7 +50,7 @@ import { clearSession, isSessionLive, loadSession, type StoredSession } from "./
 type Tab = "collection" | "duel";
 type LogEntry = { id: number; text: string; tx?: SentTx; tone?: "ok" | "err" };
 /** The duel being shown: kept after it resolves so the result stays visible. */
-type TrackedDuel = { slot: number; requestId: bigint; chipsBefore: bigint | null };
+type TrackedDuel = { slot: number; requestId: bigint };
 
 const short = (k: PublicKey) => `${k.toBase58().slice(0, 4)}…${k.toBase58().slice(-4)}`;
 const nowS = () => Math.floor(Date.now() / 1000);
@@ -61,6 +81,7 @@ export default function App() {
   const [sessionLive, setSessionLive] = useState(false);
   const [player, setPlayer] = useState<Player | null>(null);
   const [arena, setArena] = useState<Arena | null>(null);
+  const [funds, setFunds] = useState<Funds | null>(null);
   const [sol, setSol] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>("collection");
   const [busy, setBusy] = useState<string | null>(null);
@@ -122,6 +143,7 @@ export default function App() {
     setSessionLive(false);
     setTracked(null);
     setSol(null);
+    setFunds(null);
     setAirdropError(null);
     if (wallet) refreshBase(wallet).catch((e) => setError(e.message));
   }, [wallet, refreshBase]);
@@ -189,11 +211,36 @@ export default function App() {
     };
   }, [wallet, baseState, refreshEr]);
 
+  // cUSDC balances (base wallet + ER table + faucet record + vault), slower than the ER state.
+  const refreshFunds = useCallback(async () => {
+    if (!wallet) return null;
+    const f = await fetchFunds(wallet);
+    setFunds(f);
+    return f;
+  }, [wallet]);
+
+  useEffect(() => {
+    if (!wallet) return;
+    let stop = false;
+    const tick = () => refreshFunds().catch((e) => console.warn("funds", e));
+    tick();
+    const t = setInterval(() => !stop && tick(), 3000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [wallet, refreshFunds]);
+
+  const table = funds?.table?.amount ?? 0n;
+  const allowance = session && funds ? allowanceFor(funds.table, session.keypair.publicKey) : 0n;
+  /** What the vault can still promise: its balance minus 2x every running stake. */
+  const vaultFree = funds?.vault != null && arena ? (funds.vault > arena.committed ? funds.vault - arena.committed : 0n) : null;
+
   // A duel already running when the page loads (or started in another tab).
   useEffect(() => {
     if (player && player.active_slot !== NO_DUEL && arena && !tracked) {
       const d = arena.duels[player.active_slot];
-      setTracked({ slot: player.active_slot, requestId: d.request_id, chipsBefore: null });
+      setTracked({ slot: player.active_slot, requestId: d.request_id });
       setTab("duel");
     }
   }, [player, arena, tracked]);
@@ -217,21 +264,83 @@ export default function App() {
   const enter = () =>
     run("onboard", async () => {
       if (!phantom || !wallet || !baseState) return;
-      const { sent, session: s } = await onboard(walletSigner(phantom, wallet), baseState, session);
-      addLog(t("log.signedOnce", { label: sent.label }), sent, "ok");
+      const f = funds ?? (await fetchFunds(wallet));
+      const { sent, session: s } = await onboard(walletSigner(phantom, wallet), baseState, session, f).catch(
+        async (e) => {
+          // A later step failed: the first one (player + session) may have landed.
+          await Promise.all([refreshBase(wallet), refreshFunds()]).catch(() => {});
+          throw e;
+        },
+      );
+      for (const tx of sent) addLog(t("log.signedOnce", { label: tx.label }), tx, "ok");
       setSession(s);
       setSessionLive(true);
       setBaseState("delegated");
       const t0 = Date.now();
       await waitFor(t("wait.playerOnEr"), 60, () => fetchPlayerEr(wallet));
       addLog(t("log.playerOnEr", { s: ((Date.now() - t0) / 1000).toFixed(1) }));
-      await refreshEr();
+      await Promise.all([refreshEr(), refreshFunds()]);
       base.getBalance(wallet).then((l) => setSol(l / LAMPORTS_PER_SOL));
     });
+
+  /** Cashier actions: the wallet signs (one popup), then balances are re-read. */
+  const cashier = (key: string, fn: (w: ReturnType<typeof walletSigner>, s: StoredSession, f: Funds) => Promise<SentTx[]>, done: (f: Funds) => string) =>
+    run(key, async () => {
+      if (!phantom || !wallet || !session || !funds) throw new Error(t("err.noSession"));
+      const sent = await fn(walletSigner(phantom, wallet), session, funds);
+      for (const tx of sent) addLog(tx.label, tx, "ok");
+      const f = await refreshFunds();
+      if (f) addLog(done(f), undefined, "ok");
+    });
+
+  const doFaucet = () =>
+    cashier("faucet", (w, s, f) => getTestUsdc(w, s, f), (f) => t("log.deposited", { amount: fmtUsdc(f.table?.amount ?? 0n) }));
+  const doDeposit = () =>
+    cashier("deposit", (w, s, f) => depositAll(w, s, f), (f) => t("log.deposited", { amount: fmtUsdc(f.table?.amount ?? 0n) }));
+  const doReapprove = () =>
+    cashier("approve", (w, s) => reapprove(w, s), (f) =>
+      t("log.approved", { amount: fmtUsdc(session ? allowanceFor(f.table, session.keypair.publicKey) : 0n) }),
+    );
+  const doCashOut = () =>
+    run("cashout", async () => {
+      if (!phantom || !wallet || !funds?.table) throw new Error(t("err.noSession"));
+      const amount = funds.table.amount;
+      const before = funds.wallet ?? 0n;
+      const sent = await cashOut(walletSigner(phantom, wallet), amount);
+      for (const tx of sent) addLog(tx.label, tx, "ok");
+      await waitFor(t("wait.cashOut"), 60, async () => {
+        const f = await fetchFunds(wallet);
+        setFunds(f);
+        return (f.wallet ?? 0n) >= before + amount;
+      }, 1000);
+      addLog(t("log.cashedOut", { amount: fmtUsdc(amount) }), undefined, "ok");
+    });
+
+  const doClaimOwed = () =>
+    run("owed", async () => {
+      if (!wallet || !session) return;
+      addLog(t("log.owedClaimed"), await claimOwed(wallet, session), "ok");
+      await Promise.all([refreshEr(), refreshFunds()]);
+    });
+
+  const doExpire = () =>
+    run("expire", async () => {
+      if (!wallet || !session || !tracked) return;
+      addLog(t("log.duelExpired"), await expireDuel(wallet, session, tracked.slot), "ok");
+      const st = await refreshEr();
+      if (st?.p && st.p.owed > 0n) addLog(t("log.owedClaimed"), await claimOwed(wallet, session), "ok");
+      await Promise.all([refreshEr(), refreshFunds()]);
+    });
+
+  /** The session key can only move what the wallet approved: say so before the ER refuses. */
+  const needAllowance = (amount: bigint) => {
+    if (allowance < amount) throw new Error(t("err.allowance"));
+  };
 
   const doOpenPack = async (): Promise<Card[] | null> =>
     run("pack", async () => {
       if (!wallet || !session || !player) throw new Error(t("err.noSession"));
+      needAllowance(PACK_PRICE);
       const before = player.card_count;
       const sent = await openPack(wallet, session);
       addLog(sent.label, sent, "ok");
@@ -242,6 +351,7 @@ export default function App() {
       });
       addLog(t("log.packVrf", { s: ((Date.now() - t0) / 1000).toFixed(1) }));
       setPlayer(p);
+      refreshFunds().catch(() => {});
       return p.cards.slice(before, p.card_count);
     });
 
@@ -249,19 +359,20 @@ export default function App() {
     run("cancel-pack", async () => {
       if (!wallet || !session) return;
       addLog(t("log.packRefunded"), await cancelPack(wallet, session), "ok");
-      await refreshEr();
+      await Promise.all([refreshEr(), refreshFunds()]);
     });
 
   const doStartDuel = (picks: Pick[], stake: bigint) =>
     run("duel", async () => {
       if (!wallet || !session || !player) return;
-      const chipsBefore = player.chips;
+      needAllowance(stake);
       const sent = await startDuel(wallet, session, picks, stake);
       addLog(sent.label, sent, "ok");
       const st = await refreshEr();
       if (!st?.p || st.p.active_slot === NO_DUEL) throw new Error(t("err.duelNotRegistered"));
       const slot = st.p.active_slot;
-      setTracked({ slot, requestId: st.a.duels[slot].request_id, chipsBefore });
+      setTracked({ slot, requestId: st.a.duels[slot].request_id });
+      refreshFunds().catch(() => {});
       const t0 = Date.now();
       await waitFor(t("wait.botVrf"), 90, async () => {
         const a = await fetchArena();
@@ -275,14 +386,14 @@ export default function App() {
     run("cancel-duel", async () => {
       if (!wallet || !session || !tracked) return;
       addLog(t("log.duelCancelled"), await cancelPendingDuel(wallet, session, tracked.slot), "ok");
-      await refreshEr();
+      await Promise.all([refreshEr(), refreshFunds()]);
     });
 
   const doSettle = () =>
     run("settle", async () => {
       if (!wallet || !session || !tracked) return;
       addLog(t("log.duelSettled"), await settleDuel(wallet, session, tracked.slot), "ok");
-      await refreshEr();
+      await Promise.all([refreshEr(), refreshFunds()]);
     });
 
   const doSellCard = (idx: number) =>
@@ -293,12 +404,12 @@ export default function App() {
       addLog(
         t("log.sold", {
           card: `${ASSETS[card.asset]} ${rarityName(card.rarity)}`,
-          chips: SELL_PRICE_BY_RARITY[card.rarity] ?? 0,
+          amount: fmtUsdc(SELL_PRICE_BY_RARITY[card.rarity] ?? 0n),
         }),
         sent,
         "ok",
       );
-      await refreshEr();
+      await Promise.all([refreshEr(), refreshFunds()]);
     });
 
   const logout = () => {
@@ -328,10 +439,10 @@ export default function App() {
           </div>
         </div>
         <div className="topbar__right">
-          {player && (
+          {funds?.table && (
             <div className="stat-pill" title={t("stat.chips")}>
               <span className="chip-icon" aria-hidden />
-              {player.chips.toString()}
+              {fmtUsdc(table)} cUSDC
             </div>
           )}
           {player && (
@@ -430,6 +541,8 @@ export default function App() {
             wallet={wallet}
             baseState={baseState}
             hasPlayerOnEr={!!player}
+            funds={funds}
+            now={now}
             solBalance={sol}
             busy={busy === "onboard"}
             airdropBusy={airdropBusy}
@@ -440,6 +553,22 @@ export default function App() {
         )}
 
         {ready && !player && <p className="muted center">{t("loading.player")}</p>}
+
+        {ready && player && funds && (
+          <Cashier
+            funds={funds}
+            allowance={allowance}
+            now={now}
+            busy={busy}
+            inDuel={player.active_slot !== NO_DUEL}
+            owed={player.owed}
+            onFaucet={doFaucet}
+            onDeposit={doDeposit}
+            onCashOut={doCashOut}
+            onReapprove={doReapprove}
+            onClaimOwed={doClaimOwed}
+          />
+        )}
 
         {ready && player && (
           <>
@@ -455,6 +584,7 @@ export default function App() {
             {tab === "collection" && (
               <Collection
                 player={player}
+                table={table}
                 busy={busy}
                 now={now}
                 onOpenPack={doOpenPack}
@@ -468,16 +598,17 @@ export default function App() {
                   duel={trackedDuel}
                   now={now}
                   busy={busy}
-                  chipsBefore={tracked?.chipsBefore ?? null}
-                  chipsNow={player.chips}
                   onCancel={doCancelDuel}
                   onSettle={doSettle}
+                  onExpire={doExpire}
                   onDone={() => setTracked(null)}
                 />
               ) : (
                 <DuelBuilder
                   player={player}
-                  botReserve={arena?.bot_reserve ?? null}
+                  table={table}
+                  allowance={allowance}
+                  vaultFree={vaultFree}
                   busy={busy}
                   onStart={doStartDuel}
                 />

@@ -9,12 +9,15 @@ import {
   PACK_SIZE,
   SELL_PRICE_BY_RARITY,
   VRF_TIMEOUT_S,
+  fmtUsdc,
 } from "../lib/config";
 import { rarityName, t } from "../lib/i18n";
 import type { Card, Player } from "../lib/game";
 
 type Props = {
   player: Player;
+  /** cUSDC on the table (ER). */
+  table: bigint;
   busy: string | null;
   now: number;
   onOpenPack: () => Promise<Card[] | null>;
@@ -22,17 +25,17 @@ type Props = {
   onSellCard: (idx: number) => Promise<unknown>;
 };
 
-const sellPrice = (c: Card) => SELL_PRICE_BY_RARITY[c.rarity] ?? 0;
+const sellPrice = (c: Card) => fmtUsdc(SELL_PRICE_BY_RARITY[c.rarity] ?? 0n);
 const cardName = (c: Card) => `${ASSETS[c.asset]} ${rarityName(c.rarity)}`;
 
-export function Collection({ player, busy, now, onOpenPack, onCancelPack, onSellCard }: Props) {
+export function Collection({ player, table, busy, now, onOpenPack, onCancelPack, onSellCard }: Props) {
   const [reveal, setReveal] = useState<Card[] | null>(null);
   const [flipped, setFlipped] = useState(0);
   const [selling, setSelling] = useState(false);
   const [confirm, setConfirm] = useState<number | null>(null);
 
   const full = player.card_count + PACK_SIZE > MAX_CARDS;
-  const poor = player.chips < BigInt(PACK_PRICE);
+  const poor = table < PACK_PRICE;
   const packWaitS = now - player.pack_requested_at;
   const opening = busy === "pack";
   const inDuel = player.active_slot !== NO_DUEL;
@@ -52,7 +55,7 @@ export function Collection({ player, busy, now, onOpenPack, onCancelPack, onSell
     setConfirm(null);
   };
 
-  const prices = SELL_PRICE_BY_RARITY.map((p, r) => `${rarityName(r)} ${p}`).join(" · ");
+  const prices = SELL_PRICE_BY_RARITY.map((p, r) => `${rarityName(r)} ${fmtUsdc(p)}`).join(" · ");
 
   return (
     <section className="panel">
@@ -63,7 +66,7 @@ export function Collection({ player, busy, now, onOpenPack, onCancelPack, onSell
         </div>
         <div className="pack-actions">
           <button className="btn btn--primary" onClick={open} disabled={!!busy || full || poor || player.pending_pack}>
-            {opening ? t("col.opening") : t("col.open", { price: PACK_PRICE })}
+            {opening ? t("col.opening") : t("col.open", { price: fmtUsdc(PACK_PRICE) })}
           </button>
           <button
             className={`btn ${selling ? "btn--primary" : "btn--ghost"} ${full && !selling ? "is-attention" : ""}`}
@@ -88,7 +91,7 @@ export function Collection({ player, busy, now, onOpenPack, onCancelPack, onSell
           {t("col.pending", { s: Math.max(0, packWaitS) })}
           {packWaitS >= VRF_TIMEOUT_S ? (
             <button className="btn btn--ghost" onClick={onCancelPack} disabled={!!busy}>
-              {t("col.refund", { price: PACK_PRICE })}
+              {t("col.refund", { price: fmtUsdc(PACK_PRICE) })}
             </button>
           ) : (
             <span className="muted">{t("col.refundLater", { s: VRF_TIMEOUT_S })}</span>
@@ -101,7 +104,7 @@ export function Collection({ player, busy, now, onOpenPack, onCancelPack, onSell
           <CardView
             key={i}
             card={c}
-            badge={selling && canSell ? t("col.sellBadge", { chips: sellPrice(c) }) : undefined}
+            badge={selling && canSell ? t("col.sellBadge", { amount: sellPrice(c) }) : undefined}
             disabled={selling && !canSell}
             onClick={selling && canSell && !busy ? () => setConfirm(i) : undefined}
           />
@@ -115,7 +118,7 @@ export function Collection({ player, busy, now, onOpenPack, onCancelPack, onSell
         <div className="modal" role="dialog" aria-label={t("col.sellMode")}>
           <div className="modal__box sell-confirm">
             <CardView card={player.cards[confirm]} size="sm" />
-            <p>{t("col.sellConfirm", { card: cardName(player.cards[confirm]), chips: sellPrice(player.cards[confirm]) })}</p>
+            <p>{t("col.sellConfirm", { card: cardName(player.cards[confirm]), amount: sellPrice(player.cards[confirm]) })}</p>
             <div className="sell-confirm__actions">
               <button className="btn btn--ghost" onClick={() => setConfirm(null)} disabled={busy === "sell"}>
                 {t("col.sellNo")}

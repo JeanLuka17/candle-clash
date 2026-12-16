@@ -47,11 +47,41 @@ export const powerBps = (card: { asset: number; rarity: number }) =>
 export const fmtPower = (card: { asset: number; rarity: number }) =>
   "×" + (powerBps(card) / 10_000).toLocaleString(numLocale(), { minimumFractionDigits: 2 });
 
-// Mirrors state.rs.
-export const PACK_PRICE = 100;
+// ---------------------------------------------------------------- cUSDC
+/** Devnet test token (6 decimals). Mint authority: the dev wallet; no freeze authority. */
+export const CUSDC_MINT = new PublicKey("7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr");
+export const CUSDC_DECIMALS = 6;
+export const CUSDC = 1_000_000n;
+
+// Mirrors state.rs (amounts in base units, 1 cUSDC = 1_000_000).
+export const PACK_PRICE = 10n * CUSDC;
+/** cUSDC paid by sell_card, by rarity (state.rs SELL_PRICE_BY_RARITY). */
+export const SELL_PRICE_BY_RARITY = [1n * CUSDC, 3n * CUSDC, 8n * CUSDC, 25n * CUSDC] as const;
+export const MIN_STAKE = CUSDC / 10n;
+export const MAX_STAKE = 100n * CUSDC;
+export const FAUCET_AMOUNT = 100n * CUSDC;
+export const FAUCET_MAX_CLAIMS = 3;
+export const FAUCET_COOLDOWN_S = 600;
+/** A duel unsettled this long after its end (or stuck in VRF this long) can be expired: the stake becomes claimable. */
+export const STALE_DUEL_S = 300;
+/**
+ * SPL allowance given to the session key on the ER (Approve). It bounds what a
+ * leaked session key could move; when it runs out the wallet re-approves.
+ */
+export const SESSION_ALLOWANCE = 100n * CUSDC;
+
+/** "12.5" / "12,5": base units to cUSDC, trailing zeros trimmed (up to 6 decimals). */
+export const fmtUsdc = (v: bigint) =>
+  (Number(v) / Number(CUSDC)).toLocaleString(numLocale(), { maximumFractionDigits: CUSDC_DECIMALS });
+
+/** "12.5" or "12,5" to base units; null if not a valid amount. */
+export function parseUsdc(text: string): bigint | null {
+  const m = text.trim().replace(",", ".").match(/^(\d{0,9})(?:\.(\d{0,6}))?$/);
+  if (!m || (m[1] === "" && !m[2])) return null;
+  return BigInt(m[1] || "0") * CUSDC + BigInt((m[2] ?? "").padEnd(6, "0") || "0");
+}
+
 export const PACK_SIZE = 3;
-/** Chips paid by sell_card, by rarity (state.rs SELL_PRICE_BY_RARITY). */
-export const SELL_PRICE_BY_RARITY = [10, 30, 80, 250] as const;
 export const MAX_CARDS = 16;
 export const DECK_SIZE = 3;
 export const NO_DUEL = 255;
@@ -74,9 +104,11 @@ export const PRIORITY_MICROLAMPORTS = 20_000;
 /**
  * Devnet SOL needed to enter: onboarding measured at 0,0096 SOL (rent for the
  * Player, delegation records and session token, plus the 0,005 session top-up
- * and fees); the margin covers rebroadcasts with a priority fee.
+ * and fees), plus ~0,009 SOL for cUSDC (token account, faucet record, eSPL
+ * deposit: measured 0,0069 SOL in spikes/cusdc). The margin covers rebroadcasts
+ * with a priority fee.
  */
-export const MIN_SOL = 0.015;
+export const MIN_SOL = 0.03;
 /** One-click airdrop through the base RPC (MagicBlock's devnet RPC serves airdrops; api.devnet's is closed). */
 export const AIRDROP_SOL = 1;
 export const FAUCET_URL = "https://faucet.solana.com";
