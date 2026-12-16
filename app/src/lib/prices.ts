@@ -112,11 +112,18 @@ export async function findEndPrices(duel: Duel): Promise<{ prices: bigint[]; sig
       .filter((s) => !s.err && (s.blockTime == null || s.blockTime >= endTs - 2))
       .reverse()
       .slice(0, 12);
-    for (const s of candidates) {
-      const tx = await er.getTransaction(s.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    // In parallel: from a far region a dozen sequential reads take several
+    // seconds. One unreadable transaction (e.g. a version-1 MagicRoot patch,
+    // which web3.js rejects) must not abort the search.
+    const txs = await Promise.all(
+      candidates.map((s) =>
+        er.getTransaction(s.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }).catch(() => null),
+      ),
+    );
+    for (const [i, tx] of txs.entries()) {
       for (const l of tx?.meta?.logMessages ?? []) {
         const m = l.match(re);
-        if (m) return { prices: m.slice(1, 6).map((x) => BigInt(x)), sig: s.signature };
+        if (m) return { prices: m.slice(1, 6).map((x) => BigInt(x)), sig: candidates[i].signature };
       }
     }
   }

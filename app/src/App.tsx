@@ -5,7 +5,7 @@ import { Collection } from "./components/Collection";
 import { DuelBuilder } from "./components/DuelBuilder";
 import { LiveDuel } from "./components/LiveDuel";
 import { Onboarding } from "./components/Onboarding";
-import { base, explorerTx, waitFor, type SentTx } from "./lib/chain";
+import { base, explorerTx, setBatchNotice, waitFor, type SentTx } from "./lib/chain";
 import {
   AIRDROP_SOL,
   ASSETS,
@@ -44,7 +44,7 @@ import { getPhantom, walletSigner } from "./lib/phantom";
 import { clearSession, isSessionLive, loadSession, type StoredSession } from "./lib/session";
 
 type Tab = "collection" | "duel";
-type LogEntry = { id: number; text: string; tx?: SentTx; tone?: "ok" | "err" };
+type LogEntry = { id: number; text: string; tx?: SentTx; tone?: "ok" | "err" | "warn" };
 /** The duel being shown: kept after it resolves so the result stays visible. */
 type TrackedDuel = { slot: number; requestId: bigint };
 
@@ -92,6 +92,15 @@ export default function App() {
   const addLog = useCallback((text: string, tx?: SentTx, tone?: LogEntry["tone"]) => {
     setLog((l) => [{ id: ++logId.current, text, tx, tone }, ...l].slice(0, 30));
   }, []);
+
+  // A wallet batch expired while Phantom was open: say why it asks to sign again.
+  useEffect(() => {
+    setBatchNotice((m) => {
+      setError(m);
+      addLog(m, undefined, "warn");
+    });
+    return () => setBatchNotice(null);
+  }, [addLog]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(nowS()), 1000);

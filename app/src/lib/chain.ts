@@ -6,6 +6,7 @@ import {
   Connection,
   Keypair,
   PublicKey,
+  SendTransactionError,
   Transaction,
   TransactionInstruction,
 } from "@solana/web3.js";
@@ -119,6 +120,12 @@ function reasonFromLogs(logs: string[]): string | null {
   return null;
 }
 
+/** The last program log lines, when no Anchor error message is there. */
+function lastLogLines(logs: string[]): string | null {
+  const useful = logs.filter((l) => !/^Program \w+ (invoke|success|consumed)/.test(l));
+  return useful.length ? useful.slice(-2).join(" · ") : null;
+}
+
 /**
  * The ER rejects in preflight without logs ("custom program error: 0x178b"):
  * map the code to this program's IDL error message.
@@ -129,6 +136,18 @@ function reasonFromCode(message: string): string | null {
   const code = parseInt(m[1], 16);
   const err = (idl.errors ?? []).find((e) => e.code === code);
   return err?.msg ?? null;
+}
+
+/** The blockhash expired before the transaction could land (e.g. the user took long to sign). */
+const isExpiredBlockhash = (msg: string) => /blockhash not found|block height exceeded|BlockhashNotFound/i.test(msg);
+
+async function blockhashGone(conn: Connection, tx: Transaction, lastValidBlockHeight: number): Promise<boolean> {
+  try {
+    if ((await conn.getBlockHeight("confirmed")) > lastValidBlockHeight) return true;
+    return !(await conn.isBlockhashValid(tx.recentBlockhash!, { commitment: "confirmed" })).value;
+  } catch {
+    return false;
+  }
 }
 
 /** Builds an unsigned transaction with a fresh blockhash (and a priority fee on base). */
@@ -166,10 +185,20 @@ async function submit(
     // Preflight kept: on the ER it does not simulate, but errors are reported.
     sig = await conn.sendRawTransaction(raw, { skipPreflight: false });
   } catch (e) {
-    const logs: string[] = (e as { logs?: string[] }).logs ?? [];
-    console.error(label, e, logs.join("\n"));
     const msg = (e as Error).message;
-    throw new TxError(`${label}: ${reasonFromLogs(logs) ?? reasonFromCode(msg) ?? msg}`, logs);
+    // Preflight refused it because the blockhash is gone: the caller re-signs.
+    // Devnet's RPC often says only "Transaction simulation failed. Logs: []",
+    // so ask the chain instead of trusting the wording.
+    if (isExpiredBlockhash(msg) || (await blockhashGone(conn, tx, lastValidBlockHeight))) {
+      console.warn(`${label}: blockhash expired before sending`, msg);
+      return null;
+    }
+    // "Simulation failed ... Logs: []" hides the real logs: ask for them.
+    let logs: string[] = (e as { logs?: string[] }).logs ?? [];
+    if (!logs.length && e instanceof SendTransactionError) logs = (await e.getLogs(conn).catch(() => null)) ?? [];
+    console.error(label, e, logs.join("\n"));
+    const detail = reasonFromLogs(logs) ?? reasonFromCode(msg) ?? lastLogLines(logs) ?? msg;
+    throw new TxError(`${label}: ${detail}`, logs);
   }
   while (true) {
     const { value } = await conn.getSignatureStatuses([sig]);
@@ -234,28 +263,44 @@ export type BatchStep = {
   after?: () => void;
 };
 
+/** Told when a batch must be signed again (its blockhash expired); the UI shows it. */
+let batchNotice: ((message: string) => void) | null = null;
+export const setBatchNotice = (fn: ((message: string) => void) | null) => {
+  batchNotice = fn;
+};
+
+const MAX_SIGN_ROUNDS = 3;
+
 /**
  * Builds every step, has the wallet sign them all in ONE popup when it
  * supports signAllTransactions (one popup per step otherwise), then sends them
  * in order, each after the previous one confirmed. The wallet pays every fee.
- * ER blockhashes were measured valid for >= 45 s, and base ones for ~60 s,
- * which covers the waits between steps. A step whose blockhash expired is not
- * retried: the caller re-runs the action.
+ * Base blockhashes last ~60-90 s from the moment the popup opens: if the user
+ * takes longer, the step still unsent is rebuilt with a fresh blockhash and
+ * signed again (up to 3 rounds), after telling the UI why. Safe: an expired
+ * transaction can never land, and the steps that did land are not resent.
  */
 export async function sendBatch(wallet: TxSigner, steps: BatchStep[]): Promise<SentTx[]> {
-  const built = await Promise.all(steps.map((s) => build(s.network, wallet.publicKey, s.instructions)));
-  let txs = built.map((b) => b.tx);
-  if (wallet.signAll && txs.length > 1) txs = await wallet.signAll(txs);
-  else txs = await Promise.all(txs.map((tx) => wallet.sign(tx)));
-  for (let i = 0; i < steps.length; i++) for (const c of steps[i].cosigners ?? []) txs[i] = await c.sign(txs[i]);
-
   const sent: SentTx[] = [];
-  for (let i = 0; i < steps.length; i++) {
-    await steps[i].before?.();
-    const r = await submit(steps[i].network, txs[i], built[i].lastValidBlockHeight, steps[i].label);
-    if (!r) throw new TxError(`${steps[i].label}: ${t("err.expired")}`);
-    steps[i].after?.();
-    sent.push(r);
+  let next = 0;
+  for (let round = 1; next < steps.length; round++) {
+    if (round > MAX_SIGN_ROUNDS) throw new TxError(`${steps[next].label}: ${t("err.expired")}`);
+    if (round > 1) batchNotice?.(t("err.expiredRetry", { n: round, max: MAX_SIGN_ROUNDS }));
+    const todo = steps.slice(next);
+    const built = await Promise.all(todo.map((s) => build(s.network, wallet.publicKey, s.instructions)));
+    let txs = built.map((b) => b.tx);
+    if (wallet.signAll && txs.length > 1) txs = await wallet.signAll(txs);
+    else txs = await Promise.all(txs.map((tx) => wallet.sign(tx)));
+    for (let i = 0; i < todo.length; i++) for (const c of todo[i].cosigners ?? []) txs[i] = await c.sign(txs[i]);
+
+    for (let i = 0; i < todo.length; i++) {
+      await todo[i].before?.();
+      const r = await submit(todo[i].network, txs[i], built[i].lastValidBlockHeight, todo[i].label);
+      if (!r) break; // expired: re-sign from this step
+      todo[i].after?.();
+      sent.push(r);
+      next++;
+    }
   }
   return sent;
 }

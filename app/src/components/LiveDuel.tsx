@@ -67,6 +67,10 @@ export function LiveDuel({ duel, now, busy, onCancel, onSettle, onExpire, onDone
   const [final, setFinal] = useState<{ prices: bigint[]; sig: string } | null | "missing">(null);
   const key = duel.request_id.toString();
   const keyRef = useRef(key);
+  // The parent re-reads the ER every 1.5 s and passes a NEW duel object each
+  // time: effects that must survive those refreshes read it through a ref.
+  const duelRef = useRef(duel);
+  duelRef.current = duel;
 
   // Reset when another duel is shown.
   useEffect(() => {
@@ -108,8 +112,8 @@ export function LiveDuel({ duel, now, busy, onCancel, onSettle, onExpire, onDone
     if (!resolved || final !== null || duel.winner === 3) return;
     let stop = false;
     (async () => {
-      for (let i = 0; i < 5 && !stop; i++) {
-        const r = await findEndPrices(duel).catch(() => null);
+      for (let i = 0; i < 8 && !stop; i++) {
+        const r = await findEndPrices(duelRef.current).catch(() => null);
         if (r) {
           if (!stop) {
             setFinal(r);
@@ -124,7 +128,9 @@ export function LiveDuel({ duel, now, busy, onCancel, onSettle, onExpire, onDone
     return () => {
       stop = true;
     };
-  }, [resolved, final, duel, end]);
+    // Keyed on the duel id, not the object: see duelRef.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolved, final, key, end, duel.winner]);
 
   const endPrices = final && final !== "missing" ? final.prices : latest;
   const started = duel.status !== DUEL_PENDING_VRF;

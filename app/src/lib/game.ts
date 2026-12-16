@@ -26,6 +26,7 @@ import {
   FAUCET_COOLDOWN_S,
   FAUCET_MAX_CLAIMS,
   FEEDS,
+  fmtUsdc,
   PROGRAM_ID,
 } from "./config";
 import {
@@ -363,7 +364,7 @@ export const startDuel = (wallet: PublicKey, s: StoredSession, picks: Pick[], st
         { picks, stake: new BN(stake.toString()) },
       ),
     ],
-    t("tx.startDuel", { stake }),
+    t("tx.startDuel", { stake: fmtUsdc(stake) }),
   );
 
 export const cancelPendingDuel = (wallet: PublicKey, s: StoredSession, slot: number) =>
