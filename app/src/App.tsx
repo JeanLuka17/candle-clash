@@ -491,7 +491,7 @@ export default function App() {
             <span />
           </span>
           <div>
-            <h1>Candle Clash</h1>
+            <h1 className="notranslate" translate="no">Candle Clash</h1>
             <span className="brand__sub">{t("brand.sub")}</span>
           </div>
         </div>
@@ -533,7 +533,8 @@ export default function App() {
           <button className="btn btn--link tour-link" onClick={openTour} disabled={!!tour}>
             {t("tour.howTo")}
           </button>
-          <div className="lang-switch" role="group" aria-label={t("lang.switch")}>
+          {/* Language codes must not be machine-translated (a phone set to Spanish turned "EN" into "ES"). */}
+          <div className="lang-switch notranslate" translate="no" role="group" aria-label={t("lang.switch")}>
             {(["en", "es"] as const).map((l) => (
               <button key={l} className={lang === l ? "is-on" : ""} onClick={() => chooseLang(l)} aria-pressed={lang === l}>
                 {l.toUpperCase()}

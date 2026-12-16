@@ -451,7 +451,7 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
   README pide activar Devnet en escritorio y celular. Se mantienen un firmante / simulación / compute budget.
 - La wallet de prueba `8GanNX…` quedó como 4º jugador del ranking en devnet (0 V · 3 D).
 
-### Rama `feature/tutorial` (16 dic) — tutorial para jugadores nuevos (sin fusionar)
+### Rama `feature/tutorial` (16 dic) — tutorial para jugadores nuevos (fusionada en `main` el 16 dic)
 
 Solo frontend, el programa no cambia. `app/src/components/Tutorial.tsx`:
 - 5 pasos (cUSDC mesa/wallet y faucet → sobre, rareza y poder → armar duelo LONG/SHORT → daño en el
@@ -466,7 +466,10 @@ Solo frontend, el programa no cambia. `app/src/components/Tutorial.tsx`:
   de antes. Next / Back / Skip, Esc y flechas.
 - Textos EN/ES en `i18n.tsx` (`tour.*`). Probado con Chromium headless a 375, 430 y 1280 px con los
   componentes reales y datos falsos: la tarjeta no tapa el elemento resaltado, sin errores de consola.
-- Falta: prueba del usuario en el preview con Phantom real; luego fusionar en `main`.
+- El usuario la probó en PC y celular (5 pasos bien, no interfiere con el duelo) y se fusionó en `main`.
+- En el celular el selector mostró una vez "ES ES": era la traducción automática del navegador
+  (página `lang="en"`, teléfono en español) cambiando el código "EN". El selector y el nombre llevan
+  `translate="no"` + `notranslate`.
 
 ## Lecciones de devnet
 
