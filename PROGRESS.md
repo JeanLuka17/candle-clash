@@ -272,6 +272,10 @@ Valores acordados: 1 ficha = 0,1 cUSDC (sobre 10, venta 1/3/8/25, stake 0,1–10
   después del depósito). IDL on-chain `AVCwQY16…` (0,0193 SOL: renta de 60 KB sin comprimir).
   Metadata `4PXbhu8R…` "Candle Clash test USDC" / "cUSDC", mutable, sin URI (0,011898 SOL).
   Gasto total de `47HQ…`: 3,8726 → 2,5306 SOL (1,342 SOL, incluye 0,04 al jugador del smoke test).
+- Preview de Vercel de la rama: https://candle-clash-git-feature-cusdc-jean-luka.vercel.app (build OK
+  del commit `3e7c73f`). Está detrás de la protección de despliegues de Vercel (redirige a login de
+  Vercel): para que la abra cualquiera hay que desactivar "Vercel Authentication" en Settings →
+  Deployment Protection del proyecto.
 - El primer intento del setup se cortó: la transacción de mint del vault no tenía priority fee y expiró
   (lección 3). `setup-arena.mjs` ahora agrega 20 000 µlamports, reenvía cada 2 s y reintenta.
 - **Smoke test completo** (jugador `CaTNpMDY…`, keypair en `~/keys/candle-clash-smoke/`):
