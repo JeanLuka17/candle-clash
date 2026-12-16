@@ -510,7 +510,7 @@ export default function App() {
 
       <main className="main">
         {isMobileBrowser() && (
-          <p className="notice mobile-notice" role="note">
+          <p className="mobile-notice" role="note">
             {t("mobile.notice")}
           </p>
         )}

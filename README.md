@@ -19,15 +19,13 @@ Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**. Runs on *
 
 **Live demo: <https://candle-clash-two.vercel.app>**
 
-> **Best on desktop with the Phantom extension.** Phantom mobile may block devnet transactions from
-> new domains ("Request blocked: This dApp could be malicious"). We checked that it is not the
-> transactions: on Phantom mobile, signing a plain message works, but even a 1-signer, 0 SOL Memo
-> transaction is blocked on this domain, and the same transactions simulate cleanly.
-
 About 2 minutes, all free, on devnet:
 
-1. **Phantom → Settings → Developer Settings → Testnet Mode**, network **Solana Devnet**. On a phone,
-   the site shows an **"Open in Phantom"** button that reopens it inside Phantom's in-app browser.
+1. **Switch Phantom to devnet: Settings → Developer Settings → Testnet Mode → Solana Devnet**, both in
+   the desktop extension and in the mobile app. This step matters: a wallet left on mainnet cannot
+   simulate devnet transactions, and Phantom then blocks them as "This dApp could be malicious".
+   On a phone, open the site inside the Phantom app (the site shows an **"Open in Phantom"** button
+   that does it). Phantom may also show a yellow "new domain" notice; that one is only informative.
 2. **Connect.** If the wallet has no devnet SOL, the app says so and offers a **"Get 1 devnet SOL"**
    button (a one-click airdrop, ~2 s), with [faucet.solana.com](https://faucet.solana.com) as a
    fallback. Entering costs about 0.02 devnet SOL.
@@ -43,7 +41,7 @@ About 2 minutes, all free, on devnet:
 7. **Ranking:** every player of the program by wins, losses, ties and win rate, your row highlighted.
    It reads the Player accounts straight from the chain (ER, plus base for the full list), no indexer.
 
-The UI is in English by default, with an EN / ES switch in the top bar, and the layout works on phones (375–430 px), with the Phantom mobile caveat above.
+The UI is in English by default, with an EN / ES switch in the top bar, and the layout works on phones (375–430 px) inside the Phantom app.
 
 ## The problem
 

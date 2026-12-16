@@ -119,16 +119,20 @@ Ephemeral Rollup (Player y Arena delegados), Pricing Oracle en el ER (5 feeds Py
 (sobres y mazo del bot), Hydra crank (liquidación automática), Session Keys V2 y Ephemeral SPL Token
 (cuenta de juego en la mesa y vault). Seis en un solo programa Anchor.
 
+## Phantom en el celular (por si preguntan)
+
+- Funciona en la app de Phantom con **Testnet Mode → Solana Devnet** activado: renovar sesión, duelo y ranking
+  probados por el usuario el 16 dic. Solo aparece el aviso amarillo de "dominio nuevo", que es informativo.
+- Causa del bloqueo que vimos ("Solicitud bloqueada: Esta dApp podría ser maliciosa"): el Phantom del celular
+  estaba en **mainnet**. Una wallet en mainnet no puede simular transacciones de devnet (las cuentas y el
+  blockhash no existen ahí), y Phantom bloquea lo que no puede simular. Por eso `signMessage` pasaba y hasta
+  un Memo de 1 firmante se bloqueaba. El código y el dominio estaban bien.
+- Igual quedaron las buenas prácticas de Phantom: un firmante por transacción (solo la de sesión lleva la
+  session key, después de la wallet), simulación antes de pedir la firma y límite/precio de cómputo
+  explícitos; la guardia lo verifica.
+
 ## Límites conocidos (por si preguntan)
 
-- **Phantom móvil puede bloquear transacciones de devnet de dominios nuevos** ("Solicitud bloqueada: Esta
-  dApp podría ser maliciosa"). Mejor en la computadora con la extensión. Diagnóstico del 16 dic en Phantom
-  móvil sobre el preview: `signMessage` de un texto pasa; una transacción Memo de 1 firmante y 0 SOL se
-  bloquea, igual que `create_session_v2` solo. Ambas simulan sin errores en devnet (`sigVerify: false`)
-  y con firmas válidas (`sigVerify: true`). Conclusión: es el dominio / Phantom móvil en devnet, no las
-  transacciones. La app muestra un aviso en el celular. Igual se aplicó la guía de Phantom: un firmante
-  por transacción (solo la de sesión lleva la session key, después de la wallet), simulación antes de
-  firmar y límite/precio de cómputo explícitos; la guardia lo verifica.
 - El crank usa ~77 transacciones por duelo (solo una liquida); ajustable con `CRANK_ITERATIONS`.
 - 8 slots de duelo en la Arena: máximo 8 duelos simultáneos.
 - El Player no se commitea de vuelta a base todavía (`commit_player` pendiente).

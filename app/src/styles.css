@@ -269,9 +269,11 @@ h4 {
 
 .mobile-notice {
   margin: 0;
-  font-size: 0.85rem;
+  padding-left: 10px;
+  border-left: 2px solid var(--line-strong);
+  font-size: 0.8rem;
   line-height: 1.45;
-  color: var(--ink);
+  color: var(--muted);
 }
 
 /* ----------------------------------------------------------------- buttons */

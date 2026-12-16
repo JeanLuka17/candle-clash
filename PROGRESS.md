@@ -5,7 +5,7 @@ cuenta de juego sin approve), app en vivo en **https://candle-clash-two.vercel.a
 `feature/cusdc` se fusionó en `main` el 16 dic, después de que el usuario probara con Phantom real la
 entrada, sobres, duelo y el retiro (195 cUSDC llegaron a la wallet). La **versión anterior con fichas**
 es el programa `5jyX…`: sigue desplegado en devnet pero la app ya no lo usa. `feature/polish` (ranking, UI móvil,
-un firmante por transacción con simulación previa, aviso de Phantom móvil) se fusionó en `main` el 16 dic,
+un firmante por transacción con simulación previa, ayuda para usar Phantom móvil en devnet) se fusionó en `main` el 16 dic,
 después de que el usuario la probara en la PC con la extensión. Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
@@ -410,7 +410,8 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
   (abre el sitio en el navegador de la app o lleva a instalarla). En escritorio el mismo link va como alternativa.
   La app busca `window.phantom` durante 3 s por si la app de Phantom lo inyecta tarde.
 - No se probó dentro de la app de Phantom real (no hay celular aquí): lo prueba el usuario.
-- **"Solicitud bloqueada: Esta dApp podría ser maliciosa" en Phantom móvil (etapa 4).** Al renovar la sesión,
+- **"Solicitud bloqueada: Esta dApp podría ser maliciosa" en Phantom móvil (etapa 4; la hipótesis de los
+  firmantes no era la causa, era la wallet en mainnet: ver más abajo; los cambios se mantienen como buena práctica).** Al renovar la sesión,
   en el preview y en producción. Según Phantom, el aviso sale cuando no puede predecir el resultado de la
   transacción. Diagnóstico: con `sigVerify: false` en nuestro RPC **todas** las transacciones de la wallet
   simulaban bien (la renovación: 10 203 CU), así que no fallaban; lo distinto era su forma. La renovación
@@ -434,13 +435,20 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
   - Verificado en devnet con la Phantom simulada: entrada nueva = 1 ventana, 3 transacciones (1, 2 y 1
     firmantes, ninguna firmada antes que la wallet); renovación = 1 transacción de 2 firmantes y el sweep
     dejó la key vieja en 0; retiro = 1 firmante.
-- **Diagnóstico del bloqueo móvil (etapa 5).** Página oculta `/?diag=1` (commit `3383e35`, ya quitada): en
+- **Diagnóstico del bloqueo móvil (etapa 5; la conclusión resultó equivocada, ver abajo).** Página oculta `/?diag=1` (commit `3383e35`, ya quitada): en
   Phantom móvil `signMessage` pasa, pero se bloquean un Memo de 1 firmante y 0 SOL y `create_session_v2`
   solo. Conclusión del usuario: es el dominio / Phantom móvil en devnet, no nuestras transacciones. Se deja
   el celular así: aviso en el celular ("Best on desktop with the Phantom extension…", EN/ES), nota en el
   README (Try it) y en PITCH_FACTS (límites). Se mantienen un firmante / simulación / compute budget.
 - **Prueba del usuario en la PC (16 dic)** con la extensión de Phantom: vender, sobre, duelo, ranking, retiro,
   renovar sesión y depositar, sin bloqueo. Merge a `main` (fast-forward).
+- **Causa real del bloqueo en el celular (corrige lo anterior).** El Phantom del celular estaba en **mainnet**.
+  Una wallet en mainnet no puede simular transacciones de devnet y Phantom las bloquea como "dApp could be
+  malicious" (por eso `signMessage` pasaba y hasta un Memo se bloqueaba). Con Testnet Mode → Solana Devnet
+  funciona todo en el celular (renovar sesión, duelo, ranking), solo con el aviso amarillo de dominio nuevo.
+  No era el dominio ni el código. Se quitó la "limitación conocida"; el aviso del celular pasó a ser de ayuda
+  ("On mobile, open this site inside the Phantom app with … Solana Devnet enabled", EN/ES, discreto), y el
+  README pide activar Devnet en escritorio y celular. Se mantienen un firmante / simulación / compute budget.
 - La wallet de prueba `8GanNX…` quedó como 4º jugador del ranking en devnet (0 V · 3 D).
 
 ## Lecciones de devnet
@@ -480,5 +488,3 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
 - 8 slots en total para toda la Arena: como máximo 8 duelos a la vez.
 - `Anchor.toml` apunta a `tests/fixtures/dlp.so`, que no existe (solo afecta a `anchor test`, no a `yarn test`).
 - Fase 3: PvP. Ranking con cUSDC ganados (ver "Rama `feature/polish`": requiere cambiar el programa).
-- Phantom móvil bloquea transacciones de devnet en nuestros dominios (incluso un Memo de 1 firmante): si se quiere
-  móvil, pedir revisión del dominio a Phantom (formulario en docs.phantom.com, domain and transaction warnings).

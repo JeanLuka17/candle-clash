@@ -21,7 +21,7 @@ const en = {
   "noPhantom.title": "You need Phantom",
   "noPhantom.body":
     "Install {phantom} and turn on test networks: Settings → Developer Settings → Testnet Mode → Solana Devnet. Then reload this page.",
-  "mobile.notice": "Best on desktop with the Phantom extension. Phantom mobile may block devnet transactions from new domains.",
+  "mobile.notice": "On mobile, open this site inside the Phantom app with Settings → Developer Settings → Testnet Mode → Solana Devnet enabled.",
   "noPhantom.titleMobile": "Open it in Phantom",
   "noPhantom.bodyMobile":
     "Phone browsers have no wallet extension. This button opens Candle Clash inside the Phantom app (or takes you to install it). In Phantom: Settings → Developer Settings → Testnet Mode → Solana Devnet.",
@@ -255,7 +255,7 @@ const es: Record<Key, string> = {
   "noPhantom.title": "Necesitas Phantom",
   "noPhantom.body":
     "Instala {phantom} y actívale la red de pruebas: Ajustes → Configuración de desarrollador → Modo testnet → Solana Devnet. Luego recarga esta página.",
-  "mobile.notice": "Funciona mejor en la computadora con la extensión de Phantom. Phantom móvil puede bloquear transacciones de devnet de dominios nuevos.",
+  "mobile.notice": "En el celular, abre este sitio dentro de la app de Phantom con Ajustes → Configuración de desarrollador → Modo testnet → Solana Devnet activado.",
   "noPhantom.titleMobile": "Ábrelo en Phantom",
   "noPhantom.bodyMobile":
     "Los navegadores del celular no tienen extensión de wallet. Este botón abre Candle Clash dentro de la app de Phantom (o te lleva a instalarla). En Phantom: Ajustes → Configuración de desarrollador → Modo testnet → Solana Devnet.",
