@@ -80,4 +80,6 @@ pub enum ErrorCode {
     DuelNotStale,
     #[msg("nothing to claim")]
     NothingOwed,
+    #[msg("cash out amount must be between 0 and the table balance")]
+    InvalidCashOut,
 }

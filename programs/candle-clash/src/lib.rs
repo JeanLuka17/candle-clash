@@ -599,6 +599,36 @@ pub mod candle_clash {
             .pay(&ctx.accounts.game_ata, owed, ctx.bumps.vault.table_vault)
     }
 
+    /// ER. Moves `amount` cUSDC from the player's game account to the
+    /// wallet's OWN token account (its ER projection: the wallet delegated its
+    /// eATA first), from where an eSPL withdraw on base brings it back. The
+    /// destination is fixed, so a session key can only ever pay the wallet.
+    #[session_auth_or(
+        ctx.accounts.authority.key() == ctx.accounts.signer.key(),
+        ErrorCode::Unauthorized
+    )]
+    pub fn cash_out(ctx: Context<CashOut>, amount: u64) -> Result<()> {
+        require!(
+            amount > 0 && amount <= ctx.accounts.game_ata.amount,
+            ErrorCode::InvalidCashOut
+        );
+        let authority = ctx.accounts.authority.key();
+        spl::transfer(
+            CpiContext::new_with_signer(
+                ctx.accounts.token_program.key(),
+                spl::Transfer {
+                    from: ctx.accounts.game_ata.to_account_info(),
+                    to: ctx.accounts.wallet_ata.to_account_info(),
+                    authority: ctx.accounts.game.to_account_info(),
+                },
+                &[&[GAME_SEED, authority.as_ref(), &[ctx.bumps.game]]],
+            ),
+            amount,
+        )?;
+        msg!("cash out {}", amount);
+        Ok(())
+    }
+
     /// ER. Charges `PACK_PRICE` cUSDC into the table vault and requests VRF;
     /// the cards are created by `open_pack_callback`.
     #[session_auth_or(
@@ -976,6 +1006,28 @@ pub struct ClaimOwed<'info> {
     #[account(mut, address = game_ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
     pub game_ata: Box<Account<'info, TokenAccount>>,
     pub vault: TableVault<'info>,
+    #[session(signer = signer, authority = authority.key())]
+    pub session_token: Option<Account<'info, SessionTokenV2>>,
+}
+
+#[derive(Accounts, Session)]
+pub struct CashOut<'info> {
+    /// The wallet, or a session key the wallet authorized.
+    #[account(mut)]
+    pub signer: Signer<'info>,
+    /// CHECK: the player's wallet; equals `signer` or is the session token's authority
+    /// (checked by `session_auth_or`). Fixes both token accounts below.
+    pub authority: UncheckedAccount<'info>,
+    /// CHECK: PDA `[GAME_SEED, authority]` that owns `game_ata`; signs only via seeds.
+    #[account(seeds = [GAME_SEED, authority.key().as_ref()], bump)]
+    pub game: UncheckedAccount<'info>,
+    /// The player's game account (their cUSDC on the table).
+    #[account(mut, address = game_ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub game_ata: Box<Account<'info, TokenAccount>>,
+    /// The wallet's own cUSDC account: the only possible destination.
+    #[account(mut, address = ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub wallet_ata: Box<Account<'info, TokenAccount>>,
+    pub token_program: Program<'info, Token>,
     #[session(signer = signer, authority = authority.key())]
     pub session_token: Option<Account<'info, SessionTokenV2>>,
 }

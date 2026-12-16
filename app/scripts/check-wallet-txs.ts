@@ -7,12 +7,14 @@
 //  - contains an SPL Token / Token-2022 instruction at the top level (Approve,
 //    ApproveChecked, SetAuthority, Revoke... the wallet never needs one);
 //  - calls a program outside the allowlist, or an eSPL instruction other than
-//    init eATA / delegate eATA / shuttle deposit;
-//  - deposits anywhere but the wallet's own game account.
+//    init eATA / delegate eATA / shuttle deposit / shuttle withdraw;
+//  - touches an eATA other than the wallet's own or its game account's;
+//  - deposits anywhere but the wallet's own game account, or withdraws
+//    anywhere but the wallet's own token account.
 // It also checks the source: every ER `send` in game.ts is signed by the
 // session keypair, and App.tsx hands the wallet only to the vetted builders.
 //
-// With --simulate it also simulates the entry transactions on devnet with a
+// With --simulate it also simulates the entry and cash-out transactions on devnet with a
 // throwaway wallet (airdropped), and fails if any inner instruction is a
 // Token Approve / ApproveChecked / SetAuthority / Revoke / CloseAccount, or if
 // the wallet's token account ends with a delegate, a close authority or
@@ -34,10 +36,12 @@ import {
 import bs58 from "bs58";
 import { base } from "../src/lib/chain";
 import { CUSDC, CUSDC_MINT, DELEGATION_PROGRAM, PROGRAM_ID, SESSION_PROGRAM } from "../src/lib/config";
-import { ATA_PROGRAM, ESPL_PROGRAM, TOKEN_PROGRAM, ataOf, decodeTokenAccount } from "../src/lib/espl";
+import { ATA_PROGRAM, ESPL_PROGRAM, TOKEN_PROGRAM, ataOf, decodeTokenAccount, ephemeralAta } from "../src/lib/espl";
 import {
+  buildCashOutSteps,
   buildOnboardSteps,
   depositAllStep,
+  gameAddress,
   gameAta,
   getTestUsdcStep,
   playerAta,
@@ -55,8 +59,8 @@ const ALLOWED = new Map<string, string>([
   [SESSION_PROGRAM.toBase58(), "SessionKeys"],
   [ESPL_PROGRAM.toBase58(), "EphemeralSplToken"],
 ]);
-/** eSPL instructions the wallet may sign: init eATA, delegate eATA, shuttle deposit. */
-const ESPL_ALLOWED = new Set([0, 4, 24]);
+/** eSPL instructions the wallet may sign: init eATA, delegate eATA, shuttle deposit, shuttle withdraw. */
+const ESPL_ALLOWED = new Set([0, 4, 24, 26]);
 const TOKEN_NAMES: Record<number, string> = {
   3: "Transfer",
   4: "Approve",
@@ -68,6 +72,9 @@ const TOKEN_NAMES: Record<number, string> = {
 };
 /** Inner token instructions that hand control of an account to someone else. */
 const TOKEN_BANNED = new Set([4, 5, 6, 9, 13]);
+
+/** cash out's ER step is signed by the session key inside `before`, never by the wallet. */
+const dummySession = () => ({ keypair: Keypair.generate(), token: Keypair.generate().publicKey, validUntil: 0 }) as never;
 
 const failures: string[] = [];
 const fail = (msg: string) => failures.push(msg);
@@ -85,6 +92,14 @@ function checkStep(name: string, wallet: PublicKey, step: BatchStep) {
     if (!ALLOWED.has(program)) fail(`${name}: instruction ${i} calls ${program}, not in the allowlist`);
     if (ix.programId.equals(ESPL_PROGRAM)) {
       if (!ESPL_ALLOWED.has(ix.data[0])) fail(`${name}: eSPL instruction ${ix.data[0]} is not allowed`);
+      if (ix.data[0] === 0 || ix.data[0] === 4) {
+        // init eATA: [eata, payer, owner, mint, ...]; delegate eATA: [payer, eata, ...]
+        const eata = ix.keys[ix.data[0] === 0 ? 0 : 1].pubkey;
+        const mine = [ephemeralAta(wallet, CUSDC_MINT), ephemeralAta(gameAddress(wallet), CUSDC_MINT)];
+        if (!mine.some((m) => m.equals(eata))) fail(`${name}: eSPL ${ix.data[0]} touches eATA ${eata.toBase58()}, not the wallet's or its game account's`);
+      }
+      if (ix.data[0] === 26 && !ix.keys[13].pubkey.equals(playerAta(wallet)))
+        fail(`${name}: withdraw destination is not the wallet's own token account`);
       if (ix.data[0] === 24) {
         // [..13 shuttle head.., destination, mint, token program, global vault, source, vault ATA]
         const destination = ix.keys[13].pubkey;
@@ -119,6 +134,13 @@ async function staticChecks() {
       const { steps } = await buildOnboardSteps(w, state, null, funds);
       steps.forEach((s, i) => checkStep(`onboard(${state}, ${label}) step ${i + 1}`, w, s));
     }
+  {
+    // A new wallet: 2 steps (open the wallet's account on the ER, withdraw).
+    const w = Keypair.generate().publicKey;
+    const steps = await buildCashOutSteps(w, dummySession(), 50n * CUSDC);
+    if (steps.length !== 2) fail(`cashOut(new wallet): expected 2 steps, got ${steps.length}`);
+    steps.forEach((s, i) => checkStep(`cashOut(new wallet) step ${i + 1}`, w, s));
+  }
   for (const [label, funds] of fundsCases) {
     const w = Keypair.generate().publicKey;
     checkStep(`getTestUsdc(${label})`, w, getTestUsdcStep(w, funds));
@@ -133,11 +155,14 @@ async function staticChecks() {
       fail(`game.ts: send("${m[1]}", [${m[2].trim()}]) is not a session-signed ER transaction`);
   }
   const batchers = [...game.matchAll(/export (?:async function|const) (\w+)[^\n]*\n?[^\n]*sendBatch\(/g)].map((m) => m[1]);
-  const allowedBatchers = ["onboard", "getTestUsdc", "depositAll"];
+  const allowedBatchers = ["onboard", "getTestUsdc", "depositAll", "cashOut"];
   for (const b of batchers) if (!allowedBatchers.includes(b)) fail(`game.ts: ${b} sends a wallet batch but is not checked here`);
   const app = src("App.tsx");
   const walletUses = (app.match(/walletSigner\(/g) ?? []).length;
-  const vetted = (app.match(/onboard\(walletSigner\(/g) ?? []).length + (app.match(/await fn\(walletSigner\(/g) ?? []).length;
+  const vetted = ["onboard", "await fn", "cashOut"].reduce(
+    (n, f) => n + (app.match(new RegExp(`${f.replace(" ", "\\s+")}\\(walletSigner\\(`, "g")) ?? []).length,
+    0,
+  );
   if (walletUses !== vetted) fail(`App.tsx: walletSigner is used ${walletUses} times, only ${vetted} through vetted builders`);
   for (const m of app.matchAll(/cashier\("(\w+)",\s*\(w, f\) => (\w+)\(/g))
     if (!allowedBatchers.includes(m[2])) fail(`App.tsx: cashier("${m[1]}") calls ${m[2]}, not a vetted builder`);
@@ -152,7 +177,9 @@ async function simulate() {
   const sig = await base.requestAirdrop(w, 0.1 * LAMPORTS_PER_SOL);
   for (let i = 0; i < 60 && (await base.getBalance(w, "confirmed")) === 0; i++) await new Promise((r) => setTimeout(r, 1000));
   if ((await base.getBalance(w, "confirmed")) === 0) throw new Error(`airdrop ${sig} did not arrive`);
-  const { steps } = await buildOnboardSteps(w, "missing", null, empty);
+  const { steps: entry } = await buildOnboardSteps(w, "missing", null, empty);
+  const cash = await buildCashOutSteps(w, dummySession(), 1n);
+  const steps = [...entry, ...cash];
   const { blockhash } = await base.getLatestBlockhash("confirmed");
   const watched = [playerAta(w), ataOf(CUSDC_MINT, w)];
   for (const [i, step] of steps.entries()) {
@@ -168,7 +195,7 @@ async function simulate() {
       innerInstructions: true,
       accounts: { encoding: "base64", addresses: watched.map((a) => a.toBase58()) },
     });
-    const name = `simulated entry step ${i + 1} ("${step.label}")`;
+    const name = `simulated ${i < entry.length ? "entry" : "cash-out"} step ${i < entry.length ? i + 1 : i - entry.length + 1} ("${step.label}")`;
     checked++;
     if (res.value.err) {
       fail(`${name}: simulation failed ${JSON.stringify(res.value.err)}\n${(res.value.logs ?? []).slice(-6).join("\n")}`);

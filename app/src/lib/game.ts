@@ -14,6 +14,7 @@ import {
   pda,
   send,
   sendBatch,
+  waitFor,
   type BatchStep,
   type SentTx,
   type TxSigner,
@@ -33,7 +34,9 @@ import {
   ataOf,
   createAtaIdempotentIx,
   decodeTokenAccount,
+  delegateOwnAtaIxs,
   depositIxs,
+  withdrawIxs,
   type TokenAccountState,
 } from "./espl";
 import { createSessionIx, saveSession, sweepIx, type StoredSession } from "./session";
@@ -330,6 +333,85 @@ export const getTestUsdc = (wallet: TxSigner, funds: Funds) =>
 export const depositAllStep = (wallet: PublicKey, funds: Funds) => cashInStep(wallet, false, funds.wallet ?? 0n);
 export const depositAll = (wallet: TxSigner, funds: Funds) =>
   sendBatch(wallet, [depositAllStep(wallet.publicKey, funds)]);
+
+/**
+ * Cash out `amount` from the table to the wallet. ONE wallet popup, base only:
+ *  1. (first time) create the wallet's token account and delegate its eATA,
+ *     so the ER holds a writable copy of it; no tokens move;
+ *  2. eSPL withdraw of `amount` from that ER copy back to the base account.
+ * Between them the SESSION KEY signs `cash_out` on the ER, which moves the
+ * cUSDC from the game account to the wallet's ER copy (the program fixes the
+ * destination to the wallet's own account). Re-running is safe: cash_out only
+ * moves what is still missing on the wallet's ER copy.
+ */
+export async function buildCashOutSteps(
+  wallet: PublicKey,
+  s: StoredSession,
+  amount: bigint,
+  onCashedOut?: (sent: SentTx) => void,
+): Promise<BatchStep[]> {
+  const own = playerAta(wallet);
+  const steps: BatchStep[] = [];
+  if (!(await isDelegatedOnEr(own).catch(() => false))) {
+    steps.push({
+      network: "base",
+      instructions: [
+        createAtaIdempotentIx(wallet, wallet, CUSDC_MINT),
+        ...delegateOwnAtaIxs(wallet, CUSDC_MINT, ER_VALIDATOR),
+      ],
+      label: t("tx.openWalletOnEr"),
+    });
+  }
+  steps.push({
+    network: "base",
+    instructions: [
+      createAtaIdempotentIx(wallet, wallet, CUSDC_MINT),
+      ...withdrawIxs(wallet, CUSDC_MINT, amount, ER_VALIDATOR),
+    ],
+    label: t("tx.withdraw"),
+    before: async () => {
+      await waitFor(t("wait.walletOnEr"), 60, () => isDelegatedOnEr(own).catch(() => false), 1000);
+      const onEr = (await tokenAt(er, own))?.amount ?? 0n;
+      if (onEr < amount) {
+        const sent = await cashOutOnEr(wallet, s, amount - onEr);
+        onCashedOut?.(sent);
+        await waitFor(t("wait.cashOutEr"), 30, async () => ((await tokenAt(er, own))?.amount ?? 0n) >= amount);
+      }
+    },
+  });
+  return steps;
+}
+
+/** ER, session key: game account -> the wallet's own token account (its ER copy). */
+const cashOutOnEr = (wallet: PublicKey, s: StoredSession, amount: bigint) =>
+  send(
+    "er",
+    [keypairSigner(s.keypair)],
+    [
+      ix(
+        "cash_out",
+        {
+          signer: s.keypair.publicKey,
+          authority: wallet,
+          game: gameAddress(wallet),
+          game_ata: gameAta(wallet),
+          wallet_ata: playerAta(wallet),
+          session_token: s.token,
+        },
+        { amount: new BN(amount.toString()) },
+      ),
+    ],
+    t("tx.cashOutEr", { amount: fmtUsdc(amount) }),
+  );
+
+export async function cashOut(
+  wallet: TxSigner,
+  s: StoredSession,
+  amount: bigint,
+  onCashedOut?: (sent: SentTx) => void,
+): Promise<SentTx[]> {
+  return sendBatch(wallet, await buildCashOutSteps(wallet.publicKey, s, amount, onCashedOut));
+}
 
 /** Accounts shared by every session-signed instruction. */
 const asSession = (wallet: PublicKey, s: StoredSession) => ({

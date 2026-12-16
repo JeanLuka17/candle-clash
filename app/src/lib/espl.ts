@@ -164,6 +164,15 @@ export function withdrawIxs(
   ];
 }
 
+/**
+ * Init + delegate the owner's eATA (both idempotent): afterwards the ER
+ * projects a writable copy of the owner's canonical ATA. No tokens move.
+ */
+export function delegateOwnAtaIxs(owner: PublicKey, mint: PublicKey, validator: PublicKey, payer = owner) {
+  const eata = ephemeralAta(owner, mint);
+  return [initEphemeralAtaIx(eata, owner, mint, payer), delegateEphemeralAtaIx(payer, eata, validator)];
+}
+
 /** ATA program `CreateIdempotent`. */
 export function createAtaIdempotentIx(payer: PublicKey, owner: PublicKey, mint: PublicKey) {
   return new TransactionInstruction({

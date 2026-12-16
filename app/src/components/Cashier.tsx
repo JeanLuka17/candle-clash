@@ -10,13 +10,15 @@ type Props = {
   owed: bigint;
   onFaucet: () => void;
   onDeposit: () => void;
+  onCashOut: () => void;
   onClaimOwed: () => void;
 };
 
 /**
- * Wallet vs table balances and the actions that put cUSDC on the table. Each
- * is ONE base-layer transaction that only moves tokens out of the wallet's own
- * account into its game account (no approvals). Cash out comes next.
+ * Wallet vs table balances and the actions that move cUSDC between them. The
+ * wallet only signs base-layer transactions with no approvals: deposits move
+ * tokens out of its own account into its game account; cash out brings them
+ * back (the session key moves them on the ER, to the wallet's own account only).
  */
 export function Cashier(p: Props) {
   const { funds, now, busy } = p;
@@ -68,6 +70,11 @@ export function Cashier(p: Props) {
         {wallet > 0n && (
           <button className="btn btn--ghost" onClick={p.onDeposit} disabled={!!busy}>
             {busy === "deposit" ? t("cash.busy") : t("cash.deposit", { amount: fmtUsdc(wallet) })}
+          </button>
+        )}
+        {(funds.table ?? 0n) > 0n && (
+          <button className="btn btn--ghost" onClick={p.onCashOut} disabled={!!busy}>
+            {busy === "cashout" ? t("cash.busy") : t("cash.cashOut", { amount: fmtUsdc(funds.table ?? 0n) })}
           </button>
         )}
       </div>

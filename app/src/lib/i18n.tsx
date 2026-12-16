@@ -63,6 +63,8 @@ const en = {
   "wait.airdrop": "the airdrop",
   "wait.tableOnEr": "the ER to open your table balance",
   "wait.cashOut": "the cUSDC to reach your wallet",
+  "wait.walletOnEr": "your wallet's cUSDC account on the ER",
+  "wait.cashOutEr": "the cUSDC to leave the game account",
 
   "tx.onboardNew": "Create player + delegate + session",
   "tx.onboardDelegate": "Delegate + session",
@@ -76,6 +78,8 @@ const en = {
   "tx.faucetDeposit": "Get 100 test cUSDC + deposit",
   "tx.deposit": "Deposit cUSDC on the table",
   "tx.withdraw": "Withdraw cUSDC to the wallet",
+  "tx.openWalletOnEr": "Open your wallet's cUSDC account on the ER (first cash out only)",
+  "tx.cashOutEr": "Cash out {amount} cUSDC: game account → your wallet (ER)",
   "tx.claimOwed": "Claim owed cUSDC",
   "tx.expireDuel": "Expire stale duel",
 
@@ -267,6 +271,8 @@ const es: Record<Key, string> = {
   "wait.airdrop": "el airdrop",
   "wait.tableOnEr": "que el ER abra tu saldo en la mesa",
   "wait.cashOut": "que los cUSDC lleguen a tu wallet",
+  "wait.walletOnEr": "la cuenta cUSDC de tu wallet en el ER",
+  "wait.cashOutEr": "que los cUSDC salgan de la cuenta de juego",
 
   "tx.onboardNew": "Crear jugador + delegar + sesión",
   "tx.onboardDelegate": "Delegar + sesión",
@@ -280,6 +286,8 @@ const es: Record<Key, string> = {
   "tx.faucetDeposit": "Pedir 100 cUSDC de prueba + depositar",
   "tx.deposit": "Depositar cUSDC en la mesa",
   "tx.withdraw": "Retirar cUSDC a la wallet",
+  "tx.openWalletOnEr": "Abrir en el ER la cuenta cUSDC de tu wallet (solo el primer retiro)",
+  "tx.cashOutEr": "Retirar {amount} cUSDC: cuenta de juego → tu wallet (ER)",
   "tx.claimOwed": "Cobrar cUSDC adeudados",
   "tx.expireDuel": "Anular duelo vencido",
 

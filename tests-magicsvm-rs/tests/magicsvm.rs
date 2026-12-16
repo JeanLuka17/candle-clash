@@ -79,6 +79,7 @@ const ERR_FAUCET_COOLDOWN: u32 = 6034;
 const ERR_FAUCET_EMPTY: u32 = 6035;
 const ERR_DUEL_NOT_STALE: u32 = 6036;
 const ERR_NOTHING_OWED: u32 = 6037;
+const ERR_INVALID_CASH_OUT: u32 = 6038;
 
 fn program_id() -> Address {
     program_id_from_idl(env!("CARGO_MANIFEST_DIR"), "candle_clash.json")
@@ -1869,6 +1870,130 @@ fn a_player_cannot_spend_another_players_game_account() {
 
     assert_eq!(er_balance(&w.svm, &game(&other.pubkey())), TABLE);
     assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
+}
+
+// ------------------------------------------------------------------ cash out (ER)
+
+fn cash_out_ix(user: &Address, amount: u64) -> Instruction {
+    client_ix(
+        instruction::CashOut { amount },
+        accounts::CashOut {
+            signer: as_pubkey(user),
+            authority: as_pubkey(user),
+            game: as_pubkey(&game(user)),
+            game_ata: as_pubkey(&ata(&game(user))),
+            wallet_ata: as_pubkey(&ata(user)),
+            token_program: as_pubkey(&TOKEN_PROGRAM_ID),
+            session_token: None,
+        },
+    )
+}
+
+/// Swaps one account of `ix` for another.
+fn swap(mut ix: Instruction, from: &Address, to: &Address) -> Instruction {
+    let pos = ix.accounts.iter().position(|m| m.pubkey == *from).unwrap();
+    ix.accounts[pos].pubkey = *to;
+    ix
+}
+
+#[test]
+fn a_session_key_cashes_out_only_to_the_wallet() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    // The wallet delegated its own eATA (first step of the app's cash out).
+    put_on_table(&mut w.svm, &user, 0);
+    let session = Keypair::new();
+    w.svm.airdrop(&session.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    let token = create_session(&mut w, &session, 3600);
+    let out = |amount| via_session(cash_out_ix(&user, amount), &session.pubkey(), &token);
+
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        out(30 * CUSDC),
+    );
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE - 30 * CUSDC);
+    assert_eq!(er_balance(&w.svm, &user), 30 * CUSDC);
+
+    // Any other destination is refused, the session key's own account included.
+    put_on_table(&mut w.svm, &session.pubkey(), 0);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        swap(out(CUSDC), &ata(&user), &ata(&session.pubkey())),
+        ERR_INVALID_TOKEN_ACCOUNT,
+    );
+    // Zero, or more than the table, is refused.
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        out(0),
+        ERR_INVALID_CASH_OUT,
+    );
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        out(TABLE - 30 * CUSDC + 1),
+        ERR_INVALID_CASH_OUT,
+    );
+    // The rest, then nothing is left.
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        out(TABLE - 30 * CUSDC),
+    );
+    assert_eq!(er_balance(&w.svm, &game(&user)), 0);
+    assert_eq!(er_balance(&w.svm, &user), TABLE);
+}
+
+#[test]
+fn nobody_else_can_cash_out_a_players_table() {
+    let mut w = duel_world();
+    let victim = w.user.pubkey();
+    put_on_table(&mut w.svm, &victim, 0);
+    // A stranger signing for the victim.
+    let stranger = Keypair::new();
+    w.svm.airdrop(&stranger.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    let mut ix = cash_out_ix(&victim, CUSDC);
+    ix.accounts[0] = AccountMeta::new(stranger.pubkey(), true);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &stranger,
+        ix,
+        ERR_UNAUTHORIZED,
+    );
+    // A session of another wallet pointed at the victim.
+    let attacker = Keypair::new();
+    w.svm.airdrop(&attacker.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    let session = Keypair::new();
+    let real_user = std::mem::replace(&mut w.user, attacker);
+    let token = create_session(&mut w, &session, 3600);
+    w.user = real_user;
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        via_session(cash_out_ix(&victim, CUSDC), &session.pubkey(), &token),
+        ERR_INVALID_SESSION_TOKEN,
+    );
+    // The wallet itself, with someone else's game PDA: the seeds bind it.
+    let other = Keypair::new().pubkey();
+    let ix = swap(cash_out_ix(&victim, CUSDC), &game(&victim), &game(&other));
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user.insecure_clone(),
+        ix,
+        ERR_CONSTRAINT_SEEDS,
+    );
+    assert_eq!(er_balance(&w.svm, &game(&victim)), TABLE);
+    assert_eq!(er_balance(&w.svm, &victim), 0);
 }
 
 // ------------------------------------------------------------------ faucet (base)

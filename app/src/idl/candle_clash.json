@@ -366,6 +366,89 @@
       ]
     },
     {
+      "name": "cash_out",
+      "docs": [
+        "ER. Moves `amount` cUSDC from the player's game account to the",
+        "wallet's OWN token account (its ER projection: the wallet delegated its",
+        "eATA first), from where an eSPL withdraw on base brings it back. The",
+        "destination is fixed, so a session key can only ever pay the wallet."
+      ],
+      "discriminator": [
+        1,
+        110,
+        57,
+        58,
+        159,
+        157,
+        243,
+        192
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The wallet, or a session key the wallet authorized."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "authority",
+          "docs": [
+            "(checked by `session_auth_or`). Fixes both token accounts below."
+          ]
+        },
+        {
+          "name": "game",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  97,
+                  109,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "game_ata",
+          "docs": [
+            "The player's game account (their cUSDC on the table)."
+          ],
+          "writable": true
+        },
+        {
+          "name": "wallet_ata",
+          "docs": [
+            "The wallet's own cUSDC account: the only possible destination."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "session_token",
+          "optional": true
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "claim_faucet",
       "docs": [
         "Base layer. Devnet faucet: sends `FAUCET_AMOUNT` test cUSDC to the",
@@ -2340,6 +2423,11 @@
       "code": 6037,
       "name": "NothingOwed",
       "msg": "nothing to claim"
+    },
+    {
+      "code": 6038,
+      "name": "InvalidCashOut",
+      "msg": "cash out amount must be between 0 and the table balance"
     }
   ],
   "types": [

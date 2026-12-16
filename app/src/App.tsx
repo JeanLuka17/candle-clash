@@ -20,6 +20,7 @@ import { getLang, numLocale, rarityName, setLang, t, tr, type Lang } from "./lib
 import {
   cancelPack,
   cancelPendingDuel,
+  cashOut,
   claimOwed,
   depositAll,
   expireDuel,
@@ -309,6 +310,23 @@ export default function App() {
   const doFaucet = () => cashier("faucet", (w, f) => getTestUsdc(w, f));
   const doDeposit = () => cashier("deposit", (w, f) => depositAll(w, f));
 
+  /** Whole table back to the wallet: one popup (base), the session key moves it on the ER. */
+  const doCashOut = () =>
+    run("cashout", async () => {
+      if (!phantom || !wallet || !session || !funds || !funds.table) throw new Error(t("err.noSession"));
+      const amount = funds.table;
+      const before = funds.wallet ?? 0n;
+      const sent = await cashOut(walletSigner(phantom, wallet), session, amount, (tx) => addLog(tx.label, tx, "ok"));
+      for (const tx of sent) addLog(tx.label, tx, "ok");
+      // The eSPL withdraw lands in the wallet a few seconds after base confirms.
+      await waitFor(t("wait.cashOut"), 90, async () => {
+        const f = await fetchFunds(wallet);
+        setFunds(f);
+        return (f.wallet ?? 0n) >= before + amount;
+      }, 1500);
+      addLog(t("log.cashedOut", { amount: fmtUsdc(amount) }), undefined, "ok");
+    });
+
   const doClaimOwed = () =>
     run("owed", async () => {
       if (!wallet || !session) return;
@@ -549,6 +567,7 @@ export default function App() {
             owed={player.owed}
             onFaucet={doFaucet}
             onDeposit={doDeposit}
+            onCashOut={doCashOut}
             onClaimOwed={doClaimOwed}
           />
         )}
