@@ -286,7 +286,7 @@ export function LiveDuel({ duel, now, busy, onCancel, onSettle, onExpire, onDone
   );
 
   return (
-    <section className={`panel live ${resolved ? `is-w${duel.winner}` : ""}`}>
+    <section className={`panel live ${resolved ? `is-w${duel.winner}` : ""}`} data-tour="live">
       <div className="live__top">
         <div className="score">
           <div className="score__side">

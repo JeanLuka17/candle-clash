@@ -6,6 +6,7 @@ import { DuelBuilder } from "./components/DuelBuilder";
 import { Leaderboard } from "./components/Leaderboard";
 import { LiveDuel } from "./components/LiveDuel";
 import { Onboarding } from "./components/Onboarding";
+import { Tutorial, markTourSeen, tourSeen, type TourTab } from "./components/Tutorial";
 import { base, explorerTx, setBatchNotice, waitFor, type SentTx } from "./lib/chain";
 import {
   AIRDROP_SOL,
@@ -97,6 +98,8 @@ export default function App() {
   const [airdropBusy, setAirdropBusy] = useState(false);
   const [airdropError, setAirdropError] = useState<string | null>(null);
   const [now, setNow] = useState(nowS());
+  const [tour, setTour] = useState<"auto" | "manual" | null>(null);
+  const tourTabBefore = useRef<Tab | null>(null);
   const logId = useRef(0);
 
   const addLog = useCallback((text: string, tx?: SentTx, tone?: LogEntry["tone"]) => {
@@ -258,6 +261,40 @@ export default function App() {
       setTab("duel");
     }
   }, [player, arena, tracked]);
+
+  // ------------------------------------------------------------------ tour
+  // First visit: once the game screen is up and nothing is happening (no
+  // wallet popup in flight, no duel), show the guided tour.
+  const tourIdle = ready && !!player && !!funds && busy === null && !tracked && player.active_slot === NO_DUEL;
+  useEffect(() => {
+    if (!tourIdle || tour || tourSeen()) return;
+    const id = setTimeout(() => {
+      tourTabBefore.current = tab;
+      setTour("auto");
+    }, 800);
+    return () => clearTimeout(id);
+  }, [tourIdle, tour]);
+
+  // A duel shows up (page loaded mid-duel, another tab): get out of the way.
+  useEffect(() => {
+    if (tour === "auto" && (tracked || (player && player.active_slot !== NO_DUEL))) setTour(null);
+  }, [tour, tracked, player]);
+
+  const openTour = () => {
+    tourTabBefore.current = tab;
+    setTour("manual");
+  };
+  const closeTour = useCallback(() => {
+    markTourSeen();
+    setTour(null);
+    // Back to where the player was, unless a duel is now on screen.
+    if (tourTabBefore.current && !tracked) setTab(tourTabBefore.current);
+    tourTabBefore.current = null;
+  }, [tracked]);
+  // Never switch away from a duel on screen: LiveDuel keeps the live state.
+  const tourTab = useCallback((tb: TourTab) => {
+    if (!tracked) setTab(tb);
+  }, [tracked]);
 
   // ---------------------------------------------------------------- actions
   const run = async <T,>(key: string, fn: () => Promise<T>): Promise<T | null> => {
@@ -460,7 +497,7 @@ export default function App() {
         </div>
         <div className="topbar__right">
           {funds && (funds.table !== null || funds.wallet !== null) && (
-            <div className="stat-pill" title={t("stat.funds.title")}>
+            <div className="stat-pill" title={t("stat.funds.title")} data-tour="pill">
               <span className="chip-icon" aria-hidden />
               {funds.table !== null && (
                 <span>
@@ -493,6 +530,9 @@ export default function App() {
               })}
             </div>
           )}
+          <button className="btn btn--link tour-link" onClick={openTour} disabled={!!tour}>
+            {t("tour.howTo")}
+          </button>
           <div className="lang-switch" role="group" aria-label={t("lang.switch")}>
             {(["en", "es"] as const).map((l) => (
               <button key={l} className={lang === l ? "is-on" : ""} onClick={() => chooseLang(l)} aria-pressed={lang === l}>
@@ -621,14 +661,14 @@ export default function App() {
         {ready && player && (
           <>
             <nav className="tabs">
-              <button className={tab === "collection" ? "is-on" : ""} onClick={() => setTab("collection")}>
+              <button className={tab === "collection" ? "is-on" : ""} onClick={() => setTab("collection")} data-tour="tab-collection">
                 {t("tabs.collection")}
               </button>
-              <button className={tab === "duel" ? "is-on" : ""} onClick={() => setTab("duel")}>
+              <button className={tab === "duel" ? "is-on" : ""} onClick={() => setTab("duel")} data-tour="tab-duel">
                 {t("tabs.duel")}
                 {player.active_slot !== NO_DUEL && <span className="tabs__live">●</span>}
               </button>
-              <button className={tab === "rank" ? "is-on" : ""} onClick={() => setTab("rank")}>
+              <button className={tab === "rank" ? "is-on" : ""} onClick={() => setTab("rank")} data-tour="tab-rank">
                 {t("tabs.rank")}
               </button>
             </nav>
@@ -692,6 +732,7 @@ export default function App() {
           </section>
         )}
       </main>
+      {tour && <Tutorial onClose={closeTour} onTab={tourTab} />}
     </div>
   );
 }

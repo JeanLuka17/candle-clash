@@ -65,7 +65,12 @@ export function Collection({ player, table, busy, now, onOpenPack, onCancelPack,
           <p className="muted">{t("col.sub", { n: player.card_count, max: MAX_CARDS })}</p>
         </div>
         <div className="pack-actions">
-          <button className="btn btn--primary" onClick={open} disabled={!!busy || full || poor || player.pending_pack}>
+          <button
+            className="btn btn--primary"
+            onClick={open}
+            disabled={!!busy || full || poor || player.pending_pack}
+            data-tour="pack"
+          >
             {opening ? t("col.opening") : t("col.open", { price: fmtUsdc(PACK_PRICE) })}
           </button>
           <button

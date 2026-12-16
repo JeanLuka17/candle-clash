@@ -63,7 +63,7 @@ export function DuelBuilder({ player, table, vaultFree, busy, onStart }: Props) 
         </div>
       </div>
 
-      <div className="builder">
+      <div className="builder" data-tour="builder">
         <div className="builder__deck">
           {Array.from({ length: DECK_SIZE }, (_, i) => {
             const p = picks[i];

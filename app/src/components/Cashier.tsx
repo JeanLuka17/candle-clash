@@ -33,7 +33,7 @@ export function Cashier(p: Props) {
         : t("cash.faucet");
 
   return (
-    <section className="panel cashier">
+    <section className="panel cashier" data-tour="funds">
       <div className="panel__head">
         <h3>{t("cash.title")}</h3>
       </div>
@@ -76,7 +76,7 @@ export function Cashier(p: Props) {
           </button>
         )}
         {(funds.table ?? 0n) + funds.inTransit > 0n && (
-          <button className="btn btn--ghost" onClick={p.onCashOut} disabled={!!busy}>
+          <button className="btn btn--ghost" onClick={p.onCashOut} disabled={!!busy} data-tour="cashout">
             {busy === "cashout"
               ? t("cash.busy")
               : t("cash.cashOut", { amount: fmtUsdc((funds.table ?? 0n) + funds.inTransit) })}

@@ -451,6 +451,23 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
   README pide activar Devnet en escritorio y celular. Se mantienen un firmante / simulación / compute budget.
 - La wallet de prueba `8GanNX…` quedó como 4º jugador del ranking en devnet (0 V · 3 D).
 
+### Rama `feature/tutorial` (16 dic) — tutorial para jugadores nuevos (sin fusionar)
+
+Solo frontend, el programa no cambia. `app/src/components/Tutorial.tsx`:
+- 5 pasos (cUSDC mesa/wallet y faucet → sobre, rareza y poder → armar duelo LONG/SHORT → daño en el
+  duelo en vivo → Ranking y Retirar). Oscurece la página, resalta el elemento con `data-tour="…"` y pone
+  la tarjeta arriba o abajo de él (en celular, fija al borde contrario si el elemento es muy alto).
+  Si el elemento no existe (sin wallet, sin botón de retiro), la tarjeta queda centrada.
+- Se abre sola **una vez** (`localStorage` `candle-clash:tutorial-seen`, con try/catch) cuando el
+  jugador ya está en el juego, sin acción en curso (`busy === null`, o sea sin ventana de Phantom) y sin
+  duelo; si aparece un duelo, se cierra sola. "How to play" / "Cómo jugar" en el encabezado la reabre.
+- Es modal: mientras está abierta no se puede pulsar nada (así no dispara firmas). Cambia de pestaña
+  solo si no hay duelo en pantalla (LiveDuel guarda el estado en vivo) y al cerrar vuelve a la pestaña
+  de antes. Next / Back / Skip, Esc y flechas.
+- Textos EN/ES en `i18n.tsx` (`tour.*`). Probado con Chromium headless a 375, 430 y 1280 px con los
+  componentes reales y datos falsos: la tarjeta no tapa el elemento resaltado, sin errores de consola.
+- Falta: prueba del usuario en el preview con Phantom real; luego fusionar en `main`.
+
 ## Lecciones de devnet
 
 1. **SBPF v3 obligatorio.** Devnet (Agave 4.5.0) activó `disable_sbpf_v0_v1_v2_deployment`

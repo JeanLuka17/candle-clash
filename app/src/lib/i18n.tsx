@@ -18,6 +18,28 @@ const en = {
   "wallet.logout": "{addr} · log out",
   "common.close": "Close",
 
+  "tour.howTo": "How to play",
+  "tour.count": "{i} of {n}",
+  "tour.next": "Next",
+  "tour.back": "Back",
+  "tour.skip": "Skip",
+  "tour.done": "Let's play",
+  "tour.1.title": "Your cUSDC",
+  "tour.1.body":
+    "**Table** is what you play with: packs and stakes use it, with no popups. **Wallet** is what sits in Phantom. Out of cUSDC? **Get 100 test cUSDC** is free test money, not real.",
+  "tour.2.title": "Open a pack",
+  "tour.2.body":
+    "10 cUSDC for 3 cards. Each card is an asset with a rarity and a **power**: a Rare SOL ×1.80 multiplies its price move 1.8 times. Rarer cards hit harder.",
+  "tour.3.title": "Build a duel",
+  "tour.3.body":
+    "Pick 3 cards and call each one: **LONG** if you think the price goes up, **SHORT** if it goes down, over the next 60 s. Set your stake and face the bot.",
+  "tour.4.title": "The live duel",
+  "tour.4.body":
+    "Each card deals **damage = price move × direction × power**. A right call scores, a wrong one subtracts. After 60 s, the side with more points wins both stakes.",
+  "tour.5.title": "Ranking and Cash out",
+  "tour.5.body":
+    "**Ranking** lists every player by wins. When you are done, **Cash out** sends all your table cUSDC back to your Phantom wallet. Reopen this guide anytime with **How to play**.",
+
   "noPhantom.title": "You need Phantom",
   "noPhantom.body":
     "Install {phantom} and turn on test networks: Settings → Developer Settings → Testnet Mode → Solana Devnet. Then reload this page.",
@@ -251,6 +273,28 @@ const es: Record<Key, string> = {
   "session.until": "sesión hasta",
   "wallet.logout": "{addr} · salir",
   "common.close": "Cerrar",
+
+  "tour.howTo": "Cómo jugar",
+  "tour.count": "{i} de {n}",
+  "tour.next": "Siguiente",
+  "tour.back": "Atrás",
+  "tour.skip": "Saltar",
+  "tour.done": "A jugar",
+  "tour.1.title": "Tus cUSDC",
+  "tour.1.body":
+    "**Mesa** es con lo que juegas: los sobres y stakes salen de ahí, sin ventanas de Phantom. **Wallet** es lo que tienes en Phantom. ¿Sin cUSDC? **Pedir 100 cUSDC de prueba** te da dinero de prueba gratis, no real.",
+  "tour.2.title": "Abre un sobre",
+  "tour.2.body":
+    "10 cUSDC por 3 cartas. Cada carta es un activo con una rareza y un **poder**: una SOL Rara ×1,80 multiplica su movimiento de precio 1,8 veces. Las más raras pegan más fuerte.",
+  "tour.3.title": "Arma un duelo",
+  "tour.3.body":
+    "Elige 3 cartas y apuesta por cada una: **LONG** si crees que el precio sube, **SHORT** si baja, en los próximos 60 s. Pon tu stake y enfrenta al bot.",
+  "tour.4.title": "El duelo en vivo",
+  "tour.4.body":
+    "Cada carta hace **daño = movimiento del precio × dirección × poder**. Si aciertas suma, si fallas resta. A los 60 s, el lado con más puntos se lleva ambos stakes.",
+  "tour.5.title": "Ranking y Retirar",
+  "tour.5.body":
+    "El **Ranking** ordena a todos los jugadores por victorias. Cuando termines, **Retirar** devuelve todos tus cUSDC de la mesa a tu wallet de Phantom. Vuelve a ver esta guía con **Cómo jugar**.",
 
   "noPhantom.title": "Necesitas Phantom",
   "noPhantom.body":
