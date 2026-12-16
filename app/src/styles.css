@@ -1613,3 +1613,30 @@ a.btn {
     margin-top: 2px;
   }
 }
+
+/* -------------------------------------------------- hidden diagnostic page */
+.diag p {
+  overflow-wrap: anywhere;
+}
+.diag__buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0;
+}
+.diag__log {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.85rem;
+  word-break: break-word;
+}
+.diag__log .is-ok {
+  color: var(--long);
+}
+.diag__log .is-err {
+  color: var(--short);
+}
