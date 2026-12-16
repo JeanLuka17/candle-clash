@@ -6,10 +6,10 @@ resolution = true
 skip-lint = false
 
 [programs.devnet]
-candle_clash = "5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC"
+candle_clash = "3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6"
 
 [programs.localnet]
-candle_clash = "5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC"
+candle_clash = "3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6"
 
 [registry]
 url = "https://api.apr.dev"

@@ -9,11 +9,14 @@ use {
         duel::{bot_deck, pack_cards},
         instruction,
         oracle::{FEEDS, FEED_LAZER_IDS, MAX_PRICE_AGE_SECONDS},
-        settle_crank_rent, Arena, Card, DuelSlot, Pick, Player, ARENA_SEED, ASSET_BTC, ASSET_COUNT,
-        ASSET_ETH, ASSET_SOL, CRANK_FUNDED_DUELS, CRANK_ITERATIONS, CRANK_LEAD_S, DECK_SIZE,
-        DIRECTION_LONG, DIRECTION_SHORT, DUEL_DURATION_S, DUEL_PENDING_VRF, DUEL_RESOLVED,
-        DUEL_RUNNING, ER_SLOTS_PER_SEC, MAX_CARDS, NO_DUEL, PACK_PRICE, PLAYER_SEED, RARITY_COMMON,
-        SELL_PRICE_BY_RARITY, SETTLE_GRACE_S, STARTING_CHIPS, VRF_TIMEOUT_S, WINNER_A, WINNER_B, WINNER_TIE, WINNER_VOID,
+        settle_crank_rent, Arena, Card, DuelSlot, FaucetClaim, Pick, Player, ARENA_SEED, ASSET_BTC,
+        ASSET_COUNT, ASSET_ETH, ASSET_SOL, CRANK_FUNDED_DUELS, CRANK_ITERATIONS, CRANK_LEAD_S,
+        CUSDC, CUSDC_MINT, DECK_SIZE, DIRECTION_LONG, DIRECTION_SHORT, DUEL_DURATION_S,
+        DUEL_PENDING_VRF, DUEL_RESOLVED, DUEL_RUNNING, ER_SLOTS_PER_SEC, FAUCET_AMOUNT,
+        FAUCET_CLAIM_SEED, FAUCET_COOLDOWN_S, FAUCET_MAX_CLAIMS, FAUCET_SEED, MAX_CARDS, MAX_STAKE,
+        MIN_STAKE, NO_DUEL, PACK_PRICE, PLAYER_SEED, RARITY_COMMON, SELL_PRICE_BY_RARITY,
+        SETTLE_GRACE_S, STALE_DUEL_S, TABLE_VAULT_SEED, VRF_TIMEOUT_S, WINNER_A, WINNER_B,
+        WINNER_TIE, WINNER_VOID,
     },
     magicsvm::{MagicSVM, TransactionTarget},
     solana_address::{address, Address},
@@ -53,7 +56,9 @@ const PRICES: [i64; ASSET_COUNT] = [
 const ERR_INVALID_PRICE_FEED: u32 = 6001;
 const ERR_INVALID_PRICE_FEED_OWNER: u32 = 6002;
 const ERR_STALE_PRICE: u32 = 6006;
-const ERR_INSUFFICIENT_CHIPS: u32 = 6009;
+const ERR_INVALID_STAKE: u32 = 6008;
+const ERR_INSUFFICIENT_FUNDS: u32 = 6009;
+const ERR_RESERVE_TOO_LOW: u32 = 6014;
 const ERR_DUEL_NOT_RUNNING: u32 = 6016;
 const ERR_DUEL_NOT_FINISHED: u32 = 6017;
 const ERR_DUEL_NOT_PENDING: u32 = 6020;
@@ -66,6 +71,14 @@ const ERR_INVALID_SESSION_TOKEN: u32 = 6001;
 const ERR_SELL_DURING_DUEL: u32 = 6027;
 const ERR_INVALID_CARD: u32 = 6028;
 const ERR_TOO_FEW_CARDS: u32 = 6029;
+const ERR_NOT_TOKEN_DELEGATE: u32 = 6030;
+const ERR_INSUFFICIENT_ALLOWANCE: u32 = 6031;
+const ERR_INVALID_TOKEN_ACCOUNT: u32 = 6032;
+const ERR_FAUCET_LIMIT: u32 = 6033;
+const ERR_FAUCET_COOLDOWN: u32 = 6034;
+const ERR_FAUCET_EMPTY: u32 = 6035;
+const ERR_DUEL_NOT_STALE: u32 = 6036;
+const ERR_NOTHING_OWED: u32 = 6037;
 
 fn program_id() -> Address {
     program_id_from_idl(env!("CARGO_MANIFEST_DIR"), "candle_clash.json")
@@ -422,7 +435,7 @@ fn init_player_creates_player_with_starter_cards() {
     assert!(account.data.len() < 10_240, "must stay committable");
     let p = Player::try_deserialize(&mut account.data.as_slice()).expect("decode player");
     assert_eq!(as_address(p.authority), user.pubkey());
-    assert_eq!(p.chips, STARTING_CHIPS);
+    assert_eq!(p.owed, 0);
     assert_eq!(p.card_count, 3);
     assert_eq!(
         p.cards[0],
@@ -452,7 +465,7 @@ fn init_player_creates_player_with_starter_cards() {
     assert_eq!((p.wins, p.losses, p.duels_played), (0, 0, 0));
     assert!(!p.pending_pack);
 
-    // Second init must fail (account already exists), so chips can't be re-minted.
+    // Second init must fail (account already exists), so starter cards can't be re-minted.
     let tx = sign_tx(
         &[&user],
         &[ix()],
@@ -461,6 +474,190 @@ fn init_player_creates_player_with_starter_cards() {
     assert!(svm
         .send_transaction_to(TransactionTarget::Base, tx)
         .is_err());
+}
+
+// ------------------------------------------------------------------ cUSDC on both layers
+
+const TOKEN_PROGRAM_ID: Address = address!("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const ATA_PROGRAM_ID: Address = address!("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+const ESPL_PROGRAM_ID: Address = address!("SPLxh1LVZzEkX99H6rqYizhytLWPZVV296zyYDPagv2");
+/// The bot's bankroll in the table vault.
+const VAULT_FUNDS: u64 = 10_000 * CUSDC;
+/// What a player puts on the table in most tests (one faucet claim).
+const TABLE: u64 = 100 * CUSDC;
+/// A typical stake: 10 chips of the chips edition.
+const STAKE: u64 = CUSDC;
+
+fn mint() -> Address {
+    as_address(CUSDC_MINT)
+}
+
+fn ata(owner: &Address) -> Address {
+    pda(
+        &[owner.as_ref(), TOKEN_PROGRAM_ID.as_ref(), mint().as_ref()],
+        &ATA_PROGRAM_ID,
+    )
+}
+
+fn table_vault() -> Address {
+    pda(&[TABLE_VAULT_SEED], &program_id())
+}
+
+fn faucet() -> Address {
+    pda(&[FAUCET_SEED], &program_id())
+}
+
+fn stock(owner: Address, data: Vec<u8>) -> solana_account::Account {
+    solana_account::Account {
+        lamports: 10_000_000,
+        data,
+        owner,
+        executable: false,
+        rent_epoch: 0,
+    }
+}
+
+/// SPL Mint: authority set, 6 decimals, initialized, no freeze authority.
+fn mint_data(authority: &Address) -> Vec<u8> {
+    let mut d = vec![0u8; 82];
+    d[0..4].copy_from_slice(&1u32.to_le_bytes());
+    d[4..36].copy_from_slice(authority.as_ref());
+    d[44] = 6;
+    d[45] = 1;
+    d
+}
+
+/// SPL token account: no delegate, initialized.
+fn token_account_data(owner: &Address, amount: u64) -> Vec<u8> {
+    let mut d = vec![0u8; 165];
+    d[0..32].copy_from_slice(mint().as_ref());
+    d[32..64].copy_from_slice(owner.as_ref());
+    d[64..72].copy_from_slice(&amount.to_le_bytes());
+    d[108] = 1;
+    d
+}
+
+fn set_mint(svm: &mut MagicSVM, authority: &Address) {
+    svm.set_account(mint(), stock(TOKEN_PROGRAM_ID, mint_data(authority)))
+        .unwrap();
+}
+
+/// A plain base-layer token account at `owner`'s ATA.
+fn set_base_tokens(svm: &mut MagicSVM, owner: &Address, amount: u64) -> Address {
+    let a = ata(owner);
+    svm.set_account(
+        a,
+        stock(TOKEN_PROGRAM_ID, token_account_data(owner, amount)),
+    )
+    .unwrap();
+    a
+}
+
+/// What `delegateSpl` leaves behind: `owner`'s eATA holding `amount`, delegated,
+/// so MagicSVM projects it onto the ER as a writable token account at the ATA.
+fn put_on_table(svm: &mut MagicSVM, owner: &Address, amount: u64) -> Address {
+    let (eata, bump) =
+        Address::find_program_address(&[owner.as_ref(), mint().as_ref()], &ESPL_PROGRAM_ID);
+    let mut data = Vec::with_capacity(73);
+    data.extend_from_slice(owner.as_ref());
+    data.extend_from_slice(mint().as_ref());
+    data.extend_from_slice(&amount.to_le_bytes());
+    data.push(bump);
+    svm.set_account(eata, stock(ESPL_PROGRAM_ID, data)).unwrap();
+    svm.delegate_account(eata).expect("delegate eATA");
+    ata(owner)
+}
+
+fn token_field(svm: &MagicSVM, target: TransactionTarget, owner: &Address, at: usize) -> [u8; 8] {
+    let acc = svm
+        .get_account_for(target, &ata(owner))
+        .expect("token account");
+    assert_eq!(acc.owner, TOKEN_PROGRAM_ID);
+    acc.data[at..at + 8].try_into().unwrap()
+}
+
+fn er_balance(svm: &MagicSVM, owner: &Address) -> u64 {
+    u64::from_le_bytes(token_field(svm, TransactionTarget::Ephemeral, owner, 64))
+}
+
+fn base_balance(svm: &MagicSVM, owner: &Address) -> u64 {
+    u64::from_le_bytes(token_field(svm, TransactionTarget::Base, owner, 64))
+}
+
+fn er_allowance(svm: &MagicSVM, owner: &Address) -> u64 {
+    u64::from_le_bytes(token_field(svm, TransactionTarget::Ephemeral, owner, 121))
+}
+
+fn vault_balance(svm: &MagicSVM) -> u64 {
+    er_balance(svm, &table_vault())
+}
+
+/// SPL Token `Approve` (wallet-signed, on the ER).
+fn approve_ix(owner: &Address, delegate: &Address, amount: u64) -> Instruction {
+    let mut data = vec![4u8];
+    data.extend_from_slice(&amount.to_le_bytes());
+    Instruction {
+        program_id: TOKEN_PROGRAM_ID,
+        accounts: vec![
+            AccountMeta::new(ata(owner), false),
+            AccountMeta::new_readonly(*delegate, false),
+            AccountMeta::new_readonly(*owner, true),
+        ],
+        data,
+    }
+}
+
+/// SPL Token `Revoke`.
+fn revoke_ix(owner: &Address) -> Instruction {
+    Instruction {
+        program_id: TOKEN_PROGRAM_ID,
+        accounts: vec![
+            AccountMeta::new(ata(owner), false),
+            AccountMeta::new_readonly(*owner, true),
+        ],
+        data: vec![5u8],
+    }
+}
+
+/// SPL Token `Transfer` signed by `authority` (owner or delegate).
+fn spl_transfer_ix(from: &Address, to: &Address, authority: &Address, amount: u64) -> Instruction {
+    let mut data = vec![3u8];
+    data.extend_from_slice(&amount.to_le_bytes());
+    Instruction {
+        program_id: TOKEN_PROGRAM_ID,
+        accounts: vec![
+            AccountMeta::new(*from, false),
+            AccountMeta::new(*to, false),
+            AccountMeta::new_readonly(*authority, true),
+        ],
+        data,
+    }
+}
+
+fn vault_accounts() -> accounts::TableVault {
+    accounts::TableVault {
+        vault_ata: as_pubkey(&ata(&table_vault())),
+        table_vault: as_pubkey(&table_vault()),
+        token_program: as_pubkey(&TOKEN_PROGRAM_ID),
+    }
+}
+
+#[test]
+fn cusdc_addresses_match_the_program() {
+    assert_eq!(
+        as_address(candle_clash::table_vault_address()),
+        table_vault()
+    );
+    assert_eq!(
+        as_address(candle_clash::vault_ata_address()),
+        ata(&table_vault())
+    );
+    assert_eq!(as_address(candle_clash::faucet_address()), faucet());
+    let user = Keypair::new().pubkey();
+    assert_eq!(
+        as_address(candle_clash::ata_address(&as_pubkey(&user))),
+        ata(&user)
+    );
 }
 
 // ------------------------------------------------- duels: VRF bot deck + crank settle
@@ -473,8 +670,6 @@ const EPHEMERAL_VAULT_ID: Address = address!("MagicVau1t999999999999999999999999
 const MAGIC_PROGRAM_ID: Address = address!("Magic11111111111111111111111111111111111111");
 const HYDRA_TRIGGER: u8 = 1;
 
-const BOT_RESERVE: u64 = 1_000_000;
-const STAKE: u64 = 100;
 /// Pinned VRF output; distinct bytes so every chunk matters.
 const RANDOMNESS: [u8; 32] = [
     42, 7, 199, 3, 88, 150, 61, 12, 240, 5, 77, 33, 190, 101, 9, 64, 18, 222, 140, 56, 97, 2, 173,
@@ -524,9 +719,15 @@ struct World {
 }
 
 /// Feeds live on the ER, Arena + Player created on base and delegated,
-/// Hydra loaded. The VRF randomness is pinned so bot decks / packs are known.
+/// Hydra loaded, the table vault holds VAULT_FUNDS and the player has TABLE
+/// cUSDC on the ER. The VRF randomness is pinned so bot decks / packs are known.
 fn duel_world() -> World {
+    duel_world_with(VAULT_FUNDS, TABLE)
+}
+
+fn duel_world_with(vault_funds: u64, table: u64) -> World {
     let (mut svm, admin) = setup();
+    set_mint(&mut svm, &admin.pubkey());
     svm.add_program_from_file(HYDRA_EPHEMERAL_ID, fixture("hydra_ephemeral.so"))
         .unwrap();
     svm.add_program_from_file(as_address(session_keys::ID), fixture("session-keys.so"))
@@ -539,9 +740,7 @@ fn duel_world() -> World {
     let player = player_address(&user.pubkey());
 
     let init_arena = client_ix(
-        instruction::InitArena {
-            bot_reserve: BOT_RESERVE,
-        },
+        instruction::InitArena {},
         accounts::InitArena {
             authority: as_pubkey(&admin.pubkey()),
             arena: as_pubkey(&arena),
@@ -574,6 +773,24 @@ fn duel_world() -> World {
         "init + delegate arena",
     );
 
+    join_base(&mut svm, &user);
+    for account in [arena, player] {
+        assert_eq!(
+            svm.get_account_for(TransactionTarget::Base, &account)
+                .unwrap()
+                .owner,
+            DELEGATION_PROGRAM_ID
+        );
+    }
+    put_on_table(&mut svm, &table_vault(), vault_funds);
+    put_on_table(&mut svm, &user.pubkey(), table);
+    World { svm, admin, user }
+}
+
+/// `init_player` + `delegate_player` on base, as the app's single entry transaction does.
+fn join_base(svm: &mut MagicSVM, user: &Keypair) {
+    let validator = svm.validator_identity();
+    let player = player_address(&user.pubkey());
     let init_player = client_ix(
         instruction::InitPlayer {},
         accounts::InitPlayer {
@@ -601,21 +818,18 @@ fn duel_world() -> World {
         validator,
     );
     send_ixs(
-        &mut svm,
+        svm,
         TransactionTarget::Base,
-        &[&user],
+        &[user],
         vec![init_player, delegate_player],
         "init + delegate player",
     );
-    for account in [arena, player] {
-        assert_eq!(
-            svm.get_account_for(TransactionTarget::Base, &account)
-                .unwrap()
-                .owner,
-            DELEGATION_PROGRAM_ID
-        );
-    }
-    World { svm, admin, user }
+}
+
+/// A second player joins and puts TABLE cUSDC on the table.
+fn join(w: &mut World, user: &Keypair) {
+    join_base(&mut w.svm, user);
+    put_on_table(&mut w.svm, &user.pubkey(), TABLE);
 }
 
 fn start_ix(user: &Address, picks: [Pick; DECK_SIZE], stake: u64) -> Instruction {
@@ -628,6 +842,8 @@ fn start_ix(user: &Address, picks: [Pick; DECK_SIZE], stake: u64) -> Instruction
             player: as_pubkey(&player_address(user)),
             arena: as_pubkey(&arena_address()),
             oracle_queue: as_pubkey(&EPHEMERAL_QUEUE),
+            player_ata: as_pubkey(&ata(user)),
+            vault: vault_accounts(),
             program_identity: program_identity(),
             vrf_program: as_pubkey(&VRF_PROGRAM_ID),
             slot_hashes: as_pubkey(&SLOT_HASHES),
@@ -644,6 +860,8 @@ fn settle_ix(payer: &Address, user: &Address, slot: u8) -> Instruction {
             player: as_pubkey(&player_address(user)),
             arena: as_pubkey(&arena_address()),
             feeds: feeds_accounts(canonical_feeds()),
+            player_ata: as_pubkey(&ata(user)),
+            vault: vault_accounts(),
         },
     )
 }
@@ -657,6 +875,8 @@ fn crank_settle_ix(user: &Address, slot: u8) -> Instruction {
             arena: as_pubkey(&arena_address()),
             feeds: feeds_accounts(canonical_feeds()),
             instructions_sysvar: Instructions::id(),
+            player_ata: as_pubkey(&ata(user)),
+            vault: vault_accounts(),
         },
     )
 }
@@ -857,9 +1077,11 @@ fn duel_starts_only_when_vrf_callback_arrives() {
         [ASSET_SOL, ASSET_BTC, ASSET_ETH]
     );
     let p = er_player(&w.svm, &user);
-    assert_eq!(p.chips, STARTING_CHIPS - STAKE);
     assert_eq!(p.active_slot, slot);
-    assert_eq!(er_arena(&w.svm).bot_reserve, BOT_RESERVE - STAKE);
+    // The stake moved into the vault, which now owes this duel at most 2 x stake.
+    assert_eq!(er_balance(&w.svm, &user), TABLE - STAKE);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS + STAKE);
+    assert_eq!(er_arena(&w.svm).committed, 2 * STAKE);
 
     // Prices move while waiting for randomness: start prices come from the callback.
     let mut later = PRICES;
@@ -940,6 +1162,8 @@ fn pending_duel_refunds_after_vrf_timeout_and_late_callback_fails() {
                 session_token: None,
                 player: as_pubkey(&player_address(&user)),
                 arena: as_pubkey(&arena_address()),
+                player_ata: as_pubkey(&ata(&user)),
+                vault: vault_accounts(),
             },
         )
     };
@@ -955,9 +1179,10 @@ fn pending_duel_refunds_after_vrf_timeout_and_late_callback_fails() {
     send_ok(&mut w.svm, TransactionTarget::Ephemeral, &w.user, cancel());
 
     let p = er_player(&w.svm, &user);
-    assert_eq!(p.chips, STARTING_CHIPS);
     assert_eq!(p.active_slot, NO_DUEL);
-    assert_eq!(er_arena(&w.svm).bot_reserve, BOT_RESERVE);
+    assert_eq!(er_balance(&w.svm, &user), TABLE);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
+    assert_eq!(er_arena(&w.svm).committed, 0);
     let d = er_arena(&w.svm).duels[slot as usize];
     assert_eq!((d.status, d.winner), (DUEL_RESOLVED, WINNER_VOID));
 
@@ -970,7 +1195,7 @@ fn pending_duel_refunds_after_vrf_timeout_and_late_callback_fails() {
         err.contains(&format!("Custom({ERR_DUEL_NOT_PENDING})")),
         "{err}"
     );
-    assert_eq!(er_player(&w.svm, &user).chips, STARTING_CHIPS);
+    assert_eq!(er_balance(&w.svm, &user), TABLE);
 }
 
 // ------------------------------------------------------------- scoring (via crank)
@@ -987,10 +1212,12 @@ fn duel_won_pays_double_stake() {
     assert_eq!((resolved.score_a, resolved.score_b), (a, b));
     assert_eq!(resolved.winner, WINNER_A);
     let p = er_player(&w.svm, &w.user.pubkey());
-    assert_eq!(p.chips, STARTING_CHIPS + STAKE);
     assert_eq!((p.wins, p.losses, p.duels_played), (1, 0, 1));
     assert_eq!(p.active_slot, NO_DUEL);
-    assert_eq!(er_arena(&w.svm).bot_reserve, BOT_RESERVE - STAKE);
+    // Paid 2 x stake in real tokens: the player is up one stake, the vault down one.
+    assert_eq!(er_balance(&w.svm, &w.user.pubkey()), TABLE + STAKE);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS - STAKE);
+    assert_eq!(er_arena(&w.svm).committed, 0);
 
     // Manual settle after the crank: already resolved.
     let ix = settle_ix(&w.admin.pubkey(), &w.user.pubkey(), slot);
@@ -1004,7 +1231,7 @@ fn duel_won_pays_double_stake() {
 }
 
 #[test]
-fn duel_lost_pays_bot_reserve() {
+fn duel_lost_keeps_the_stake_in_the_vault() {
     let mut w = duel_world();
     let (slot, duel, at) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
     let (end, a, b) = find_end_prices(&duel, |a, b, _| a < b);
@@ -1014,9 +1241,10 @@ fn duel_lost_pays_bot_reserve() {
     assert_eq!((resolved.score_a, resolved.score_b), (a, b));
     assert_eq!(resolved.winner, WINNER_B);
     let p = er_player(&w.svm, &w.user.pubkey());
-    assert_eq!(p.chips, STARTING_CHIPS - STAKE);
     assert_eq!((p.wins, p.losses, p.duels_played), (0, 1, 1));
-    assert_eq!(er_arena(&w.svm).bot_reserve, BOT_RESERVE + STAKE);
+    assert_eq!(er_balance(&w.svm, &w.user.pubkey()), TABLE - STAKE);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS + STAKE);
+    assert_eq!(er_arena(&w.svm).committed, 0);
 }
 
 #[test]
@@ -1029,9 +1257,9 @@ fn duel_tie_refunds_stake() {
     assert_eq!((resolved.score_a, resolved.score_b), (0, 0));
     assert_eq!(resolved.winner, WINNER_TIE);
     let p = er_player(&w.svm, &w.user.pubkey());
-    assert_eq!(p.chips, STARTING_CHIPS);
     assert_eq!((p.wins, p.losses, p.duels_played), (0, 0, 1));
-    assert_eq!(er_arena(&w.svm).bot_reserve, BOT_RESERVE);
+    assert_eq!(er_balance(&w.svm, &w.user.pubkey()), TABLE);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
 }
 
 #[test]
@@ -1050,7 +1278,10 @@ fn sub_bps_moves_still_score() {
     finish_by_crank(&mut w, slot, &duel, at, end);
 
     let resolved = er_arena(&w.svm).duels[slot as usize];
-    assert!(resolved.score_a > 0, "three LONG cards on a rise must score");
+    assert!(
+        resolved.score_a > 0,
+        "three LONG cards on a rise must score"
+    );
     assert_ne!(resolved.score_b, 0, "the bot's cards must score too");
     assert_eq!((resolved.score_a, resolved.score_b), (a, b));
     assert_ne!(resolved.winner, WINNER_TIE);
@@ -1072,30 +1303,64 @@ fn short_wins_when_price_falls() {
     assert!(resolved.score_a > 0, "SHORT must score positive on a drop");
     assert_eq!((resolved.score_a, resolved.score_b), (a, b));
     assert_eq!(resolved.winner, WINNER_A);
-    assert_eq!(
-        er_player(&w.svm, &w.user.pubkey()).chips,
-        STARTING_CHIPS + STAKE
-    );
+    assert_eq!(er_balance(&w.svm, &w.user.pubkey()), TABLE + STAKE);
 }
 
 #[test]
-fn stake_above_chips_fails() {
-    let mut w = duel_world();
-    let ix = start_ix(
-        &w.user.pubkey(),
-        picks([DIRECTION_LONG; 3]),
-        STARTING_CHIPS + 1,
-    );
+fn stake_must_be_in_range_and_on_the_table() {
+    let mut w = duel_world_with(VAULT_FUNDS, 5 * CUSDC);
+    let user = w.user.pubkey();
+    for stake in [0, MIN_STAKE - 1, MAX_STAKE + 1] {
+        let ix = start_ix(&user, picks([DIRECTION_LONG; 3]), stake);
+        send_err(
+            &mut w.svm,
+            TransactionTarget::Ephemeral,
+            &w.user,
+            ix,
+            ERR_INVALID_STAKE,
+        );
+    }
+    // In range, but more than the 5 cUSDC on the table.
+    let ix = start_ix(&user, picks([DIRECTION_LONG; 3]), 6 * CUSDC);
     send_err(
         &mut w.svm,
         TransactionTarget::Ephemeral,
         &w.user,
         ix,
-        ERR_INSUFFICIENT_CHIPS,
+        ERR_INSUFFICIENT_FUNDS,
     );
-    let p = er_player(&w.svm, &w.user.pubkey());
-    assert_eq!(p.chips, STARTING_CHIPS);
+    let p = er_player(&w.svm, &user);
     assert_eq!(p.active_slot, NO_DUEL);
+    assert_eq!(er_balance(&w.svm, &user), 5 * CUSDC);
+    assert_eq!(er_arena(&w.svm).committed, 0);
+    // The whole table is a valid stake.
+    request(&mut w, [DIRECTION_LONG; 3], 5 * CUSDC);
+    assert_eq!(er_balance(&w.svm, &user), 0);
+}
+
+#[test]
+fn vault_must_cover_every_running_duel() {
+    // 3 cUSDC in the vault: a 1-cUSDC duel is covered (3 + 1 >= 2), but a
+    // second player's 3-cUSDC duel would leave 2 x 1 + 2 x 3 = 8 > 3 + 1 + 3 promised.
+    let mut w = duel_world_with(3 * CUSDC, TABLE);
+    request(&mut w, [DIRECTION_LONG; 3], CUSDC);
+    let other = Keypair::new();
+    w.svm.airdrop(&other.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    join(&mut w, &other);
+    let ix = start_ix(&other.pubkey(), picks([DIRECTION_LONG; 3]), 3 * CUSDC);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &other,
+        ix,
+        ERR_RESERVE_TOO_LOW,
+    );
+    assert_eq!(er_balance(&w.svm, &other.pubkey()), TABLE);
+    assert_eq!(er_arena(&w.svm).committed, 2 * CUSDC);
+    // A smaller stake still fits: 3 + 1 + 1 >= 2 + 2.
+    let ix = start_ix(&other.pubkey(), picks([DIRECTION_LONG; 3]), CUSDC);
+    send_ok(&mut w.svm, TransactionTarget::Ephemeral, &other, ix);
+    assert_eq!(er_arena(&w.svm).committed, 4 * CUSDC);
 }
 
 // ------------------------------------------------------------- 3) crank settlement
@@ -1150,7 +1415,8 @@ fn crank_settles_only_at_end_and_only_through_hydra() {
     w.svm.warp_to_slot(er_slot(&w.svm) + 20);
     update_feeds_on_er(&mut w.svm, &w.admin, duel.start_price);
     try_er(&mut w.svm, &w.admin, &run).expect("post-settle run is a no-op");
-    assert_eq!(er_player(&w.svm, &user).chips, STARTING_CHIPS);
+    assert_eq!(er_balance(&w.svm, &user), TABLE);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
 }
 
 #[test]
@@ -1180,10 +1446,11 @@ fn settle_after_grace_is_void_and_refunds() {
     let d = er_arena(&w.svm).duels[slot as usize];
     assert_eq!((d.status, d.winner), (DUEL_RESOLVED, WINNER_VOID));
     let p = er_player(&w.svm, &w.user.pubkey());
-    assert_eq!(p.chips, STARTING_CHIPS);
     assert_eq!((p.wins, p.losses, p.duels_played), (0, 0, 0));
     assert_eq!(p.active_slot, NO_DUEL);
-    assert_eq!(er_arena(&w.svm).bot_reserve, BOT_RESERVE);
+    assert_eq!(er_balance(&w.svm, &w.user.pubkey()), TABLE);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
+    assert_eq!(er_arena(&w.svm).committed, 0);
 }
 
 #[test]
@@ -1217,6 +1484,8 @@ fn open_pack_ix(user: &Address) -> Instruction {
             session_token: None,
             player: as_pubkey(&player_address(user)),
             oracle_queue: as_pubkey(&EPHEMERAL_QUEUE),
+            player_ata: as_pubkey(&ata(user)),
+            vault: vault_accounts(),
             program_identity: program_identity(),
             vrf_program: as_pubkey(&VRF_PROGRAM_ID),
             slot_hashes: as_pubkey(&SLOT_HASHES),
@@ -1233,6 +1502,9 @@ fn cancel_pack_ix(user: &Address) -> Instruction {
             authority: as_pubkey(user),
             session_token: None,
             player: as_pubkey(&player_address(user)),
+            arena: as_pubkey(&arena_address()),
+            player_ata: as_pubkey(&ata(user)),
+            vault: vault_accounts(),
         },
     )
 }
@@ -1261,7 +1533,8 @@ fn open_pack_adds_three_vrf_cards() {
     );
 
     let p = er_player(&w.svm, &user);
-    assert_eq!(p.chips, STARTING_CHIPS - PACK_PRICE);
+    assert_eq!(er_balance(&w.svm, &user), TABLE - PACK_PRICE);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS + PACK_PRICE);
     assert!(p.pending_pack);
     assert_eq!(p.card_count, 3, "no cards before the callback");
 
@@ -1305,26 +1578,25 @@ fn collection_is_capped_at_sixteen_cards() {
     );
     let p = er_player(&w.svm, &user);
     assert_eq!(
-        p.chips,
-        STARTING_CHIPS - 4 * PACK_PRICE,
+        er_balance(&w.svm, &user),
+        TABLE - 4 * PACK_PRICE,
         "no charge for a refused pack"
     );
     assert!(p.card_count as usize <= MAX_CARDS);
 }
 
 #[test]
-fn open_pack_needs_chips() {
-    let mut w = duel_world();
+fn open_pack_needs_cusdc_on_the_table() {
+    let mut w = duel_world_with(VAULT_FUNDS, PACK_PRICE - 1);
     let user = w.user.pubkey();
-    // Lock almost every chip in a duel, leaving fewer than PACK_PRICE.
-    request(&mut w, [DIRECTION_LONG; 3], STARTING_CHIPS - PACK_PRICE + 1);
     send_err(
         &mut w.svm,
         TransactionTarget::Ephemeral,
         &w.user,
         open_pack_ix(&user),
-        ERR_INSUFFICIENT_CHIPS,
+        ERR_INSUFFICIENT_FUNDS,
     );
+    assert!(!er_player(&w.svm, &user).pending_pack);
 }
 
 #[test]
@@ -1353,7 +1625,8 @@ fn pack_refund_after_timeout_and_late_callback_fails() {
         cancel_pack_ix(&user),
     );
     let p = er_player(&w.svm, &user);
-    assert_eq!(p.chips, STARTING_CHIPS);
+    assert_eq!(er_balance(&w.svm, &user), TABLE);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
     assert!(!p.pending_pack);
 
     let results = fulfill_vrf(&mut w.svm);
@@ -1431,12 +1704,28 @@ fn via_session(mut ix: Instruction, session: &Address, token: &Address) -> Instr
     ix
 }
 
+/// The bounded SPL allowance the app gives a session key (its whole table, at most 100 cUSDC).
+const ALLOWANCE: u64 = 50 * CUSDC;
+
+/// The wallet approves `session` as SPL delegate of its token account, on the ER.
+fn authorize(w: &mut World, session: &Address, amount: u64) {
+    let user = w.user.pubkey();
+    send_ixs(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &[&w.user],
+        vec![approve_ix(&user, session, amount)],
+        "approve session key",
+    );
+}
+
 #[test]
 fn session_key_opens_pack_and_starts_duel_without_wallet() {
     let mut w = duel_world();
     let user = w.user.pubkey();
     let session = Keypair::new();
     let token = create_session(&mut w, &session, 3600);
+    authorize(&mut w, &session.pubkey(), ALLOWANCE);
 
     send_ok(
         &mut w.svm,
@@ -1463,10 +1752,9 @@ fn session_key_opens_pack_and_starts_duel_without_wallet() {
     let duel = er_arena(&w.svm).duels[ret[0] as usize];
     assert_eq!(duel.status, DUEL_RUNNING);
     assert_eq!(duel.player_a, as_pubkey(&user));
-    assert_eq!(
-        er_player(&w.svm, &user).chips,
-        STARTING_CHIPS - PACK_PRICE - STAKE
-    );
+    assert_eq!(er_balance(&w.svm, &user), TABLE - PACK_PRICE - STAKE);
+    // The session spent from its allowance, never more.
+    assert_eq!(er_allowance(&w.svm, &user), ALLOWANCE - PACK_PRICE - STAKE);
 }
 
 #[test]
@@ -1484,7 +1772,7 @@ fn stranger_without_session_is_rejected() {
         ix,
         ERR_UNAUTHORIZED,
     );
-    assert_eq!(er_player(&w.svm, &user).chips, STARTING_CHIPS);
+    assert_eq!(er_balance(&w.svm, &user), TABLE);
 }
 
 #[test]
@@ -1502,7 +1790,7 @@ fn expired_session_is_rejected() {
         via_session(open_pack_ix(&user), &session.pubkey(), &token),
         ERR_INVALID_SESSION_TOKEN,
     );
-    assert_eq!(er_player(&w.svm, &user).chips, STARTING_CHIPS);
+    assert_eq!(er_balance(&w.svm, &user), TABLE);
 }
 
 #[test]
@@ -1524,7 +1812,339 @@ fn session_of_another_wallet_cannot_touch_this_player() {
         via_session(open_pack_ix(&victim), &session.pubkey(), &token),
         ERR_INVALID_SESSION_TOKEN,
     );
-    assert_eq!(er_player(&w.svm, &victim).chips, STARTING_CHIPS);
+    assert_eq!(er_balance(&w.svm, &victim), TABLE);
+}
+
+#[test]
+fn a_session_key_needs_an_explicit_token_allowance() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    let session = Keypair::new();
+    let token = create_session(&mut w, &session, 3600);
+    let pack = || via_session(open_pack_ix(&user), &session.pubkey(), &token);
+
+    // A valid session alone cannot spend the player's tokens.
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        pack(),
+        ERR_NOT_TOKEN_DELEGATE,
+    );
+
+    // An allowance below the price is not enough either.
+    authorize(&mut w, &session.pubkey(), PACK_PRICE - 1);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        pack(),
+        ERR_INSUFFICIENT_ALLOWANCE,
+    );
+
+    // Exactly the price: one pack, then the allowance is spent.
+    authorize(&mut w, &session.pubkey(), PACK_PRICE);
+    send_ok(&mut w.svm, TransactionTarget::Ephemeral, &session, pack());
+    fulfill_vrf(&mut w.svm)[0].clone().expect("pack callback");
+    assert_eq!(er_allowance(&w.svm, &user), 0);
+    let duel = via_session(
+        start_ix(&user, picks([DIRECTION_LONG; 3]), STAKE),
+        &session.pubkey(),
+        &token,
+    );
+    // SPL Token drops the delegate once the allowance reaches 0.
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        duel,
+        ERR_NOT_TOKEN_DELEGATE,
+    );
+
+    // Revoked: refused again; the wallet itself still plays without any allowance.
+    authorize(&mut w, &session.pubkey(), ALLOWANCE);
+    send_ixs(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &[&w.user],
+        vec![revoke_ix(&user)],
+        "revoke",
+    );
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        pack(),
+        ERR_NOT_TOKEN_DELEGATE,
+    );
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        open_pack_ix(&user),
+    );
+    assert_eq!(er_balance(&w.svm, &user), TABLE - 2 * PACK_PRICE);
+}
+
+#[test]
+fn a_leaked_session_key_can_move_at_most_its_allowance() {
+    // The SPL delegate can bypass the program: the allowance is the real bound.
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    let session = Keypair::new();
+    w.svm.airdrop(&session.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    authorize(&mut w, &session.pubkey(), 5 * CUSDC);
+    let thief = Keypair::new().pubkey();
+    put_on_table(&mut w.svm, &thief, 0);
+    let steal = |amount| spl_transfer_ix(&ata(&user), &ata(&thief), &session.pubkey(), amount);
+    assert!(try_er(&mut w.svm, &session, &[steal(6 * CUSDC)]).is_err());
+    try_er(&mut w.svm, &session, &[steal(5 * CUSDC)]).expect("within the allowance");
+    assert!(try_er(&mut w.svm, &session, &[steal(1)]).is_err());
+    assert_eq!(er_balance(&w.svm, &user), TABLE - 5 * CUSDC);
+}
+
+// ------------------------------------------------------------------ faucet (base)
+
+fn claim_faucet_ix(wallet: &Address) -> Instruction {
+    client_ix(
+        instruction::ClaimFaucet {},
+        accounts::ClaimFaucet {
+            wallet: as_pubkey(wallet),
+            faucet_claim: as_pubkey(&pda(&[FAUCET_CLAIM_SEED, wallet.as_ref()], &program_id())),
+            faucet: as_pubkey(&faucet()),
+            faucet_ata: as_pubkey(&ata(&faucet())),
+            wallet_ata: as_pubkey(&ata(wallet)),
+            token_program: as_pubkey(&TOKEN_PROGRAM_ID),
+            system_program: anchor_lang::system_program::ID,
+        },
+    )
+}
+
+fn faucet_world(funds: u64) -> (MagicSVM, Keypair) {
+    let (mut svm, admin) = setup();
+    set_mint(&mut svm, &admin.pubkey());
+    set_base_tokens(&mut svm, &faucet(), funds);
+    let user = Keypair::new();
+    svm.airdrop(&user.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    set_base_tokens(&mut svm, &user.pubkey(), 0);
+    (svm, user)
+}
+
+#[test]
+fn faucet_pays_three_times_per_wallet_ten_minutes_apart() {
+    let (mut svm, user) = faucet_world(1_000 * CUSDC);
+    let wallet = user.pubkey();
+    send_ok(
+        &mut svm,
+        TransactionTarget::Base,
+        &user,
+        claim_faucet_ix(&wallet),
+    );
+    assert_eq!(base_balance(&svm, &wallet), FAUCET_AMOUNT);
+    assert_eq!(FAUCET_AMOUNT, 100 * CUSDC);
+
+    send_err(
+        &mut svm,
+        TransactionTarget::Base,
+        &user,
+        claim_faucet_ix(&wallet),
+        ERR_FAUCET_COOLDOWN,
+    );
+    warp_clock(&mut svm, FAUCET_COOLDOWN_S - 1);
+    send_err(
+        &mut svm,
+        TransactionTarget::Base,
+        &user,
+        claim_faucet_ix(&wallet),
+        ERR_FAUCET_COOLDOWN,
+    );
+    for _ in 1..FAUCET_MAX_CLAIMS {
+        warp_clock(&mut svm, FAUCET_COOLDOWN_S);
+        send_ok(
+            &mut svm,
+            TransactionTarget::Base,
+            &user,
+            claim_faucet_ix(&wallet),
+        );
+    }
+    assert_eq!(base_balance(&svm, &wallet), 3 * FAUCET_AMOUNT);
+    warp_clock(&mut svm, FAUCET_COOLDOWN_S);
+    send_err(
+        &mut svm,
+        TransactionTarget::Base,
+        &user,
+        claim_faucet_ix(&wallet),
+        ERR_FAUCET_LIMIT,
+    );
+
+    let acc = svm
+        .get_account_for(
+            TransactionTarget::Base,
+            &pda(&[FAUCET_CLAIM_SEED, wallet.as_ref()], &program_id()),
+        )
+        .unwrap();
+    let claim = FaucetClaim::try_deserialize(&mut acc.data.as_slice()).unwrap();
+    assert_eq!(claim.claims, FAUCET_MAX_CLAIMS);
+    assert_eq!(
+        base_balance(&svm, &faucet()),
+        1_000 * CUSDC - 3 * FAUCET_AMOUNT
+    );
+
+    // Another wallet has its own limit.
+    let other = Keypair::new();
+    svm.airdrop(&other.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    set_base_tokens(&mut svm, &other.pubkey(), 0);
+    send_ok(
+        &mut svm,
+        TransactionTarget::Base,
+        &other,
+        claim_faucet_ix(&other.pubkey()),
+    );
+}
+
+#[test]
+fn faucet_pays_only_the_claimer_and_stops_when_empty() {
+    let (mut svm, user) = faucet_world(FAUCET_AMOUNT - 1);
+    let wallet = user.pubkey();
+    send_err(
+        &mut svm,
+        TransactionTarget::Base,
+        &user,
+        claim_faucet_ix(&wallet),
+        ERR_FAUCET_EMPTY,
+    );
+
+    let (mut svm, user) = faucet_world(10 * FAUCET_AMOUNT);
+    let wallet = user.pubkey();
+    // Redirecting the payout to someone else's token account is refused.
+    let other = Keypair::new().pubkey();
+    set_base_tokens(&mut svm, &other, 0);
+    let mut ix = claim_faucet_ix(&wallet);
+    let pos = ix
+        .accounts
+        .iter()
+        .position(|m| m.pubkey == ata(&wallet))
+        .unwrap();
+    ix.accounts[pos].pubkey = ata(&other);
+    send_err(
+        &mut svm,
+        TransactionTarget::Base,
+        &user,
+        ix,
+        ERR_INVALID_TOKEN_ACCOUNT,
+    );
+    assert_eq!(base_balance(&svm, &other), 0);
+}
+
+// ------------------------------------------------------- stale duels: expire + claim
+
+fn expire_ix(payer: &Address, user: &Address, slot: u8) -> Instruction {
+    client_ix(
+        instruction::ExpireDuel { slot },
+        accounts::ExpireDuel {
+            payer: as_pubkey(payer),
+            player: as_pubkey(&player_address(user)),
+            arena: as_pubkey(&arena_address()),
+        },
+    )
+}
+
+fn claim_owed_ix(user: &Address) -> Instruction {
+    client_ix(
+        instruction::ClaimOwed {},
+        accounts::ClaimOwed {
+            signer: as_pubkey(user),
+            authority: as_pubkey(user),
+            session_token: None,
+            player: as_pubkey(&player_address(user)),
+            player_ata: as_pubkey(&ata(user)),
+            vault: vault_accounts(),
+        },
+    )
+}
+
+#[test]
+fn a_stale_duel_frees_its_slot_and_the_stake_can_be_claimed() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    let admin = w.admin.pubkey();
+    let (slot, _, _) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    // Nobody settles. Before the stale point, expiring is refused.
+    warp_clock(&mut w.svm, DUEL_DURATION_S as i64 + STALE_DUEL_S - 1);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.admin,
+        expire_ix(&admin, &user, slot),
+        ERR_DUEL_NOT_STALE,
+    );
+    warp_clock(&mut w.svm, 1);
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.admin,
+        expire_ix(&admin, &user, slot),
+    );
+
+    let d = er_arena(&w.svm).duels[slot as usize];
+    assert_eq!((d.status, d.winner), (DUEL_RESOLVED, WINNER_VOID));
+    assert_eq!(er_arena(&w.svm).committed, 0);
+    let p = er_player(&w.svm, &user);
+    assert_eq!((p.owed, p.active_slot), (STAKE, NO_DUEL));
+    assert_eq!(
+        er_balance(&w.svm, &user),
+        TABLE - STAKE,
+        "no token moved yet"
+    );
+
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        claim_owed_ix(&user),
+    );
+    assert_eq!(er_balance(&w.svm, &user), TABLE);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
+    assert_eq!(er_player(&w.svm, &user).owed, 0);
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        claim_owed_ix(&user),
+        ERR_NOTHING_OWED,
+    );
+    // Expiring twice does nothing more.
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.admin,
+        expire_ix(&admin, &user, slot),
+        ERR_DUEL_NOT_RUNNING,
+    );
+}
+
+#[test]
+fn a_player_whose_token_account_left_the_er_cannot_lock_a_slot() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    let admin = w.admin.pubkey();
+    let (slot, _, _) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    // The player undelegates their token account mid-duel: no payout can land.
+    w.svm.undelegate_account(ata(&user));
+    warp_clock(&mut w.svm, DUEL_DURATION_S as i64);
+    update_feeds_on_er(&mut w.svm, &w.admin, PRICES);
+    assert!(try_er(&mut w.svm, &w.admin, &[settle_ix(&admin, &user, slot)]).is_err());
+    // After the stale window anyone frees the slot; the stake waits in `owed`.
+    warp_clock(&mut w.svm, STALE_DUEL_S);
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.admin,
+        expire_ix(&admin, &user, slot),
+    );
+    assert_eq!(er_arena(&w.svm).duels[slot as usize].status, DUEL_RESOLVED);
+    assert_eq!(er_arena(&w.svm).committed, 0);
+    assert_eq!(er_player(&w.svm, &user).owed, STAKE);
 }
 
 fn sell_ix(user: &Address, card_idx: u8) -> Instruction {
@@ -1535,6 +2155,9 @@ fn sell_ix(user: &Address, card_idx: u8) -> Instruction {
             authority: as_pubkey(user),
             session_token: None,
             player: as_pubkey(&player_address(user)),
+            arena: as_pubkey(&arena_address()),
+            player_ata: as_pubkey(&ata(user)),
+            vault: vault_accounts(),
         },
     )
 }
@@ -1557,6 +2180,7 @@ fn selling_cards_pays_by_rarity_and_unblocks_a_full_collection() {
         open_pack(&mut w); // 15 cards: a pack no longer fits
     }
     let before = er_player(&w.svm, &user);
+    let cash = er_balance(&w.svm, &user);
     assert_eq!(before.card_count, 15);
 
     // Sell a pack card from the middle: paid by its rarity, the rest shift down.
@@ -1564,10 +2188,9 @@ fn selling_cards_pays_by_rarity_and_unblocks_a_full_collection() {
     sell(&mut w, 4);
     let p = er_player(&w.svm, &user);
     assert_eq!(p.card_count, 14);
-    assert_eq!(
-        p.chips,
-        before.chips + SELL_PRICE_BY_RARITY[sold.rarity as usize]
-    );
+    let price = SELL_PRICE_BY_RARITY[sold.rarity as usize];
+    assert_eq!(er_balance(&w.svm, &user), cash + price);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS + 4 * PACK_PRICE - price);
     assert_eq!(p.cards[..4], before.cards[..4]);
     assert_eq!(p.cards[4..14], before.cards[5..15]);
     assert_eq!(p.cards[14], Card::default());
@@ -1576,7 +2199,10 @@ fn selling_cards_pays_by_rarity_and_unblocks_a_full_collection() {
     sell(&mut w, 0);
     let p2 = er_player(&w.svm, &user);
     assert_eq!(p2.card_count, 13);
-    assert_eq!(p2.chips, p.chips + SELL_PRICE_BY_RARITY[RARITY_COMMON as usize]);
+    assert_eq!(
+        er_balance(&w.svm, &user),
+        cash + price + SELL_PRICE_BY_RARITY[RARITY_COMMON as usize]
+    );
     assert_eq!(p2.cards[0], Card::new(ASSET_BTC, RARITY_COMMON));
 
     // 13 + 3 fits again.
@@ -1586,10 +2212,14 @@ fn selling_cards_pays_by_rarity_and_unblocks_a_full_collection() {
 
 #[test]
 fn reselling_a_pack_never_pays_more_than_it_costs() {
-    // Expected resale of a pack with the 70/22/7/1 % odds, in hundredths of a chip.
+    // Expected resale of a pack with the 70/22/7/1 % odds, x100 to stay in integers.
     let pct = [70u64, 22, 7, 1];
-    let ev_centi: u64 = (0..4).map(|r| pct[r] * SELL_PRICE_BY_RARITY[r]).sum::<u64>() * 3;
-    assert!(ev_centi < PACK_PRICE * 100, "pack resale EV {ev_centi}/100 chips");
+    let ev_x100: u64 = (0..4)
+        .map(|r| pct[r] * SELL_PRICE_BY_RARITY[r])
+        .sum::<u64>()
+        * 3;
+    assert_eq!(ev_x100, 651 * CUSDC, "6.51 cUSDC");
+    assert!(ev_x100 < PACK_PRICE * 100);
 }
 
 #[test]
@@ -1671,5 +2301,8 @@ fn selling_keeps_a_deck_and_checks_index_and_owner() {
     );
     let p = er_player(&w.svm, &user);
     assert_eq!(p.card_count, 5);
-    assert_eq!(p.chips, STARTING_CHIPS - PACK_PRICE + SELL_PRICE_BY_RARITY[pack_cards(&RANDOMNESS)[0].rarity as usize]);
+    assert_eq!(
+        er_balance(&w.svm, &user),
+        TABLE - PACK_PRICE + SELL_PRICE_BY_RARITY[pack_cards(&RANDOMNESS)[0].rarity as usize]
+    );
 }

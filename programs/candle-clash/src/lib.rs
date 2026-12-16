@@ -1,6 +1,7 @@
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::sysvar::SysvarId;
 use anchor_lang::system_program::{transfer, Transfer};
+use anchor_spl::token::{self as spl, Token, TokenAccount};
 use ephemeral_rollups_sdk::anchor::{delegate, ephemeral, vrf, vrf_callback};
 use ephemeral_rollups_sdk::consts::{EPHEMERAL_VAULT_ID, MAGIC_PROGRAM_ID};
 use ephemeral_rollups_sdk::cpi::DelegateConfig;
@@ -17,24 +18,29 @@ use hydra_api::instruction::{SchedMeta, ScheduledIx};
 use hydra_api::state::{crank_account_size, region_len_for};
 use session_keys::{session_auth_or, Session, SessionError, SessionTokenV2};
 
+pub mod cusdc;
 pub mod duel;
 mod error;
 pub mod oracle;
 pub mod state;
 
+pub use cusdc::*;
 use error::ErrorCode;
 pub use state::*;
 
-declare_id!("5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC");
+// cUSDC edition: a separate program from the chips edition (5jyX…), with its own Arena.
+declare_id!("3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6");
 
 pub const PLAYER_SEED: &[u8] = b"player";
 pub const ARENA_SEED: &[u8] = b"arena";
+pub const FAUCET_CLAIM_SEED: &[u8] = b"faucet_claim";
 
 /// Scoped VRF requester identity, derived at compile time (SDK 0.18+).
 const PROGRAM_IDENTITY: Pubkey = program_identity_pubkey(&crate::ID);
 
-/// Accounts of the scheduled `crank_settle_duel`: player, arena, 5 feeds, ix sysvar.
-pub const SETTLE_CRANK_METAS: usize = 3 + ASSET_COUNT;
+/// Accounts of the scheduled `crank_settle_duel`: player, arena, 5 feeds, ix sysvar,
+/// player token account, vault token account, vault PDA, token program.
+pub const SETTLE_CRANK_METAS: usize = 3 + ASSET_COUNT + 4;
 /// 8-byte discriminator + `slot: u8`.
 pub const SETTLE_CRANK_DATA_LEN: usize = 9;
 
@@ -67,14 +73,14 @@ pub fn player_address(authority: &Pubkey) -> Pubkey {
 /// The instruction the crank runs, byte-for-byte as stored in the crank.
 /// No signers and no crank account (Hydra rules); the ix sysvar authenticates.
 fn scheduled_settle(
-    player: &Pubkey,
+    authority: &Pubkey,
     arena: &Pubkey,
     slot: u8,
 ) -> ([SchedMeta; SETTLE_CRANK_METAS], Vec<u8>) {
     let f = &oracle::FEEDS;
     (
         [
-            SchedMeta::writable(player.to_bytes()),
+            SchedMeta::writable(player_address(authority).to_bytes()),
             SchedMeta::writable(arena.to_bytes()),
             SchedMeta::readonly(f[0].to_bytes()),
             SchedMeta::readonly(f[1].to_bytes()),
@@ -82,6 +88,10 @@ fn scheduled_settle(
             SchedMeta::readonly(f[3].to_bytes()),
             SchedMeta::readonly(f[4].to_bytes()),
             SchedMeta::readonly(Instructions::id().to_bytes()),
+            SchedMeta::writable(ata_address(authority).to_bytes()),
+            SchedMeta::writable(vault_ata_address().to_bytes()),
+            SchedMeta::readonly(table_vault_address().to_bytes()),
+            SchedMeta::readonly(spl::ID.to_bytes()),
         ],
         anchor_lang::InstructionData::data(&instruction::CrankSettleDuel { slot }),
     )
@@ -109,12 +119,12 @@ fn caller_seed(authority: &Pubkey, request_id: u64) -> [u8; 32] {
 pub mod candle_clash {
     use super::*;
 
-    /// Base layer. Creates the Player PDA with 1000 chips and three common
-    /// starter cards (SOL, BTC, ETH).
+    /// Base layer. Creates the Player PDA with three common starter cards
+    /// (SOL, BTC, ETH). Money lives in the wallet's cUSDC token account.
     pub fn init_player(ctx: Context<InitPlayer>) -> Result<()> {
         let player = &mut ctx.accounts.player;
         player.authority = ctx.accounts.authority.key();
-        player.chips = STARTING_CHIPS;
+        player.owed = 0;
         player.cards = [Card::default(); MAX_CARDS];
         for (i, asset) in [ASSET_SOL, ASSET_BTC, ASSET_ETH].into_iter().enumerate() {
             player.cards[i] = Card::new(asset, RARITY_COMMON);
@@ -146,10 +156,11 @@ pub mod candle_clash {
         Ok(())
     }
 
-    /// Base layer, once. Creates the shared Arena with a bot chip reserve and
-    /// funds it with the ephemeral rent of `CRANK_FUNDED_DUELS` settle cranks
-    /// (the delegated Arena sponsors every duel's crank on the ER).
-    pub fn init_arena(ctx: Context<InitArena>, bot_reserve: u64) -> Result<()> {
+    /// Base layer, once. Creates the shared Arena and funds it with the
+    /// ephemeral rent of `CRANK_FUNDED_DUELS` settle cranks (the delegated Arena
+    /// sponsors every duel's crank on the ER). The bot's bankroll is the table
+    /// vault's cUSDC, deposited and delegated by the setup script.
+    pub fn init_arena(ctx: Context<InitArena>) -> Result<()> {
         let crank_fund = settle_crank_rent()
             .checked_mul(CRANK_FUNDED_DUELS)
             .ok_or(ErrorCode::MathOverflow)?;
@@ -166,7 +177,7 @@ pub mod candle_clash {
 
         let arena = &mut ctx.accounts.arena;
         arena.authority = ctx.accounts.authority.key();
-        arena.bot_reserve = bot_reserve;
+        arena.committed = 0;
         arena.nonce = 0;
         arena.duels = [DuelSlot::default(); ARENA_SLOTS];
         arena.bump = ctx.bumps.arena;
@@ -201,6 +212,44 @@ pub mod candle_clash {
         Ok(())
     }
 
+    /// Base layer. Devnet faucet: sends `FAUCET_AMOUNT` test cUSDC to the
+    /// caller's token account, at most `FAUCET_MAX_CLAIMS` times per wallet and
+    /// `FAUCET_COOLDOWN_S` apart. The faucet PDA's token account is pre-funded
+    /// by the mint authority, which keeps minting off-chain and out of the app.
+    pub fn claim_faucet(ctx: Context<ClaimFaucet>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let claim = &mut ctx.accounts.faucet_claim;
+        require!(claim.claims < FAUCET_MAX_CLAIMS, ErrorCode::FaucetLimit);
+        if claim.claims > 0 {
+            require!(
+                now >= claim.last_claim_ts.saturating_add(FAUCET_COOLDOWN_S),
+                ErrorCode::FaucetCooldown
+            );
+        }
+        require!(
+            ctx.accounts.faucet_ata.amount >= FAUCET_AMOUNT,
+            ErrorCode::FaucetEmpty
+        );
+        claim.claims += 1;
+        claim.last_claim_ts = now;
+        claim.bump = ctx.bumps.faucet_claim;
+        let claims = claim.claims;
+        spl::transfer(
+            CpiContext::new_with_signer(
+                ctx.accounts.token_program.key(),
+                spl::Transfer {
+                    from: ctx.accounts.faucet_ata.to_account_info(),
+                    to: ctx.accounts.wallet_ata.to_account_info(),
+                    authority: ctx.accounts.faucet.to_account_info(),
+                },
+                &[&[FAUCET_SEED, &[ctx.bumps.faucet]]],
+            ),
+            FAUCET_AMOUNT,
+        )?;
+        msg!("faucet claim {} of {}", claims, FAUCET_MAX_CLAIMS);
+        Ok(())
+    }
+
     /// ER only. Reads and validates the five oracle feeds and returns the raw
     /// prices in asset order (SOL, BTC, ETH, BONK, PEPE).
     pub fn read_prices(ctx: Context<ReadPrices>) -> Result<[i64; ASSET_COUNT]> {
@@ -210,8 +259,8 @@ pub mod candle_clash {
         Ok(prices)
     }
 
-    /// ER. Locks `stake` chips (and the same from the bot reserve), reserves a
-    /// slot and requests VRF. The duel does NOT start here: no prices are read
+    /// ER. Moves `stake` cUSDC from the player into the table vault and
+    /// commits the vault to the double payout, reserves a slot and requests VRF. The duel does NOT start here: no prices are read
     /// until `bot_deck_callback` delivers the randomness. Returns the slot.
     #[session_auth_or(
         ctx.accounts.authority.key() == ctx.accounts.signer.key(),
@@ -229,9 +278,26 @@ pub mod candle_clash {
             let arena = &mut ctx.accounts.arena;
 
             require!(player.active_slot == NO_DUEL, ErrorCode::AlreadyInDuel);
-            require!(stake > 0, ErrorCode::InvalidStake);
-            require!(stake <= player.chips, ErrorCode::InsufficientChips);
-            require!(arena.bot_reserve >= stake, ErrorCode::ReserveTooLow);
+            require!(
+                (MIN_STAKE..=MAX_STAKE).contains(&stake),
+                ErrorCode::InvalidStake
+            );
+            // After the stake lands, the vault must still cover every promised
+            // payout, this duel's 2 x stake included.
+            let pot = stake.checked_mul(2).ok_or(ErrorCode::MathOverflow)?;
+            let committed = arena
+                .committed
+                .checked_add(pot)
+                .ok_or(ErrorCode::MathOverflow)?;
+            let vault_after = ctx
+                .accounts
+                .vault
+                .vault_ata
+                .amount
+                .checked_add(stake)
+                .ok_or(ErrorCode::MathOverflow)?;
+            require!(vault_after >= committed, ErrorCode::ReserveTooLow);
+            arena.committed = committed;
 
             let mut cards_a = [Card::default(); DECK_SIZE];
             for (i, pick) in picks.iter().enumerate() {
@@ -257,14 +323,6 @@ pub mod candle_clash {
             arena.nonce = arena.nonce.checked_add(1).ok_or(ErrorCode::MathOverflow)?;
             let request_id = arena.nonce;
 
-            player.chips = player
-                .chips
-                .checked_sub(stake)
-                .ok_or(ErrorCode::InsufficientChips)?;
-            arena.bot_reserve = arena
-                .bot_reserve
-                .checked_sub(stake)
-                .ok_or(ErrorCode::ReserveTooLow)?;
             player.active_slot = idx as u8;
 
             arena.duels[idx] = DuelSlot {
@@ -287,6 +345,11 @@ pub mod candle_clash {
             };
             (idx as u8, request_id, player.authority)
         };
+        ctx.accounts.vault.collect(
+            &ctx.accounts.player_ata,
+            &ctx.accounts.signer.to_account_info(),
+            stake,
+        )?;
 
         let mut callback_args = vec![idx];
         callback_args.extend_from_slice(&request_id.to_le_bytes());
@@ -364,7 +427,7 @@ pub mod candle_clash {
             duel.status = DUEL_RUNNING;
         }
 
-        let (metas, data) = scheduled_settle(&player_address(&player_a), &arena_key, slot);
+        let (metas, data) = scheduled_settle(&player_a, &arena_key, slot);
         let lead_slots = (DUEL_DURATION_S as u64)
             .checked_sub(CRANK_LEAD_S)
             .and_then(|s| s.checked_mul(ER_SLOTS_PER_SEC))
@@ -417,12 +480,17 @@ pub mod candle_clash {
             return Ok(());
         }
         let feeds = &ctx.accounts.feeds;
-        duel::resolve(
+        let payout = duel::resolve(
             &mut ctx.accounts.arena,
             &mut ctx.accounts.player,
             idx,
             now,
             || feeds.read_all(now),
+        )?;
+        ctx.accounts.vault.pay(
+            &ctx.accounts.player_ata,
+            payout,
+            ctx.bumps.vault.table_vault,
         )
     }
 
@@ -433,16 +501,21 @@ pub mod candle_clash {
         require!(idx < ARENA_SLOTS, ErrorCode::InvalidSlot);
         let now = Clock::get()?.unix_timestamp;
         let feeds = &ctx.accounts.feeds;
-        duel::resolve(
+        let payout = duel::resolve(
             &mut ctx.accounts.arena,
             &mut ctx.accounts.player,
             idx,
             now,
             || feeds.read_all(now),
+        )?;
+        ctx.accounts.vault.pay(
+            &ctx.accounts.player_ata,
+            payout,
+            ctx.bumps.vault.table_vault,
         )
     }
 
-    /// ER. The player gets both stakes back if the bot-deck VRF callback has
+    /// ER. The player gets the stake back if the bot-deck VRF callback has
     /// not arrived `VRF_TIMEOUT_S` after the request. A late callback then fails.
     #[session_auth_or(
         ctx.accounts.authority.key() == ctx.accounts.signer.key(),
@@ -461,23 +534,75 @@ pub mod candle_clash {
             now >= duel.start_ts.saturating_add(VRF_TIMEOUT_S),
             ErrorCode::VrfNotTimedOut
         );
-        player.chips = player
-            .chips
-            .checked_add(duel.stake)
-            .ok_or(ErrorCode::MathOverflow)?;
-        arena.bot_reserve = arena
-            .bot_reserve
-            .checked_add(duel.stake)
+        arena.committed = arena
+            .committed
+            .checked_sub(duel.stake.checked_mul(2).ok_or(ErrorCode::MathOverflow)?)
             .ok_or(ErrorCode::MathOverflow)?;
         player.active_slot = NO_DUEL;
         let d = &mut arena.duels[idx];
         d.status = DUEL_RESOLVED;
         d.winner = WINNER_VOID;
+        ctx.accounts.vault.pay(
+            &ctx.accounts.player_ata,
+            duel.stake,
+            ctx.bumps.vault.table_vault,
+        )
+    }
+
+    /// ER, callable by anyone. Clears a duel that is still unsettled
+    /// `STALE_DUEL_S` after its end (or after a VRF request that was never
+    /// answered nor cancelled): void, its commitment released and the stake
+    /// credited to `Player.owed` (paid by `claim_owed`). Touches no token
+    /// account, so it works even if the player's cannot be written on the ER.
+    pub fn expire_duel(ctx: Context<ExpireDuel>, slot: u8) -> Result<()> {
+        let idx = slot as usize;
+        require!(idx < ARENA_SLOTS, ErrorCode::InvalidSlot);
+        let now = Clock::get()?.unix_timestamp;
+        let arena = &mut ctx.accounts.arena;
+        let player = &mut ctx.accounts.player;
+        let duel = arena.duels[idx];
+        require_keys_eq!(duel.player_a, player.authority, ErrorCode::WrongPlayer);
+        let stale_at = match duel.status {
+            DUEL_RUNNING => duel.start_ts.saturating_add(duel.duration_s as i64),
+            DUEL_PENDING_VRF => duel.start_ts,
+            _ => return err!(ErrorCode::DuelNotRunning),
+        }
+        .saturating_add(STALE_DUEL_S);
+        require!(now >= stale_at, ErrorCode::DuelNotStale);
+        arena.committed = arena
+            .committed
+            .checked_sub(duel.stake.checked_mul(2).ok_or(ErrorCode::MathOverflow)?)
+            .ok_or(ErrorCode::MathOverflow)?;
+        player.owed = player
+            .owed
+            .checked_add(duel.stake)
+            .ok_or(ErrorCode::MathOverflow)?;
+        if player.active_slot as usize == idx {
+            player.active_slot = NO_DUEL;
+        }
+        let d = &mut arena.duels[idx];
+        d.status = DUEL_RESOLVED;
+        d.winner = WINNER_VOID;
+        msg!("duel expired slot={} owed={}", slot, duel.stake);
         Ok(())
     }
 
-    /// ER. Charges `PACK_PRICE` chips and requests VRF; the cards are created
-    /// by `open_pack_callback`.
+    /// ER. Pays out `Player.owed` (stakes refunded by `expire_duel`).
+    #[session_auth_or(
+        ctx.accounts.authority.key() == ctx.accounts.signer.key(),
+        ErrorCode::Unauthorized
+    )]
+    pub fn claim_owed(ctx: Context<ClaimOwed>) -> Result<()> {
+        let owed = ctx.accounts.player.owed;
+        require!(owed > 0, ErrorCode::NothingOwed);
+        ctx.accounts.player.owed = 0;
+        ctx.accounts
+            .vault
+            .pay(&ctx.accounts.player_ata, owed, ctx.bumps.vault.table_vault)
+    }
+
+    /// ER. Charges `PACK_PRICE` cUSDC into the table vault and requests VRF;
+    /// the cards are created by `open_pack_callback`.
     #[session_auth_or(
         ctx.accounts.authority.key() == ctx.accounts.signer.key(),
         ErrorCode::Unauthorized
@@ -491,8 +616,6 @@ pub mod candle_clash {
                 (player.card_count as usize) + PACK_SIZE <= MAX_CARDS,
                 ErrorCode::CollectionFull
             );
-            require!(player.chips >= PACK_PRICE, ErrorCode::InsufficientChips);
-            player.chips -= PACK_PRICE;
             player.pending_pack = true;
             player.pack_request_id = player
                 .pack_request_id
@@ -501,6 +624,11 @@ pub mod candle_clash {
             player.pack_requested_at = now;
             (player.pack_request_id, player.authority)
         };
+        ctx.accounts.vault.collect(
+            &ctx.accounts.player_ata,
+            &ctx.accounts.signer.to_account_info(),
+            PACK_PRICE,
+        )?;
 
         let ix = create_request_randomness_ix_const(
             RequestRandomnessParams {
@@ -556,15 +684,23 @@ pub mod candle_clash {
             now >= player.pack_requested_at.saturating_add(VRF_TIMEOUT_S),
             ErrorCode::VrfNotTimedOut
         );
-        player.chips = player
-            .chips
-            .checked_add(PACK_PRICE)
-            .ok_or(ErrorCode::MathOverflow)?;
         player.pending_pack = false;
-        Ok(())
+        require!(
+            ctx.accounts
+                .vault
+                .free_balance(ctx.accounts.arena.committed)
+                >= PACK_PRICE,
+            ErrorCode::ReserveTooLow
+        );
+        ctx.accounts.vault.pay(
+            &ctx.accounts.player_ata,
+            PACK_PRICE,
+            ctx.bumps.vault.table_vault,
+        )
     }
 
-    /// ER. Sells (burns) the card at `card_idx` for `SELL_PRICE_BY_RARITY` chips,
+    /// ER. Sells (burns) the card at `card_idx` for `SELL_PRICE_BY_RARITY` cUSDC
+    /// from the table vault,
     /// so a full collection can make room for a pack. Later cards shift down one
     /// place, keeping the collection's order. Refused while a duel is active (its
     /// picks index the collection) and when it would leave fewer than DECK_SIZE cards.
@@ -583,21 +719,26 @@ pub mod candle_clash {
         let price = *SELL_PRICE_BY_RARITY
             .get(card.rarity as usize)
             .ok_or(ErrorCode::InvalidCard)?;
+        require!(
+            ctx.accounts
+                .vault
+                .free_balance(ctx.accounts.arena.committed)
+                >= price,
+            ErrorCode::ReserveTooLow
+        );
         player.cards.copy_within(idx + 1..count, idx);
         player.cards[count - 1] = Card::default();
         player.card_count -= 1;
-        player.chips = player
-            .chips
-            .checked_add(price)
-            .ok_or(ErrorCode::MathOverflow)?;
         msg!(
-            "card sold idx={} asset={} rarity={} chips={}",
+            "card sold idx={} asset={} rarity={} price={}",
             card_idx,
             card.asset,
             card.rarity,
             price
         );
-        Ok(())
+        ctx.accounts
+            .vault
+            .pay(&ctx.accounts.player_ata, price, ctx.bumps.vault.table_vault)
     }
 }
 
@@ -649,6 +790,30 @@ pub struct DelegateArena<'info> {
     /// CHECK: Arena PDA; authority checked in the handler.
     #[account(mut, del, seeds = [ARENA_SEED], bump)]
     pub arena: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
+pub struct ClaimFaucet<'info> {
+    #[account(mut)]
+    pub wallet: Signer<'info>,
+    #[account(
+        init_if_needed,
+        payer = wallet,
+        space = 8 + FaucetClaim::INIT_SPACE,
+        seeds = [FAUCET_CLAIM_SEED, wallet.key().as_ref()],
+        bump
+    )]
+    pub faucet_claim: Account<'info, FaucetClaim>,
+    /// CHECK: PDA that owns `faucet_ata`; only signs via seeds.
+    #[account(seeds = [FAUCET_SEED], bump)]
+    pub faucet: UncheckedAccount<'info>,
+    #[account(mut, address = ata_address(&faucet.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub faucet_ata: Box<Account<'info, TokenAccount>>,
+    /// The wallet's cUSDC account (the client creates it idempotently first).
+    #[account(mut, address = ata_address(&wallet.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub wallet_ata: Box<Account<'info, TokenAccount>>,
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
 }
 
 /// The five oracle feeds in asset order. Validated by `oracle::read_price`
@@ -708,6 +873,9 @@ pub struct StartDuelVsBot<'info> {
     /// CHECK: delegated VRF queue (the request runs on the ER).
     #[account(mut, address = DEFAULT_EPHEMERAL_QUEUE)]
     pub oracle_queue: UncheckedAccount<'info>,
+    #[account(mut, address = ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub player_ata: Box<Account<'info, TokenAccount>>,
+    pub vault: TableVault<'info>,
     #[session(signer = signer, authority = authority.key())]
     pub session_token: Option<Account<'info, SessionTokenV2>>,
 }
@@ -744,6 +912,9 @@ pub struct CrankSettleDuel<'info> {
     /// CHECK: instructions sysvar, read to authenticate the Hydra crank.
     #[account(address = Instructions::id())]
     pub instructions_sysvar: UncheckedAccount<'info>,
+    #[account(mut, address = ata_address(&player.authority) @ ErrorCode::InvalidTokenAccount)]
+    pub player_ata: Box<Account<'info, TokenAccount>>,
+    pub vault: TableVault<'info>,
 }
 
 #[derive(Accounts, Session)]
@@ -763,6 +934,41 @@ pub struct CancelPendingDuel<'info> {
     pub player: Account<'info, Player>,
     #[account(mut, seeds = [ARENA_SEED], bump = arena.bump)]
     pub arena: Box<Account<'info, Arena>>,
+    #[account(mut, address = ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub player_ata: Box<Account<'info, TokenAccount>>,
+    pub vault: TableVault<'info>,
+    #[session(signer = signer, authority = authority.key())]
+    pub session_token: Option<Account<'info, SessionTokenV2>>,
+}
+
+/// No signer check beyond a fee payer: expiring a stale duel only refunds.
+#[derive(Accounts)]
+pub struct ExpireDuel<'info> {
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [PLAYER_SEED, player.authority.as_ref()], bump = player.bump)]
+    pub player: Account<'info, Player>,
+    #[account(mut, seeds = [ARENA_SEED], bump = arena.bump)]
+    pub arena: Box<Account<'info, Arena>>,
+}
+
+#[derive(Accounts, Session)]
+pub struct ClaimOwed<'info> {
+    /// The wallet, or a session key the wallet authorized.
+    #[account(mut)]
+    pub signer: Signer<'info>,
+    /// CHECK: the player's wallet; equals `signer` or is the session token's authority
+    /// (checked by `session_auth_or`), and binds the Player PDA below.
+    pub authority: UncheckedAccount<'info>,
+    #[account(
+        mut,
+        seeds = [PLAYER_SEED, authority.key().as_ref()],
+        bump = player.bump,
+        has_one = authority @ ErrorCode::Unauthorized
+    )]
+    pub player: Account<'info, Player>,
+    #[account(mut, address = ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub player_ata: Box<Account<'info, TokenAccount>>,
+    pub vault: TableVault<'info>,
     #[session(signer = signer, authority = authority.key())]
     pub session_token: Option<Account<'info, SessionTokenV2>>,
 }
@@ -786,6 +992,9 @@ pub struct OpenPack<'info> {
     /// CHECK: delegated VRF queue (the request runs on the ER).
     #[account(mut, address = DEFAULT_EPHEMERAL_QUEUE)]
     pub oracle_queue: UncheckedAccount<'info>,
+    #[account(mut, address = ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub player_ata: Box<Account<'info, TokenAccount>>,
+    pub vault: TableVault<'info>,
     #[session(signer = signer, authority = authority.key())]
     pub session_token: Option<Account<'info, SessionTokenV2>>,
 }
@@ -812,6 +1021,11 @@ pub struct CancelPack<'info> {
         has_one = authority @ ErrorCode::Unauthorized
     )]
     pub player: Account<'info, Player>,
+    #[account(seeds = [ARENA_SEED], bump = arena.bump)]
+    pub arena: Box<Account<'info, Arena>>,
+    #[account(mut, address = ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub player_ata: Box<Account<'info, TokenAccount>>,
+    pub vault: TableVault<'info>,
     #[session(signer = signer, authority = authority.key())]
     pub session_token: Option<Account<'info, SessionTokenV2>>,
 }
@@ -831,6 +1045,11 @@ pub struct SellCard<'info> {
         has_one = authority @ ErrorCode::Unauthorized
     )]
     pub player: Account<'info, Player>,
+    #[account(seeds = [ARENA_SEED], bump = arena.bump)]
+    pub arena: Box<Account<'info, Arena>>,
+    #[account(mut, address = ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub player_ata: Box<Account<'info, TokenAccount>>,
+    pub vault: TableVault<'info>,
     #[session(signer = signer, authority = authority.key())]
     pub session_token: Option<Account<'info, SessionTokenV2>>,
 }
@@ -844,4 +1063,7 @@ pub struct SettleDuel<'info> {
     #[account(mut, seeds = [ARENA_SEED], bump = arena.bump)]
     pub arena: Box<Account<'info, Arena>>,
     pub feeds: PriceFeeds<'info>,
+    #[account(mut, address = ata_address(&player.authority) @ ErrorCode::InvalidTokenAccount)]
+    pub player_ata: Box<Account<'info, TokenAccount>>,
+    pub vault: TableVault<'info>,
 }

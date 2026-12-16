@@ -116,14 +116,16 @@ pub fn pack_cards(randomness: &[u8; 32]) -> [Card; PACK_SIZE] {
 
 /// Settles a RUNNING duel at `now` (shared by the crank and manual paths).
 /// Before the end: error. Within the grace window: score with `end_prices()`.
-/// After it: void, both stakes refunded and no stats.
+/// After it: void, the stake refunded and no stats.
+/// Releases the duel's commitment on the vault and returns what the vault
+/// must pay the player (2 × stake on a win, the stake on a tie or void).
 pub fn resolve(
     arena: &mut Arena,
     player: &mut Player,
     idx: usize,
     now: i64,
     end_prices: impl FnOnce() -> Result<[i64; ASSET_COUNT]>,
-) -> Result<()> {
+) -> Result<u64> {
     let duel = arena.duels[idx];
     require!(duel.status == DUEL_RUNNING, ErrorCode::DuelNotRunning);
     require_keys_eq!(player.authority, duel.player_a, ErrorCode::WrongPlayer);
@@ -148,18 +150,15 @@ pub fn resolve(
     };
 
     let pot = duel.stake.checked_mul(2).ok_or(ErrorCode::MathOverflow)?;
-    let (to_player, to_reserve) = match result {
-        WINNER_A => (pot, 0),
-        WINNER_B => (0, pot),
-        _ => (duel.stake, duel.stake), // tie or void
+    // The player's stake is already in the vault; the bot's side never left it.
+    let to_player = match result {
+        WINNER_A => pot,
+        WINNER_B => 0,
+        _ => duel.stake, // tie or void
     };
-    player.chips = player
-        .chips
-        .checked_add(to_player)
-        .ok_or(ErrorCode::MathOverflow)?;
-    arena.bot_reserve = arena
-        .bot_reserve
-        .checked_add(to_reserve)
+    arena.committed = arena
+        .committed
+        .checked_sub(pot)
         .ok_or(ErrorCode::MathOverflow)?;
 
     match result {
@@ -205,7 +204,8 @@ pub fn resolve(
             end[4]
         );
     }
-    Ok(())
+    msg!("duel payout slot={} amount={}", idx, to_player);
+    Ok(to_player)
 }
 
 #[cfg(test)]

@@ -35,7 +35,6 @@ pub fn power_bps(asset: u8, rarity: u8) -> Option<u16> {
 }
 
 pub const MAX_CARDS: usize = 16;
-pub const STARTING_CHIPS: u64 = 1_000;
 pub const NO_DUEL: u8 = u8::MAX;
 
 pub const DECK_SIZE: usize = 3;
@@ -48,12 +47,30 @@ pub const SETTLE_GRACE_S: i64 = 10;
 /// A pending VRF request (duel or pack) can be cancelled and refunded after this.
 pub const VRF_TIMEOUT_S: i64 = 30;
 
-pub const PACK_PRICE: u64 = 100;
+/// cUSDC has 6 decimals: amounts below are in base units.
+pub const CUSDC: u64 = 1_000_000;
+/// The chip-era prices at 1 chip = 0.1 cUSDC.
+pub const PACK_PRICE: u64 = 10 * CUSDC;
 pub const PACK_SIZE: usize = 3;
-/// Chips paid by `sell_card`, by rarity. A pack's expected resale value is
-/// 3 × (0.70·10 + 0.22·30 + 0.07·80 + 0.01·250) = 65.1 chips < PACK_PRICE, so
-/// buying packs to sell them never pays.
-pub const SELL_PRICE_BY_RARITY: [u64; 4] = [10, 30, 80, 250];
+/// Paid by `sell_card` from the table vault, by rarity. A pack's expected
+/// resale value is 3 × (0.70·1 + 0.22·3 + 0.07·8 + 0.01·25) = 6.51 cUSDC
+/// < PACK_PRICE, so buying packs to sell them never pays.
+pub const SELL_PRICE_BY_RARITY: [u64; 4] = [CUSDC, 3 * CUSDC, 8 * CUSDC, 25 * CUSDC];
+/// Stake bounds per duel (the vault must also cover the double payout).
+pub const MIN_STAKE: u64 = CUSDC / 10;
+pub const MAX_STAKE: u64 = 100 * CUSDC;
+
+/// Devnet faucet: `FAUCET_AMOUNT` per claim, at most `FAUCET_MAX_CLAIMS` per
+/// wallet, `FAUCET_COOLDOWN_S` apart.
+pub const FAUCET_AMOUNT: u64 = 100 * CUSDC;
+pub const FAUCET_MAX_CLAIMS: u8 = 3;
+pub const FAUCET_COOLDOWN_S: i64 = 600;
+
+/// A duel still unsettled this long after its end (or still waiting for VRF
+/// this long after the request) can be expired by anyone: the stake is
+/// refunded as `Player.owed`, so a payout that can never land (e.g. the
+/// player's token account left the ER) cannot lock an Arena slot.
+pub const STALE_DUEL_S: i64 = 300;
 /// Cumulative rarity thresholds out of 100: 70 / 22 / 7 / 1 %.
 pub const RARITY_CUMULATIVE_PCT: [u32; 4] = [70, 92, 99, 100];
 
@@ -113,7 +130,8 @@ impl Card {
 #[derive(InitSpace)]
 pub struct Player {
     pub authority: Pubkey,
-    pub chips: u64,
+    /// cUSDC refunded by `expire_duel`, paid out by `claim_owed`.
+    pub owed: u64,
     pub cards: [Card; MAX_CARDS],
     pub card_count: u8,
     pub wins: u32,
@@ -175,10 +193,20 @@ pub struct DuelSlot {
 #[derive(InitSpace)]
 pub struct Arena {
     pub authority: Pubkey,
-    /// Chips the bot pays out from (and collects into).
-    pub bot_reserve: u64,
+    /// cUSDC the table vault has promised to running duels: 2 × stake each
+    /// (the most a duel can pay out). Only the rest of the vault is spendable.
+    pub committed: u64,
     /// Incremented per duel; feeds the deterministic bot seed.
     pub nonce: u64,
     pub duels: [DuelSlot; ARENA_SLOTS],
+    pub bump: u8,
+}
+
+/// Per-wallet faucet usage. PDA seeds: [b"faucet_claim", wallet]. Base layer only.
+#[account]
+#[derive(InitSpace)]
+pub struct FaucetClaim {
+    pub claims: u8,
+    pub last_claim_ts: i64,
     pub bump: u8,
 }

@@ -18,10 +18,10 @@ pub enum ErrorCode {
     StalePrice,
     #[msg("math overflow")]
     MathOverflow,
-    #[msg("stake must be > 0")]
+    #[msg("stake must be between 0.1 and 100 cUSDC")]
     InvalidStake,
-    #[msg("not enough chips for this stake")]
-    InsufficientChips,
+    #[msg("not enough cUSDC on the table")]
+    InsufficientFunds,
     #[msg("pick references a missing card or has a bad direction")]
     InvalidPick,
     #[msg("the same card was picked twice")]
@@ -30,7 +30,7 @@ pub enum ErrorCode {
     AlreadyInDuel,
     #[msg("no free arena slot")]
     NoFreeSlot,
-    #[msg("bot reserve cannot cover this stake")]
+    #[msg("the table vault cannot cover this payout")]
     ReserveTooLow,
     #[msg("invalid arena slot")]
     InvalidSlot,
@@ -62,4 +62,20 @@ pub enum ErrorCode {
     InvalidCard,
     #[msg("keep at least 3 cards to build a deck")]
     TooFewCards,
+    #[msg("the session key is not approved to spend this cUSDC: authorize it again")]
+    NotTokenDelegate,
+    #[msg("the session key's cUSDC allowance is too low: authorize more")]
+    InsufficientAllowance,
+    #[msg("not the expected cUSDC token account")]
+    InvalidTokenAccount,
+    #[msg("faucet limit reached for this wallet")]
+    FaucetLimit,
+    #[msg("wait 10 minutes between faucet claims")]
+    FaucetCooldown,
+    #[msg("the faucet is empty")]
+    FaucetEmpty,
+    #[msg("the duel is not stale yet")]
+    DuelNotStale,
+    #[msg("nothing to claim")]
+    NothingOwed,
 }
