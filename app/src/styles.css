@@ -1459,3 +1459,57 @@ h4 {
     grid-template-columns: 1fr;
   }
 }
+
+/* ------------------------------------------------------------------ ranking */
+.leaderboard__scroll {
+  overflow-x: auto;
+  margin-top: 6px;
+}
+.leaderboard__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+}
+.leaderboard__table th,
+.leaderboard__table td {
+  padding: 8px 10px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.leaderboard__table th:nth-child(-n + 2),
+.leaderboard__table td:nth-child(-n + 2) {
+  text-align: left;
+}
+.leaderboard__table th {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.leaderboard__table tr.is-me td {
+  background: rgba(255, 181, 71, 0.1);
+  color: var(--ink);
+  font-weight: 700;
+}
+.leaderboard__table tr.is-me td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.leaderboard__addr {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.leaderboard__you {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+@media (max-width: 430px) {
+  .leaderboard__table th,
+  .leaderboard__table td {
+    padding: 7px 5px;
+  }
+}

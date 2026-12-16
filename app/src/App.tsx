@@ -3,6 +3,7 @@ import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { Cashier } from "./components/Cashier";
 import { Collection } from "./components/Collection";
 import { DuelBuilder } from "./components/DuelBuilder";
+import { Leaderboard } from "./components/Leaderboard";
 import { LiveDuel } from "./components/LiveDuel";
 import { Onboarding } from "./components/Onboarding";
 import { base, explorerTx, setBatchNotice, waitFor, type SentTx } from "./lib/chain";
@@ -44,7 +45,7 @@ import {
 import { getPhantom, walletSigner } from "./lib/phantom";
 import { clearSession, isSessionLive, loadSession, type StoredSession } from "./lib/session";
 
-type Tab = "collection" | "duel";
+type Tab = "collection" | "duel" | "rank";
 type LogEntry = { id: number; text: string; tx?: SentTx; tone?: "ok" | "err" | "warn" };
 /** The duel being shown: kept after it resolves so the result stays visible. */
 type TrackedDuel = { slot: number; requestId: bigint };
@@ -596,6 +597,9 @@ export default function App() {
                 {t("tabs.duel")}
                 {player.active_slot !== NO_DUEL && <span className="tabs__live">●</span>}
               </button>
+              <button className={tab === "rank" ? "is-on" : ""} onClick={() => setTab("rank")}>
+                {t("tabs.rank")}
+              </button>
             </nav>
             {tab === "collection" && (
               <Collection
@@ -608,6 +612,7 @@ export default function App() {
                 onSellCard={doSellCard}
               />
             )}
+            {tab === "rank" && wallet && <Leaderboard wallet={wallet} player={player} />}
             {tab === "duel" &&
               (trackedDuel ? (
                 <LiveDuel
