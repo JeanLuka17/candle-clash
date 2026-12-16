@@ -8,8 +8,6 @@ type PhantomProvider = {
   disconnect: () => Promise<void>;
   signTransaction: (tx: Transaction) => Promise<Transaction>;
   signAllTransactions?: (txs: Transaction[]) => Promise<Transaction[]>;
-  /** Only used by the hidden diagnostic page (/?diag=1). */
-  signMessage?: (message: Uint8Array, display?: "utf8" | "hex") => Promise<{ signature: Uint8Array; publicKey: PublicKey }>;
   on: (event: "accountChanged" | "disconnect", cb: (pk?: PublicKey | null) => void) => void;
   removeAllListeners?: (event: string) => void;
 };
