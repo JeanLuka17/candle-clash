@@ -4,7 +4,9 @@ Estado al 16 dic 2026. **`main`** = versión que se entrega: **cUSDC, programa `
 cuenta de juego sin approve), app en vivo en **https://candle-clash-two.vercel.app**. La rama
 `feature/cusdc` se fusionó en `main` el 16 dic, después de que el usuario probara con Phantom real la
 entrada, sobres, duelo y el retiro (195 cUSDC llegaron a la wallet). La **versión anterior con fichas**
-es el programa `5jyX…`: sigue desplegado en devnet pero la app ya no lo usa. Especificación: [SPEC.md](SPEC.md).
+es el programa `5jyX…`: sigue desplegado en devnet pero la app ya no lo usa. `feature/polish` (ranking, UI móvil,
+un firmante por transacción con simulación previa, aviso de Phantom móvil) se fusionó en `main` el 16 dic,
+después de que el usuario la probara en la PC con la extensión. Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
 
@@ -380,7 +382,7 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
   como el programa principal y `5jyX…` como la versión anterior con fichas. Vercel despliega
   producción desde `main`.
 
-### Rama `feature/polish` (16 dic) — ranking y celular (`main` sin tocar hasta que el usuario pruebe)
+### Rama `feature/polish` (16 dic) — ranking y celular (fusionada en `main` el 16 dic)
 - **Ranking (etapa 1, `3338e86`), solo frontend.** `app/src/lib/leaderboard.ts`: la lista de jugadores es la unión
   de `getProgramAccounts(3G3C…)` en el ER (Players vivos), `getProgramAccounts(Delegation Program)` en base con el
   discriminador de Player y tamaño 144, quedándose solo con las direcciones que son la PDA `[player, authority]`
@@ -432,12 +434,13 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
   - Verificado en devnet con la Phantom simulada: entrada nueva = 1 ventana, 3 transacciones (1, 2 y 1
     firmantes, ninguna firmada antes que la wallet); renovación = 1 transacción de 2 firmantes y el sweep
     dejó la key vieja en 0; retiro = 1 firmante.
-  - **Producción (`main`) sigue con las transacciones viejas** hasta el merge.
 - **Diagnóstico del bloqueo móvil (etapa 5).** Página oculta `/?diag=1` (commit `3383e35`, ya quitada): en
   Phantom móvil `signMessage` pasa, pero se bloquean un Memo de 1 firmante y 0 SOL y `create_session_v2`
   solo. Conclusión del usuario: es el dominio / Phantom móvil en devnet, no nuestras transacciones. Se deja
   el celular así: aviso en el celular ("Best on desktop with the Phantom extension…", EN/ES), nota en el
   README (Try it) y en PITCH_FACTS (límites). Se mantienen un firmante / simulación / compute budget.
+- **Prueba del usuario en la PC (16 dic)** con la extensión de Phantom: vender, sobre, duelo, ranking, retiro,
+  renovar sesión y depositar, sin bloqueo. Merge a `main` (fast-forward).
 - La wallet de prueba `8GanNX…` quedó como 4º jugador del ranking en devnet (0 V · 3 D).
 
 ## Lecciones de devnet
@@ -477,6 +480,5 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
 - 8 slots en total para toda la Arena: como máximo 8 duelos a la vez.
 - `Anchor.toml` apunta a `tests/fixtures/dlp.so`, que no existe (solo afecta a `anchor test`, no a `yarn test`).
 - Fase 3: PvP. Ranking con cUSDC ganados (ver "Rama `feature/polish`": requiere cambiar el programa).
-- `feature/polish`: el usuario prueba en la PC (entrar, renovar sesión, sobre, duelo, retiro, ranking) antes del merge a `main`.
 - Phantom móvil bloquea transacciones de devnet en nuestros dominios (incluso un Memo de 1 firmante): si se quiere
   móvil, pedir revisión del dominio a Phantom (formulario en docs.phantom.com, domain and transaction warnings).
