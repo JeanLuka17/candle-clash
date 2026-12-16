@@ -471,7 +471,7 @@ Solo frontend, el programa no cambia. `app/src/components/Tutorial.tsx`:
   (página `lang="en"`, teléfono en español) cambiando el código "EN". El selector y el nombre llevan
   `translate="no"` + `notranslate`.
 
-### Rama `feature/fx` (16 dic) — sonidos y animaciones (sin fusionar)
+### Rama `feature/fx` (16 dic) — sonidos y animaciones (fusionada en `main` el 16 dic)
 
 Solo frontend, el programa no cambia. Sin librerías nuevas (`lucide-react` ya estaba; +9 KB en el bundle).
 - `app/src/lib/fx.ts`: sonidos sintetizados con Web Audio (sin archivos): sobre, carta (más brillante
@@ -488,7 +488,7 @@ Solo frontend, el programa no cambia. Sin librerías nuevas (`lucide-react` ya e
 - `prefers-reduced-motion`: sin confeti, sacudidas, destellos ni conteos.
 - Probado con Chromium headless a 375 px (normal y movimiento reducido) con componentes reales y datos
   falsos: sin errores de consola.
-- Falta: prueba del usuario en el preview (sonido real en PC y celular); luego fusionar en `main`.
+- El usuario la probó en PC y celular (animaciones fluidas, sonidos OK) y se fusionó en `main`.
 
 ## Lecciones de devnet
 
