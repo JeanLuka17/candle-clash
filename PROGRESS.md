@@ -380,6 +380,36 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
   como el programa principal y `5jyX…` como la versión anterior con fichas. Vercel despliega
   producción desde `main`.
 
+### Rama `feature/polish` (16 dic) — ranking y celular (`main` sin tocar hasta que el usuario pruebe)
+- **Ranking (etapa 1, `3338e86`), solo frontend.** `app/src/lib/leaderboard.ts`: la lista de jugadores es la unión
+  de `getProgramAccounts(3G3C…)` en el ER (Players vivos), `getProgramAccounts(Delegation Program)` en base con el
+  discriminador de Player y tamaño 144, quedándose solo con las direcciones que son la PDA `[player, authority]`
+  de `3G3C` (el programa de fichas `5jyX…` tiene el mismo discriminador), y `getProgramAccounts(3G3C…)` en base
+  (creados sin delegar). Luego los datos vivos de todos con `getMultipleAccountsInfo` en el ER. Medido: las tres
+  fuentes coinciden, 4 jugadores en ~1,3 s. Columnas V / D / E (empates = `duels_played − wins − losses`;
+  los anulados no cuentan on-chain) y % = victorias / duelos. Mi fila sale del Player vivo y va destacada.
+  Se actualiza cada 30 s. Chequeo: `node app/scripts/check-leaderboard.mjs` (decodificación y orden offline +
+  lectura real de devnet).
+- **cUSDC ganados: no se pueden sacar solo del frontend.** El Player no guarda montos; el ER no devuelve
+  `pre/postTokenBalances` en las transacciones; y la cuenta de juego y el Player aparecen en cada ejecución
+  del crank (~77 por duelo: 238 firmas para 3 duelos). Para mostrarlo habría que cambiar el programa
+  (contador en el Player o en una cuenta nueva); no se hizo.
+- **Celular (etapa 2, `b8a5576`).** Recorrido real en devnet con Chromium headless (Playwright, en el
+  scratchpad; el sistema no tiene libnss3, se usaron los .deb extraídos) y una Phantom simulada que firma con
+  una keypair desechable (`8GanNX…`, airdrop de 1 SOL): entrar, depositar, sobre, armar duelo, duelo en vivo,
+  resultado, ranking, retiro. Auditoría en 375 / 390 / 414 / 430 px (y 375 en español): ancho del documento y
+  elementos fuera de pantalla o botones cortados. Encontrado y arreglado: scroll horizontal en armar duelo
+  (513 px: `1fr` = `minmax(auto, 1fr)`, las cartas imponían su ancho), duelo en vivo (391 px: % de movimiento
+  con `min-width`) y resultado (538 px: tablas de 6 columnas). Ahora todas las pantallas miden lo mismo que la
+  ventana. En el celular: marcador con el reloj arriba, apuesta en dos filas, tablas sin inicio/fin (el precio
+  final está en cada fila), solo una fila de huecos vacíos en la colección, actividad apilada, y al empezar un
+  duelo la vista baja al duelo en vivo.
+- **Deep link.** Sin Phantom en un celular: "Open in Phantom" → `https://phantom.app/ul/browse/<url>?ref=<origen>`
+  (abre el sitio en el navegador de la app o lleva a instalarla). En escritorio el mismo link va como alternativa.
+  La app busca `window.phantom` durante 3 s por si la app de Phantom lo inyecta tarde.
+- No se probó dentro de la app de Phantom real (no hay celular aquí): lo prueba el usuario.
+- La wallet de prueba `8GanNX…` quedó como 4º jugador del ranking en devnet (0 V · 3 D).
+
 ## Lecciones de devnet
 
 1. **SBPF v3 obligatorio.** Devnet (Agave 4.5.0) activó `disable_sbpf_v0_v1_v2_deployment`
@@ -404,7 +434,6 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
 
 ## Pendientes
 
-- Frontend: probado con el código de `src/lib` en Node; falta probar la UI a mano en el navegador con Phantom.
 - Si se recarga la página a mitad de duelo, el mini-gráfico empieza en la recarga (no hay historial on-chain).
 - Revocar la sesión on-chain (`revoke_session_v2`) desde la UI; hoy "olvidar sesión" solo la borra del navegador.
 - Bundle de 578 KB (Anchor completo por `BorshCoder`): code-split si molesta.
@@ -417,5 +446,5 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
 - `init_arena` lo puede ejecutar cualquiera (ya se hizo en devnet; tenerlo en cuenta en un redeploy).
 - 8 slots en total para toda la Arena: como máximo 8 duelos a la vez.
 - `Anchor.toml` apunta a `tests/fixtures/dlp.so`, que no existe (solo afecta a `anchor test`, no a `yarn test`).
-- Fase 3: PvP, ranking.
-- Verificar en el navegador que el texto de las cartas chicas no se corte (no hubo navegador para comprobarlo).
+- Fase 3: PvP. Ranking con cUSDC ganados (ver "Rama `feature/polish`": requiere cambiar el programa).
+- `feature/polish`: el usuario prueba en su celular con Phantom (deep link, entrar, sobre, duelo, retiro, ranking) antes del merge a `main`.

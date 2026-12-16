@@ -21,8 +21,8 @@ Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**. Runs on *
 
 About 2 minutes, all free, on devnet:
 
-1. **Phantom → Settings → Developer Settings → Testnet Mode**, network **Solana Devnet**. On mobile,
-   open the link inside Phantom's in-app browser.
+1. **Phantom → Settings → Developer Settings → Testnet Mode**, network **Solana Devnet**. On a phone,
+   the site shows an **"Open in Phantom"** button that reopens it inside Phantom's in-app browser.
 2. **Connect.** If the wallet has no devnet SOL, the app says so and offers a **"Get 1 devnet SOL"**
    button (a one-click airdrop, ~2 s), with [faucet.solana.com](https://faucet.solana.com) as a
    fallback. Entering costs about 0.02 devnet SOL.
@@ -35,8 +35,10 @@ About 2 minutes, all free, on devnet:
    on its own and the final table shows start and end price, move and damage of every card.
 6. **Your cUSDC → Cash out** brings the table balance back to your wallet: one popup, ~5–8 s.
    **Get 100 test cUSDC** tops up again: 3 claims per wallet, 10 minutes apart.
+7. **Ranking:** every player of the program by wins, losses, ties and win rate, your row highlighted.
+   It reads the Player accounts straight from the chain (ER, plus base for the full list), no indexer.
 
-The UI is in English by default, with an EN / ES switch in the top bar.
+The UI is in English by default, with an EN / ES switch in the top bar, and works on phones (375–430 px).
 
 ## The problem
 
@@ -303,20 +305,20 @@ faucet limits and expired duels.
 programs/candle-clash/   Anchor program (lib.rs, duel.rs scoring, oracle.rs feeds, state.rs)
 tests-magicsvm-rs/       MagicSVM integration tests
 app/                     Vite + React frontend (src/lib: transactions, session keys, prices)
-app/scripts/             devnet smoke test and arena setup
+app/scripts/             devnet smoke test, arena setup, wallet-transaction guard, leaderboard check
 scripts/                 SBPF v3 build and devnet deploy
 ```
 
 ## Status and roadmap
 
 Working on devnet: onboarding with one signature, packs with VRF, duels vs the bot with live prices,
-automatic settlement by the crank, and the live duel screen.
+automatic settlement by the crank, the live duel screen, cash out and a leaderboard.
 
 Next:
 
 - Commit the Player back to Solana periodically (`commit_player`). While delegated, the
   authoritative state lives on the ER.
-- PvP duels and a leaderboard.
+- PvP duels. cUSDC won per player on the leaderboard (needs a counter in the Player account).
 - A real stablecoin instead of the test token on mainnet, with the same flow.
 - Close exhausted crank accounts to recover their rent.
 
