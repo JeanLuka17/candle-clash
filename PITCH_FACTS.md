@@ -121,6 +121,14 @@ Ephemeral Rollup (Player y Arena delegados), Pricing Oracle en el ER (5 feeds Py
 
 ## Límites conocidos (por si preguntan)
 
+- **Phantom móvil puede bloquear transacciones de devnet de dominios nuevos** ("Solicitud bloqueada: Esta
+  dApp podría ser maliciosa"). Mejor en la computadora con la extensión. Diagnóstico del 16 dic en Phantom
+  móvil sobre el preview: `signMessage` de un texto pasa; una transacción Memo de 1 firmante y 0 SOL se
+  bloquea, igual que `create_session_v2` solo. Ambas simulan sin errores en devnet (`sigVerify: false`)
+  y con firmas válidas (`sigVerify: true`). Conclusión: es el dominio / Phantom móvil en devnet, no las
+  transacciones. La app muestra un aviso en el celular. Igual se aplicó la guía de Phantom: un firmante
+  por transacción (solo la de sesión lleva la session key, después de la wallet), simulación antes de
+  firmar y límite/precio de cómputo explícitos; la guardia lo verifica.
 - El crank usa ~77 transacciones por duelo (solo una liquida); ajustable con `CRANK_ITERATIONS`.
 - 8 slots de duelo en la Arena: máximo 8 duelos simultáneos.
 - El Player no se commitea de vuelta a base todavía (`commit_player` pendiente).

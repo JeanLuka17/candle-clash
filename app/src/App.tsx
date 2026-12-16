@@ -509,6 +509,11 @@ export default function App() {
       </header>
 
       <main className="main">
+        {isMobileBrowser() && (
+          <p className="notice mobile-notice" role="note">
+            {t("mobile.notice")}
+          </p>
+        )}
         {error && (
           <div className="error" role="alert">
             {error}

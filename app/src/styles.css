@@ -267,6 +267,13 @@ h4 {
   border: 1px solid rgba(255, 181, 71, 0.3);
 }
 
+.mobile-notice {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
 /* ----------------------------------------------------------------- buttons */
 
 a.btn {

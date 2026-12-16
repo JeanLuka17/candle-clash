@@ -19,6 +19,11 @@ Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**. Runs on *
 
 **Live demo: <https://candle-clash-two.vercel.app>**
 
+> **Best on desktop with the Phantom extension.** Phantom mobile may block devnet transactions from
+> new domains ("Request blocked: This dApp could be malicious"). We checked that it is not the
+> transactions: on Phantom mobile, signing a plain message works, but even a 1-signer, 0 SOL Memo
+> transaction is blocked on this domain, and the same transactions simulate cleanly.
+
 About 2 minutes, all free, on devnet:
 
 1. **Phantom → Settings → Developer Settings → Testnet Mode**, network **Solana Devnet**. On a phone,
@@ -38,7 +43,7 @@ About 2 minutes, all free, on devnet:
 7. **Ranking:** every player of the program by wins, losses, ties and win rate, your row highlighted.
    It reads the Player accounts straight from the chain (ER, plus base for the full list), no indexer.
 
-The UI is in English by default, with an EN / ES switch in the top bar, and works on phones (375–430 px).
+The UI is in English by default, with an EN / ES switch in the top bar, and the layout works on phones (375–430 px), with the Phantom mobile caveat above.
 
 ## The problem
 
