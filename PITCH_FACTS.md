@@ -84,7 +84,7 @@ las transacciones de la Arena y del programa en el ER (15 dic).
 - Build de producción del frontend: 78,4 KB app + 141,6 KB React + 384 KB Solana/Anchor
   (gzip 24,8 / 45,4 / 110,1 KB; UI en inglés y español). Sin secretos en el bundle (solo URLs públicas de RPC).
 
-## cUSDC: valor real (rama `feature/cusdc`, spike del 15 dic; programa nuevo aún sin desplegar)
+## cUSDC: valor real (rama `feature/cusdc`, programa `3G3C…` en devnet, 15 dic)
 
 | Dato | Valor | Fuente |
 |---|---|---|
@@ -96,6 +96,10 @@ las transacciones de la Arena y del programa en el ER (15 dic).
 | Firmas para entrar con 100 cUSDC en la mesa | **1 ventana de Phantom** (3 transacciones con `signAllTransactions`) | `app/src/lib/game.ts` `onboard`; sin probar aún con Phantom real |
 | Pérdida máxima si se filtra la session key | su allowance: ≤ 100 cUSDC, revocado al retirar | test `a_leaked_session_key_can_move_at_most_its_allowance` |
 | Tests | 39 MagicSVM (8 de cUSDC) + 9 unitarios | `yarn test` en la rama |
+| Smoke test en devnet (programa desplegado) | faucet + depósito → saldo en el ER en **4,1 s**; retiro → wallet en **4,2 s** (desde el envío, con confirmación en base) | `smoke-devnet.mjs`, firmas `4NL9bDRZ…` y `NqXTb8q3…` (PROGRESS.md) |
+| CU en el ER con cUSDC | `open_pack` 40 995 · `start_duel_vs_bot` 79 423 · settle del crank 62 989 · `sell_card` 33 667 · approve 123 · revoke 102 | mismas firmas del smoke test |
+| Costo en SOL del jugador | faucet + depósito 0,008011 SOL; retiro 0,003017 SOL; 0 por sobre, duelo o venta | Δ del pagador en esas transacciones |
+| Liquidez inicial | vault 10 000 cUSDC (cubre 50 duelos simultáneos de 100 cUSDC), faucet 30 000 cUSDC (100 wallets × 3) | `setup-arena.mjs` |
 
 ## Integraciones de MagicBlock usadas
 

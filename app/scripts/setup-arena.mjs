@@ -16,13 +16,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ComputeBudgetProgram,
   Connection,
   Keypair,
   PublicKey,
   SystemProgram,
   Transaction,
   TransactionInstruction,
-  sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import { ataOf, createAtaIdempotentIx, decodeTokenAccount, depositIxs, TOKEN_PROGRAM } from "../src/lib/espl.ts";
 
@@ -148,6 +148,33 @@ const isDelegatedOnEr = async (address) => {
   return !!(await res.json()).result?.isDelegated;
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Devnet drops base transactions without a priority fee under load (PROGRESS.md,
+ * lesson 3): add one, rebroadcast every 2 s and retry with a fresh blockhash if
+ * the previous one expired unlanded (safe: an expired transaction cannot land).
+ */
+async function sendAndConfirmTransaction(conn, tx, signers) {
+  const ixs = [ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 20_000 }), ...tx.instructions];
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const t = new Transaction().add(...ixs);
+    const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
+    t.recentBlockhash = blockhash;
+    t.feePayer = signers[0].publicKey;
+    t.sign(...signers);
+    const raw = t.serialize();
+    const sig = await conn.sendRawTransaction(raw, { skipPreflight: false });
+    while ((await conn.getBlockHeight("confirmed")) <= lastValidBlockHeight) {
+      const st = (await conn.getSignatureStatuses([sig])).value[0];
+      if (st?.err) throw new Error(`${sig} failed: ${JSON.stringify(st.err)}`);
+      if (st?.confirmationStatus === "confirmed" || st?.confirmationStatus === "finalized") return sig;
+      await conn.sendRawTransaction(raw, { skipPreflight: true, maxRetries: 0 }).catch(() => {});
+      await sleep(2000);
+    }
+    console.log(`${sig} expired without landing, retry ${attempt + 1}`);
+  }
+  throw new Error("transaction did not land after 3 attempts");
+}
 
 console.log(`program   ${programId.toBase58()}`);
 console.log(`authority ${wallet.publicKey.toBase58()}`);

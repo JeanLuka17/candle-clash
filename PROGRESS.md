@@ -1,6 +1,6 @@
 # Candle Clash — Progreso
 
-Estado al 15 dic 2026. **`main`** = versión que se entrega (fichas, programa `5jyX…`, app en vivo en **https://candle-clash-two.vercel.app**). **Rama `feature/cusdc`** = Mejora 1, valor real con el token de prueba cUSDC, como programa NUEVO `3G3C…` (etapas 1–3 commiteadas, **sin desplegar**). Especificación: [SPEC.md](SPEC.md).
+Estado al 15 dic 2026. **`main`** = versión que se entrega (fichas, programa `5jyX…`, app en vivo en **https://candle-clash-two.vercel.app**). **Rama `feature/cusdc`** = Mejora 1, valor real con el token de prueba cUSDC, como programa NUEVO `3G3C…` (desplegado en devnet y verificado con el smoke test completo). Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
 
@@ -265,8 +265,23 @@ Valores acordados: 1 ficha = 0,1 cUSDC (sobre 10, venta 1/3/8/25, stake 0,1–10
   devuelve). `smoke-devnet.mjs` cubre faucet, depósito, approve, sobre, duelo, venta y retiro.
   `app/scripts/cusdc-metadata.mjs` crea la metadata Metaplex ("cUSDC"): simulado, **cuesta 0,0119 SOL**
   (no 0,006), sin enviar.
-- Pendiente con confirmación: deploy (~1,26 SOL netos), setup, metadata, smoke test en devnet y
-  apuntar una app de Vercel a esta rama.
+- **Despliegue en devnet (15 dic).** Programa `3G3C…` en el slot 533 525 551, ProgramData
+  `FRKogoWZi7jXqEC6m3frCCoKALFMETNCpNm7VdFzMRpf`, 477 688 bytes, renta 1,230492 SOL, sin buffers sobrantes.
+  Arena `CevjSWqib4ksPMA2kjWcVnsN8dYtKZPU96uDVCoqwk9C` delegada. Faucet PDA `TfAWnJHa…` con 30 000 cUSDC
+  (ATA `8wS4U4cX…`). Vault PDA `6ijRR4p3…` con 10 000 cUSDC en el ER (ATA `85qJvDdz…`, visible 1,9 s
+  después del depósito). IDL on-chain `AVCwQY16…` (0,0193 SOL: renta de 60 KB sin comprimir).
+  Metadata `4PXbhu8R…` "Candle Clash test USDC" / "cUSDC", mutable, sin URI (0,011898 SOL).
+  Gasto total de `47HQ…`: 3,8726 → 2,5306 SOL (1,342 SOL, incluye 0,04 al jugador del smoke test).
+- El primer intento del setup se cortó: la transacción de mint del vault no tenía priority fee y expiró
+  (lección 3). `setup-arena.mjs` ahora agrega 20 000 µlamports, reenvía cada 2 s y reintenta.
+- **Smoke test completo** (jugador `CaTNpMDY…`, keypair en `~/keys/candle-clash-smoke/`):
+  faucet + depósito de 100 cUSDC ([`4NL9bDRZ…`](https://explorer.solana.com/tx/4NL9bDRZ3Cdx7pvVst9bbfj3wBJp2hLc3PGX7VNPTLFKz384jpu8K7x4gTWywuWM2Wu6RwixRbnVSKk6CLxSsw2y?cluster=devnet), 159 871 CU, 0,008011 SOL,
+  saldo en el ER 4,1 s después), approve de la sesión en el ER (`23azkZ4b…`, 123 CU), sobre
+  (`2zeCE1g3…`, 40 995 CU, callback VRF 1,8 s), duelo de 5 cUSDC (`BYEgTeRn…`, 79 423 CU, callback 1,6 s),
+  settle del crank Hydra 0 s después del final ([`28ZUcRsZ…`](https://explorer.solana.com/tx/28ZUcRsZVYmjcDNGaWah5hDp5s4GS6Ujd9G9uFnHiL5QbXLi9YK1qzefwnU1GNg7JSCuMyTbSv3H29giBF5qaUEf?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), 62 989 CU, ganó el bot),
+  venta de SOL común +1 cUSDC (`323UmZwG…`, 33 667 CU), revoke (`5pC42EY1…`, 102 CU) y retiro de 86 cUSDC
+  ([`NqXTb8q3…`](https://explorer.solana.com/tx/NqXTb8q3cg3Gzh481kfCP6u4b9LqB9t7A9D3Gm6k7UAgokwEcgGXgM7eFQxS2XX25Di8EufE7KjZ22XVKyrC8bD?cluster=devnet), 103 602 CU, 0,003017 SOL, en la wallet 4,2 s después).
+  Vault 10 000 → 10 014 (+10 sobre, +5 stake perdido, −1 venta). Fee 0 en todas las del ER.
 
 ## Lecciones de devnet
 

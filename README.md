@@ -10,7 +10,7 @@ Everything is paid in **cUSDC**, a devnet test SPL token: you put value on the t
 payouts and card sales move it instantly inside the Ephemeral Rollup (MagicBlock's Ephemeral SPL
 Token), and you can cash it out to your wallet at any time.
 
-> Branch `feature/cusdc`. The cUSDC build is a separate program (`3G3C…`, not deployed yet) so the
+> Branch `feature/cusdc`. The cUSDC build is a separate program (`3G3C…`, deployed on devnet) so the
 > chips version on `main` (`5jyX…`) and its live demo keep working.
 
 Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**. Runs on **devnet**.
@@ -217,8 +217,12 @@ checks that the signer is the token account's owner or its approved delegate wit
 
 | | Address |
 |---|---|
-| Program (cUSDC) | `3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6` (not deployed yet) |
-| cUSDC mint | [`7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr`](https://explorer.solana.com/address/7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr?cluster=devnet) (6 decimals, test token, no freeze authority) |
+| Program (cUSDC) | [`3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6`](https://explorer.solana.com/address/3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6?cluster=devnet) |
+| IDL (Program Metadata) | [`AVCwQY16RE2hn1s6mtZYRTKyp7ZkzkqHiNE6fgrAo87f`](https://explorer.solana.com/address/AVCwQY16RE2hn1s6mtZYRTKyp7ZkzkqHiNE6fgrAo87f?cluster=devnet) |
+| Arena PDA (cUSDC) | [`CevjSWqib4ksPMA2kjWcVnsN8dYtKZPU96uDVCoqwk9C`](https://explorer.solana.com/address/CevjSWqib4ksPMA2kjWcVnsN8dYtKZPU96uDVCoqwk9C?cluster=devnet) (delegated; live state on the ER) |
+| cUSDC mint | [`7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr`](https://explorer.solana.com/address/7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr?cluster=devnet) (6 decimals, test token, no freeze authority; Metaplex metadata "cUSDC") |
+| Table vault | PDA `6ijRR4p3iCLvYCF2pg42h5euYvGXmS7Az4UyHoHWMwi4`, token account [`85qJvDdz…`](https://explorer.solana.com/address/85qJvDdzb9fQYBsp3skWzbAAY1sDzYNmbdnEbbDvKDFS?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F) (10 000 cUSDC on the ER) |
+| Faucet | PDA `TfAWnJHaevn8r5wg332m8ndYsc7WaPhU2E246PKph5S`, token account [`8wS4U4cX…`](https://explorer.solana.com/address/8wS4U4cXzZfTzFkUhtHy6pyXeoUGvMbzgv1WPciKUjzc?cluster=devnet) (30 000 cUSDC) |
 | Program (chips, `main`) | [`5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC`](https://explorer.solana.com/address/5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC?cluster=devnet) |
 | IDL (Program Metadata) | [`C6rVgJh31emAec6QekWNZhyvDv5nKzKYyFDEMnXxCPnd`](https://explorer.solana.com/address/C6rVgJh31emAec6QekWNZhyvDv5nKzKYyFDEMnXxCPnd?cluster=devnet) |
 | Arena PDA (chips) | [`Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN`](https://explorer.solana.com/address/Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN?cluster=devnet) (delegated; live state on the ER) |
