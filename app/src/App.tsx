@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
+import { Volume2, VolumeX } from "lucide-react";
+import { isSoundOn, setSoundOn } from "./lib/fx";
 import { Cashier } from "./components/Cashier";
 import { Collection } from "./components/Collection";
 import { DuelBuilder } from "./components/DuelBuilder";
@@ -99,6 +101,11 @@ export default function App() {
   const [airdropError, setAirdropError] = useState<string | null>(null);
   const [now, setNow] = useState(nowS());
   const [tour, setTour] = useState<"auto" | "manual" | null>(null);
+  const [sound, setSound] = useState(isSoundOn());
+  const toggleSound = () => {
+    setSoundOn(!sound); // inside the click: browsers allow audio after a gesture
+    setSound(!sound);
+  };
   const tourTabBefore = useRef<Tab | null>(null);
   const logId = useRef(0);
 
@@ -530,6 +537,15 @@ export default function App() {
               })}
             </div>
           )}
+          <button
+            className={`sound-toggle ${sound ? "is-on" : ""}`}
+            onClick={toggleSound}
+            aria-pressed={sound}
+            aria-label={sound ? t("fx.mute") : t("fx.unmute")}
+            title={sound ? t("fx.mute") : t("fx.unmute")}
+          >
+            {sound ? <Volume2 size={16} aria-hidden /> : <VolumeX size={16} aria-hidden />}
+          </button>
           <button className="btn btn--link tour-link" onClick={openTour} disabled={!!tour}>
             {t("tour.howTo")}
           </button>

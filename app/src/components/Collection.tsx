@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { CardView } from "./CardView";
 import {
   ASSETS,
@@ -11,6 +11,7 @@ import {
   VRF_TIMEOUT_S,
   fmtUsdc,
 } from "../lib/config";
+import { reducedMotion, sfx } from "../lib/fx";
 import { rarityName, t } from "../lib/i18n";
 import type { Card, Player } from "../lib/game";
 
@@ -31,6 +32,16 @@ const cardName = (c: Card) => `${ASSETS[c.asset]} ${rarityName(c.rarity)}`;
 export function Collection({ player, table, busy, now, onOpenPack, onCancelPack, onSellCard }: Props) {
   const [reveal, setReveal] = useState<Card[] | null>(null);
   const [flipped, setFlipped] = useState(0);
+  /** waiting: the pack shakes while the VRF callback is on its way; burst: it opens. */
+  const [stage, setStage] = useState<"idle" | "waiting" | "burst" | "cards">("idle");
+  const flippedRef = useRef(0);
+  const timers = useRef<number[]>([]);
+  const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
+  const clearTimers = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  };
+  useEffect(() => clearTimers, []);
   const [selling, setSelling] = useState(false);
   const [confirm, setConfirm] = useState<number | null>(null);
 
@@ -42,12 +53,38 @@ export function Collection({ player, table, busy, now, onOpenPack, onCancelPack,
   const tooFew = player.card_count <= DECK_SIZE;
   const canSell = !inDuel && !tooFew;
 
+  /** Turns cards up to `n`, with one sound for the rarest newly shown card. */
+  const flipTo = (cards: Card[], n: number) => {
+    if (n <= flippedRef.current) return;
+    const rarest = Math.max(...cards.slice(flippedRef.current, n).map((c) => c.rarity));
+    flippedRef.current = n;
+    setFlipped(n);
+    sfx.reveal(rarest);
+  };
+
+  // The animation starts once the cards are known: it never delays the transaction.
   const open = async () => {
-    const cards = await onOpenPack();
-    if (!cards) return;
+    clearTimers();
+    flippedRef.current = 0;
     setFlipped(0);
-    setReveal(cards);
-    cards.forEach((_, i) => setTimeout(() => setFlipped((f) => Math.max(f, i + 1)), 700 + i * 650));
+    setReveal(null);
+    setStage("waiting");
+    const cards = await onOpenPack();
+    if (!cards) return setStage("idle");
+    const burst = reducedMotion() ? 0 : 450;
+    sfx.pack();
+    setStage("burst");
+    later(() => {
+      setReveal(cards);
+      setStage("cards");
+    }, burst);
+    cards.forEach((_, i) => later(() => flipTo(cards, i + 1), burst + 550 + i * 650));
+  };
+
+  const closeReveal = () => {
+    clearTimers();
+    setReveal(null);
+    setStage("idle");
   };
 
   const sell = async (idx: number) => {
@@ -136,21 +173,47 @@ export function Collection({ player, table, busy, now, onOpenPack, onCancelPack,
         </div>
       )}
 
-      {reveal && (
+      {(stage === "waiting" || stage === "burst") && (
+        <div className="modal" role="dialog" aria-label={t("fx.packWaiting")}>
+          <div className="modal__box reveal">
+            <div className={`pack ${stage === "burst" ? "is-burst" : "is-shaking"}`} aria-hidden>
+              <span className="pack__flap" />
+              <span className="pack__logo">
+                <span />
+                <span />
+                <span />
+              </span>
+              <span className="pack__name">Candle Clash</span>
+            </div>
+            <p className="muted" aria-live="polite">
+              {t("fx.packWaiting")}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {reveal && stage === "cards" && (
         <div className="modal" role="dialog" aria-label={t("col.revealTitle")}>
           <div className="modal__box reveal">
             <h3>{t("col.revealTitle")}</h3>
             <p className="muted">{t("col.revealSub")}</p>
             <div className="reveal__cards">
               {reveal.map((c, i) => (
-                <div key={i} className={`reveal__slot ${i < flipped ? "is-shown" : ""}`}>
+                <div key={i} className={`reveal__slot glow-r${c.rarity} ${i < flipped ? "is-shown" : ""}`}>
                   <CardView card={c} faceDown={i >= flipped} />
+                  {i < flipped && c.rarity === 3 && (
+                    <span className="sparkles" aria-hidden>
+                      {Array.from({ length: 8 }, (_, k) => (
+                        <span key={k} style={{ "--k": k } as CSSProperties} />
+                      ))}
+                    </span>
+                  )}
                 </div>
               ))}
             </div>
             <button
               className="btn btn--primary"
-              onClick={() => (flipped < reveal.length ? setFlipped(reveal.length) : setReveal(null))}
+              onClick={() => (flipped < reveal.length ? flipTo(reveal, reveal.length) : closeReveal())}
             >
               {flipped < reveal.length ? t("col.revealAll") : t("col.toCollection")}
             </button>

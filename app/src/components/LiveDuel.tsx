@@ -13,6 +13,7 @@ import {
   fmtPower,
   fmtUsdc,
 } from "../lib/config";
+import { confetti, shake, sfx, useCountUp } from "../lib/fx";
 import { t, tr, winnerText } from "../lib/i18n";
 import { explorerTx } from "../lib/chain";
 import type { Duel } from "../lib/game";
@@ -132,6 +133,33 @@ export function LiveDuel({ duel, now, busy, onCancel, onSettle, onExpire, onDone
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolved, final, key, end, duel.winner]);
 
+  // ------------------------------------------------------------- effects
+  const panelRef = useRef<HTMLElement>(null);
+  const left = end - now;
+  // Ticks in the last 5 s (one per second shown on the clock).
+  useEffect(() => {
+    if (running && left >= 1 && left <= 5) sfx.tick(left === 1);
+  }, [running, left]);
+
+  // Result effects only for a duel seen running here, so a reload or an old
+  // result does not replay them; once per duel.
+  const sawRunning = useRef<string | null>(null);
+  const celebrated = useRef<string | null>(null);
+  const [countFrom, setCountFrom] = useState<string | null>(null);
+  if (running && sawRunning.current !== key) sawRunning.current = key;
+  useEffect(() => {
+    if (!resolved || sawRunning.current !== key || celebrated.current === key) return;
+    celebrated.current = key;
+    if (duel.winner === 1) {
+      sfx.win();
+      confetti();
+      setCountFrom(key);
+    } else if (duel.winner === 2) {
+      sfx.lose();
+      shake(panelRef.current);
+    }
+  }, [resolved, key, duel.winner]);
+
   const endPrices = final && final !== "missing" ? final.prices : latest;
   const started = duel.status !== DUEL_PENDING_VRF;
   const sides = useMemo(() => {
@@ -145,6 +173,10 @@ export function LiveDuel({ duel, now, busy, onCancel, onSettle, onExpire, onDone
   const exactFinal = resolved && final && final !== "missing";
   const scoreMe = resolved ? duel.score_a : (sides?.me.total ?? 0n);
   const scoreBot = resolved ? duel.score_b : (sides?.bot.total ?? 0n);
+  // A win counts the player's score up from 0.
+  // (While the duel runs it also smooths the once-a-second score updates.)
+  const countUp = useCountUp(Number(scoreMe), countFrom === key ? 1200 : 600, countFrom);
+  const shownMe = BigInt(Math.round(countUp));
   const matches = exactFinal && sides && sides.me.total === duel.score_a && sides.bot.total === duel.score_b;
   const scale = Math.max(500, ...[...(sides?.me.lines ?? []), ...(sides?.bot.lines ?? [])].map((l) => Math.abs(Number(l.damage))));
 
@@ -163,7 +195,12 @@ export function LiveDuel({ duel, now, busy, onCancel, onSettle, onExpire, onDone
       </>
     );
   } else if (running && now < end) {
-    phase = <span className="live__clock">{end - now}<small> s</small></span>;
+    phase = (
+      <span key={left <= 10 ? left : "clock"} className={`live__clock ${left <= 10 ? "is-final" : ""}`}>
+        {left}
+        <small> s</small>
+      </span>
+    );
   } else if (running) {
     phase = (
       <>
@@ -286,12 +323,12 @@ export function LiveDuel({ duel, now, busy, onCancel, onSettle, onExpire, onDone
   );
 
   return (
-    <section className={`panel live ${resolved ? `is-w${duel.winner}` : ""}`} data-tour="live">
+    <section ref={panelRef} className={`panel live ${resolved ? `is-w${duel.winner}` : ""}`} data-tour="live">
       <div className="live__top">
         <div className="score">
           <div className="score__side">
             <span className="score__label">{t("live.you")}</span>
-            <span className={`score__value ${scoreMe > scoreBot ? "is-leading" : ""}`}>{fmtPts(scoreMe)}</span>
+            <span className={`score__value ${scoreMe > scoreBot ? "is-leading" : ""}`}>{fmtPts(shownMe)}</span>
           </div>
           <div className="live__center">{phase}</div>
           <div className="score__side score__side--bot">

@@ -1,4 +1,7 @@
-import { FAUCET_MAX_CLAIMS, fmtUsdc } from "../lib/config";
+import { useEffect, useRef, useState } from "react";
+import { CUSDC, FAUCET_MAX_CLAIMS, fmtUsdc } from "../lib/config";
+import { useCountUp } from "../lib/fx";
+import { numLocale } from "../lib/i18n";
 import { faucetWait, type Funds } from "../lib/game";
 import { t } from "../lib/i18n";
 
@@ -13,6 +16,39 @@ type Props = {
   onCashOut: () => void;
   onClaimOwed: () => void;
 };
+
+let floatSeq = 0;
+
+/**
+ * A balance that counts to its new value and floats the change ("+15 cUSDC")
+ * above it. The exact value is shown as soon as the count ends.
+ */
+function Balance({ value }: { value: bigint }) {
+  const n = Number(value) / Number(CUSDC);
+  const shown = useCountUp(n);
+  const prev = useRef(value);
+  const [floats, setFloats] = useState<{ id: number; delta: bigint }[]>([]);
+  useEffect(() => {
+    const delta = value - prev.current;
+    prev.current = value;
+    if (delta === 0n) return;
+    const id = ++floatSeq;
+    setFloats((f) => [...f.slice(-2), { id, delta }]);
+    // Not cleared on the next change: each float removes itself.
+    setTimeout(() => setFloats((f) => f.filter((x) => x.id !== id)), 1500);
+  }, [value]);
+  return (
+    <strong className="balance">
+      {shown === n ? fmtUsdc(value) : shown.toLocaleString(numLocale(), { maximumFractionDigits: 2 })}
+      {floats.map((f) => (
+        <span key={f.id} className={`balance__float ${f.delta > 0n ? "pos" : "neg"}`} aria-hidden>
+          {f.delta > 0n ? "+" : "−"}
+          {fmtUsdc(f.delta > 0n ? f.delta : -f.delta)} cUSDC
+        </span>
+      ))}
+    </strong>
+  );
+}
 
 /**
  * Wallet vs table balances and the actions that move cUSDC between them. The
@@ -40,11 +76,11 @@ export function Cashier(p: Props) {
       <div className="cashier__balances">
         <div>
           <span className="muted small">{t("cash.wallet")}</span>
-          <strong>{fmtUsdc(wallet)}</strong>
+          <Balance value={wallet} />
         </div>
         <div>
           <span className="muted small">{t("cash.table")}</span>
-          <strong>{funds.table !== null ? fmtUsdc(funds.table) : "—"}</strong>
+          {funds.table !== null ? <Balance value={funds.table} /> : <strong>—</strong>}
           {funds.table === null && <span className="muted small">{t("cash.notOpen")}</span>}
         </div>
       </div>

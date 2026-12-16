@@ -471,6 +471,25 @@ Solo frontend, el programa no cambia. `app/src/components/Tutorial.tsx`:
   (página `lang="en"`, teléfono en español) cambiando el código "EN". El selector y el nombre llevan
   `translate="no"` + `notranslate`.
 
+### Rama `feature/fx` (16 dic) — sonidos y animaciones (sin fusionar)
+
+Solo frontend, el programa no cambia. Sin librerías nuevas (`lucide-react` ya estaba; +9 KB en el bundle).
+- `app/src/lib/fx.ts`: sonidos sintetizados con Web Audio (sin archivos): sobre, carta (más brillante
+  según rareza), tick en los últimos 5 s, victoria, derrota. **Apagado por defecto**; botón de altavoz en
+  el encabezado, guardado en `localStorage` `candle-clash:sound` (try/catch). El `AudioContext` se crea
+  en el clic. Confeti (nodos DOM + Web Animations), sacudida y `useCountUp`. Todo con try/catch.
+- Sobre: se sacude **mientras** llega el VRF (la animación no retrasa la transacción), estalla al
+  recibir las cartas y se voltean una por una con brillo de rareza (común suave, rara azul, épica
+  violeta, legendaria dorada con destellos). Pago/cobro: los saldos cuentan hasta el valor nuevo y
+  flota "+15 cUSDC".
+- Duelo: el reloj pulsa en rojo los últimos 10 s, las barras de daño se deslizan, el marcador se
+  suaviza. Al ganar, confeti + el marcador cuenta desde 0; al perder, sacudida leve; empate neutral.
+  Solo para un duelo que se vio en curso en esa página (una recarga no repite el efecto).
+- `prefers-reduced-motion`: sin confeti, sacudidas, destellos ni conteos.
+- Probado con Chromium headless a 375 px (normal y movimiento reducido) con componentes reales y datos
+  falsos: sin errores de consola.
+- Falta: prueba del usuario en el preview (sonido real en PC y celular); luego fusionar en `main`.
+
 ## Lecciones de devnet
 
 1. **SBPF v3 obligatorio.** Devnet (Agave 4.5.0) activó `disable_sbpf_v0_v1_v2_deployment`
