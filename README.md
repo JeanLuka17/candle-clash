@@ -6,6 +6,13 @@ Open packs, build a 3-card deck from SOL, BTC, ETH, BONK and PEPE, call each car
 duel a bot for 60 seconds. Damage is the real market move of each asset, read on-chain from
 MagicBlock's Pricing Oracle inside an Ephemeral Rollup. Whoever deals more damage takes the pot.
 
+Everything is paid in **cUSDC**, a devnet test SPL token: you put value on the table, packs, stakes,
+payouts and card sales move it instantly inside the Ephemeral Rollup (MagicBlock's Ephemeral SPL
+Token), and you can cash it out to your wallet at any time.
+
+> Branch `feature/cusdc`. The cUSDC build is a separate program (`3G3C…`, not deployed yet) so the
+> chips version on `main` (`5jyX…`) and its live demo keep working.
+
 Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**. Runs on **devnet**.
 
 ## Try it
@@ -18,12 +25,16 @@ About 2 minutes, all free, on devnet:
    open the link inside Phantom's in-app browser.
 2. **Connect.** If the wallet has no devnet SOL, the app says so and offers a **"Get 1 devnet SOL"**
    button (a one-click airdrop, ~2 s), with [faucet.solana.com](https://faucet.solana.com) as a
-   fallback. Entering costs about 0.01 devnet SOL.
-3. **Sign once** ("Sign and enter"): creates your player (1000 chips, 3 cards), delegates it to the
-   Ephemeral Rollup and authorizes a 24 h session key. No more Phantom popups after this.
-4. **Collection → Open pack** (100 chips): three cards dealt by VRF.
+   fallback. Entering costs about 0.02 devnet SOL.
+3. **Sign once** ("Sign and enter", one Phantom popup for 3 transactions): creates your player
+   (3 cards), delegates it to the Ephemeral Rollup, authorizes a 24 h session key, claims
+   **100 test cUSDC** from the in-app faucet and puts them on the table, and lets the session key spend
+   up to 100 cUSDC of it. No more Phantom popups while playing.
+4. **Collection → Open pack** (10 cUSDC): three cards dealt by VRF.
 5. **Duel → pick 3 cards, LONG or SHORT each → Duel!** Watch the 60 s live; the crank settles it
    on its own and the final table shows start and end price, move and damage of every card.
+6. **Your cUSDC → Cash out** brings the table balance back to your wallet.
+   **Get 100 test cUSDC** tops up again: 3 claims per wallet, 10 minutes apart.
 
 The UI is in English by default, with an EN / ES switch in the top bar.
 
@@ -36,8 +47,9 @@ and no wallet popup per click. On plain L1 that is too slow, too costly and too 
 
 ## Why Solana
 
-- Fast, cheap base layer where ownership lives: the player's account (chips, cards, stats) is a
-  Solana PDA, and the program is a regular Anchor program on devnet.
+- Fast, cheap base layer where ownership lives: the player's account (cards, stats) is a Solana PDA,
+  the money is a regular SPL token in the player's own token account, and the program is a regular
+  Anchor program on devnet.
 - A composable ecosystem: Pyth Lazer prices, VRF, session keys and cranks all plug into one program.
 - Ephemeral Rollups extend Solana itself: the same program and the same accounts, delegated to a
   rollup while the game is played.
@@ -50,19 +62,20 @@ and no wallet popup per click. On plain L1 that is too slow, too costly and too 
 | **Pricing Oracle on the ER** | Pyth Lazer feeds for 5 assets, updated inside the ER. The program reads start prices when a duel starts and end prices when it settles, checking the feed address, owner, feed id and freshness (≤ 10 s). The UI polls the same accounts every second for the live chart. |
 | **VRF** | Pack contents (3 cards, rarity 70 / 22 / 7 / 1 %) and the bot's deck come from verifiable randomness, delivered by a callback bound to a request id. A late or repeated callback fails, and a missing one can be refunded after 30 s. |
 | **Hydra crank** | When a duel starts, the program creates a crank that settles it right after the 60 s, with the Arena as sponsor. Nobody has to send a settle transaction; on devnet it settled 0 s after the duel ended. |
-| **Session keys** (`SessionTokenV2`) | The player signs **once** (create player + delegate + authorize a 24 h session key, in a single transaction). Packs and duels are then signed by the session key: no wallet popups while playing. |
+| **Ephemeral SPL Token** | The player's cUSDC and the table vault are delegated token accounts: the ER projects them as normal SPL accounts, so the program moves stakes and payouts with plain SPL Token CPIs in real time. Deposit and cash out use the eSPL shuttle (~2 s each way on devnet). |
+| **Session keys** (`SessionTokenV2`) | The player signs **once** (create player + delegate + authorize a 24 h session key + faucet and deposit + token allowance, in one popup). Packs and duels are then signed by the session key: no wallet popups while playing. The session key can only spend cUSDC through an explicit SPL allowance of at most 100 cUSDC, approved by the wallet on the ER and revoked on cash out. |
 
 ## How to play
 
 1. Open the app and connect **Phantom** (enable Testnet mode → Solana Devnet). You need about
-   0.01 devnet SOL: the app airdrops 1 SOL with one click, or use [faucet.solana.com](https://faucet.solana.com).
-2. **Sign once.** You get 1000 chips and 3 common starter cards (SOL, BTC, ETH).
-3. **Collection → Open pack (100 chips).** Three cards are dealt and flipped. A card's power depends on
+   0.02 devnet SOL: the app airdrops 1 SOL with one click, or use [faucet.solana.com](https://faucet.solana.com).
+2. **Sign once.** You get 3 common starter cards (SOL, BTC, ETH) and 100 test cUSDC on the table.
+3. **Collection → Open pack (10 cUSDC).** Three cards are dealt and flipped. A card's power depends on
    its asset and rarity (see below).
-   The collection holds 16 cards. **Sell cards** burns a card for chips by rarity (common 10, rare 30,
-   epic 80, legendary 250) to make room; a pack's expected resale (~65 chips) stays below its price, and
+   The collection holds 16 cards. **Sell cards** burns a card for cUSDC by rarity (common 1, rare 3,
+   epic 8, legendary 25) to make room; a pack's expected resale (~6.5 cUSDC) stays below its price, and
    selling is refused during a duel or below 3 cards.
-4. **Duel → pick 3 cards**, choose LONG or SHORT for each, set a stake and start.
+4. **Duel → pick 3 cards**, choose LONG or SHORT for each, set a stake (0.1–100 cUSDC) and start.
 5. Watch the 60 s live: a chart per card, a damage bar per card and the live score, you vs the bot.
 6. At the end you get the start and end price of every card, its move and the damage it dealt. The
    UI recomputes the score from the on-chain end prices and checks that it matches the program's.
@@ -150,44 +163,65 @@ flowchart LR
     CR -- "crank_settle_duel at t+60 s" --> A
     ORA -- end prices --> A
     UI -- "poll prices every ~1 s" --> ORA
+    TV[(Table vault<br/>cUSDC)]
+    PT[(Player cUSDC<br/>table balance)]
+    UI -- "eSPL deposit / cash out" --> PT
+    P -- "stake, pack (session key allowance)" --> TV
+    TV -- "payout, sale" --> PT
 ```
 
 **Accounts**
 
-- `Player` (`[b"player", wallet]`): chips, up to 16 cards, stats, pending pack, active duel slot.
-- `Arena` (`[b"arena"]`): bot chip reserve and 8 duel slots. Each slot keeps a snapshot of both decks,
-  the stake, the start prices, the scores and the crank allowed to settle it.
+- `Player` (`[b"player", wallet]`): up to 16 cards, stats, pending pack, active duel slot, and `owed`
+  (cUSDC the vault owes after an expired duel).
+- `Arena` (`[b"arena"]`): `committed` (cUSDC locked by running duels, 2 × stake each) and 8 duel
+  slots. Each slot keeps a snapshot of both decks, the stake, the start prices, the scores and the
+  crank allowed to settle it.
+- Player money: the wallet's cUSDC token account (ATA). On the ER it is the table balance.
+- Table vault: the token account of the `[b"table_vault"]` PDA, the bot's bankroll plus the stakes in
+  play. Only the program can pay out of it (PDA signature); every duel start checks that the vault
+  covers all running duels.
+- Faucet: the token account of the `[b"faucet"]` PDA, and a `FaucetClaim` (`[b"faucet_claim", wallet]`)
+  per wallet with its claim count and last claim time.
 
 **Duel lifecycle**
 
-1. `start_duel_vs_bot(picks, stake)` (ER, session key): locks the stake from the player and the bot
-   reserve and requests VRF. Status `PENDING_VRF`.
+1. `start_duel_vs_bot(picks, stake)` (ER, session key): moves the stake from the player's token
+   account to the vault (through the session key's allowance), commits 2 × stake of the vault and
+   requests VRF. Status `PENDING_VRF`.
 2. `bot_deck_callback` (VRF oracle): builds the bot deck, reads the start prices **now**, and creates
    the Hydra crank. Status `RUNNING`.
 3. `crank_settle_duel` (Hydra, authenticated through the instructions sysvar): after 60 s it reads
-   the end prices, scores both decks, pays out and logs the end prices. Status `RESOLVED`.
-4. Fallbacks: anyone can `settle_duel` within a 10 s grace window. After it the duel is void and both
-   stakes are refunded, so a crank failure never punishes the player. If the VRF callback never
-   arrives, `cancel_pending_duel` refunds after 30 s.
+   the end prices, scores both decks, pays out of the vault (2 × stake on a win, the stake on a tie)
+   and logs the end prices. Status `RESOLVED`.
+4. Fallbacks: anyone can `settle_duel` within a 10 s grace window. After it the duel is void and the
+   stake is refunded, so a crank failure never punishes the player. If the VRF callback never
+   arrives, `cancel_pending_duel` refunds after 30 s. A duel nobody settled within 5 minutes can be
+   voided by anyone with `expire_duel`, which frees the slot and credits the stake to `owed`
+   (`claim_owed` pays it), so a player whose token account left the ER cannot lock a slot.
 
 **Instructions**
 
 | Layer | Instructions |
 |---|---|
-| Base | `init_player`, `delegate_player`, `init_arena`, `delegate_arena` |
-| ER | `open_pack`, `open_pack_callback`, `cancel_pack`, `sell_card`, `start_duel_vs_bot`, `bot_deck_callback`, `crank_settle_duel`, `settle_duel`, `cancel_pending_duel`, `read_prices` |
+| Base | `init_player`, `delegate_player`, `init_arena`, `delegate_arena`, `claim_faucet` (100 cUSDC, 3 per wallet, 10 min apart) |
+| ER | `open_pack`, `open_pack_callback`, `cancel_pack`, `sell_card`, `start_duel_vs_bot`, `bot_deck_callback`, `crank_settle_duel`, `settle_duel`, `cancel_pending_duel`, `expire_duel`, `claim_owed`, `read_prices` |
+| Client (eSPL + SPL Token) | deposit and cash out (eSPL shuttle), `Approve` / `Revoke` of the session key on the ER |
 
-`open_pack`, `start_duel_vs_bot`, `cancel_pack` and `cancel_pending_duel` accept the wallet **or** a
-session key (`#[session_auth_or]`): a token bound to this program, the session key and the wallet,
-with on-chain expiry.
+`open_pack`, `start_duel_vs_bot`, `cancel_pack`, `cancel_pending_duel`, `sell_card` and `claim_owed`
+accept the wallet **or** a session key (`#[session_auth_or]`): a token bound to this program, the
+session key and the wallet, with on-chain expiry. Spending also needs the SPL allowance: the program
+checks that the signer is the token account's owner or its approved delegate with enough allowance.
 
 ## Deployment (devnet)
 
 | | Address |
 |---|---|
-| Program | [`5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC`](https://explorer.solana.com/address/5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC?cluster=devnet) |
+| Program (cUSDC) | `3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6` (not deployed yet) |
+| cUSDC mint | [`7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr`](https://explorer.solana.com/address/7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr?cluster=devnet) (6 decimals, test token, no freeze authority) |
+| Program (chips, `main`) | [`5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC`](https://explorer.solana.com/address/5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC?cluster=devnet) |
 | IDL (Program Metadata) | [`C6rVgJh31emAec6QekWNZhyvDv5nKzKYyFDEMnXxCPnd`](https://explorer.solana.com/address/C6rVgJh31emAec6QekWNZhyvDv5nKzKYyFDEMnXxCPnd?cluster=devnet) |
-| Arena PDA | [`Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN`](https://explorer.solana.com/address/Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN?cluster=devnet) (delegated; live state on the ER) |
+| Arena PDA (chips) | [`Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN`](https://explorer.solana.com/address/Fiz2s7vFdr7dqLxR8NU8gEmxwg9HKx6uCovUGgK3LjUN?cluster=devnet) (delegated; live state on the ER) |
 | ER endpoint | `https://devnet-as.magicblock.app/` (validator `MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57`) |
 | Base RPC | `https://rpc.magicblock.app/devnet` |
 | Pricing Oracle feeds (ER) | SOL [`ENYweb…`](https://explorer.solana.com/address/ENYwebBThHzmzwPLAQvCucUTsjyfBSZdD9ViXksS4jPu?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), BTC [`71wtTR…`](https://explorer.solana.com/address/71wtTRDY8Gxgw56bXFt2oc6qeAbTxzStdNiC425Z51sr?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), ETH [`5vaYr1…`](https://explorer.solana.com/address/5vaYr1hpv8yrSpu8w3K95x22byYxUJCCNCSYJtqVWPvG?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), BONK [`4WWpu2…`](https://explorer.solana.com/address/4WWpu2fva3uZjmZS95fezYFfoydmYi3PU7ApnqG9cYss?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), PEPE [`4vNPKf…`](https://explorer.solana.com/address/4vNPKfsD743Qixa993s4woso36m69H3uuqcnj6GMdH7x?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F) |
@@ -218,17 +252,26 @@ same `dist/` locally.
 ```sh
 # Program
 yarn build          # IDL + SBPF v3 .so (scripts/build-sbf.sh)
-yarn test           # 31 MagicSVM integration tests (base + ER, VRF, Hydra, session keys)
+yarn test           # 39 MagicSVM integration tests (base + ER, VRF, Hydra, session keys, cUSDC)
 cargo test --lib --manifest-path programs/candle-clash/Cargo.toml   # 9 unit tests
 
-# End-to-end on devnet (funds a fresh player from ~/keys/devnet-dev.json)
+# Deploy the cUSDC program and set up the Arena, faucet and table vault (asks before sending)
+bash scripts/deploy-devnet.sh
+
+# End-to-end on devnet (funds a fresh player from ~/keys/devnet-dev.json): faucet, deposit,
+# allowance, pack, duel, sale and cash out
 node app/scripts/smoke-devnet.mjs
+
+# The app's eSPL instruction builders match the official SDK byte for byte
+node spikes/cusdc/check-espl.mjs
 ```
 
 The MagicSVM suite runs the base layer and the ER in-process with the real oracle, VRF, Hydra and
 session-keys programs. It covers scoring, payouts and ties, the settle window and void duels, spoofed
-and late VRF callbacks, crank authentication, pack odds and limits, selling cards, and session tokens that are
-expired, belong to another wallet, or are missing.
+and late VRF callbacks, crank authentication, pack odds and limits, selling cards, session tokens that are
+expired, belong to another wallet, or are missing, and the cUSDC rules: stake limits, vault coverage,
+the session key's allowance (and how much a leaked session key could move), the faucet limits and
+expired duels.
 
 ## Project layout
 
@@ -249,7 +292,8 @@ Next:
 
 - Commit the Player back to Solana periodically (`commit_player`). While delegated, the
   authoritative state lives on the ER.
-- PvP duels, a leaderboard, rarity based on historical volatility, and chips as an SPL token.
+- PvP duels and a leaderboard.
+- A real stablecoin instead of the test token on mainnet, with the same flow.
 - Close exhausted crank accounts to recover their rent.
 
 ## License

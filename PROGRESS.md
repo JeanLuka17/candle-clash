@@ -1,6 +1,6 @@
 # Candle Clash — Progreso
 
-Estado al 15 dic 2026 (Día 7 commiteado en c384167; app en vivo en **https://candle-clash-two.vercel.app**. Día 7b sin commit: UI en inglés con selector EN/ES, `sell_card` desplegado y verificado en devnet). Especificación: [SPEC.md](SPEC.md).
+Estado al 15 dic 2026. **`main`** = versión que se entrega (fichas, programa `5jyX…`, app en vivo en **https://candle-clash-two.vercel.app**). **Rama `feature/cusdc`** = Mejora 1, valor real con el token de prueba cUSDC, como programa NUEVO `3G3C…` (etapas 1–3 commiteadas, **sin desplegar**). Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
 
@@ -233,6 +233,41 @@ Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-dev
   callback que ya había entrado (mismos datos y cuentas); el programa VRF los rechaza con `0x1` antes de
   invocar a Candle Clash. No afectan a jugadores.
 
+### Mejora 1 — cUSDC en vez de fichas (rama `feature/cusdc`)
+Valores acordados: 1 ficha = 0,1 cUSDC (sobre 10, venta 1/3/8/25, stake 0,1–100), faucet 100 cUSDC,
+3 reclamos por wallet con 10 min entre cada uno, allowance de la session key ≤ 100 cUSDC.
+
+- **Spike (`ed3e863`, `spikes/cusdc/RESULTS.md`).** Mint `7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr`
+  (6 decimales, mint authority `47HQ…`, sin freeze; keypair `~/keys/cusdc-mint.json`). Depósito shuttle
+  visible en el ER en 1,7 s (0,006861 SOL), retiro 2,4 s (0,003005 SOL), approve en el ER 123 CU, CPI de
+  gasto por delegado 7 760 CU, pago firmado por PDA 7 723 CU. El vault PDA se fondea desde el cliente
+  (init + delegate de su eATA + shuttle hacia su ATA), sin CPI a eSPL. Una session key filtrada puede
+  mover su allowance con un transfer SPL directo a cualquier ATA delegado: por eso el tope y el revoke.
+- **Etapa 1, programa (`d542186`).** Program id nuevo `3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6`
+  (keypair `~/keys/candle-clash-cusdc/program.json`; `target/deploy/candle_clash-keypair.json` sigue
+  siendo la de `5jyX…`, no tocar). `Player.chips` → `owed`, `Arena.bot_reserve` → `committed`
+  (2 × stake por duelo en curso), `FaucetClaim`. Instrucciones nuevas `claim_faucet` (base),
+  `expire_duel` y `claim_owed` (ER). Errores 6030–6037. Stake/sobre se cobran con `transfer` SPL
+  firmado por el signer (dueño o delegado con allowance, verificado antes); pagos firmados por el PDA
+  `table_vault`. 39/39 MagicSVM + 9/9 unitarios. `.so` 477 688 bytes.
+- **Etapa 2, frontend (`f7e5b08`).** `app/src/lib/espl.ts`: builders de eSPL portados del SDK 0.18.2
+  (el SDK trae otra copia de web3.js y dependencias pesadas); `spikes/cusdc/check-espl.mjs` comprueba
+  que son idénticos byte a byte (depósito, retiro, ATA, depósito a un PDA). Entrar = una ventana de
+  Phantom con `signAllTransactions` y 3 transacciones (jugador + sesión; faucet + depósito; approve en
+  el ER, enviado cuando `getDelegationStatus` del ER da `isDelegated: true` para el ATA). La sesión se
+  guarda apenas aterriza la primera. Panel "Your cUSDC" (wallet / mesa / allowance, faucet con cuenta
+  regresiva, depositar, re-autorizar, retirar = revoke + withdraw, cobrar lo adeudado). Stakes
+  decimales con tope por saldo, allowance y lo que cubre el vault. Probado en jsdom; tx de faucet +
+  depósito 1 094 bytes, retiro 871 (límite 1 232).
+- **Etapa 3, scripts y docs.** `app/scripts/setup-arena.mjs`: Arena + faucet (mint hasta 30 000 cUSDC)
+  + vault (mint + depósito eSPL de 10 000 cUSDC), idempotente; importa `espl.ts` directo (Node ≥ 23.6).
+  `scripts/deploy-devnet.sh` usa la keypair nueva y pide 2,6 SOL (renta 1,23 + buffer 1,23 que se
+  devuelve). `smoke-devnet.mjs` cubre faucet, depósito, approve, sobre, duelo, venta y retiro.
+  `app/scripts/cusdc-metadata.mjs` crea la metadata Metaplex ("cUSDC"): simulado, **cuesta 0,0119 SOL**
+  (no 0,006), sin enviar.
+- Pendiente con confirmación: deploy (~1,26 SOL netos), setup, metadata, smoke test en devnet y
+  apuntar una app de Vercel a esta rama.
+
 ## Lecciones de devnet
 
 1. **SBPF v3 obligatorio.** Devnet (Agave 4.5.0) activó `disable_sbpf_v0_v1_v2_deployment`
@@ -270,5 +305,6 @@ Build: `yarn build` (= `scripts/build-sbf.sh`). Deploy: `bash scripts/deploy-dev
 - `init_arena` lo puede ejecutar cualquiera (ya se hizo en devnet; tenerlo en cuenta en un redeploy).
 - 8 slots en total para toda la Arena: como máximo 8 duelos a la vez.
 - `Anchor.toml` apunta a `tests/fixtures/dlp.so`, que no existe (solo afecta a `anchor test`, no a `yarn test`).
-- Fase 3: PvP, ranking, rareza por volatilidad.
+- Fase 3: PvP, ranking.
+- cUSDC: probar en navegador con Phantom real que `signAllTransactions` firma base + ER en una ventana.
 - Verificar en el navegador que el texto de las cartas chicas no se corte (no hubo navegador para comprobarlo).

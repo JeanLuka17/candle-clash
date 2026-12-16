@@ -49,7 +49,24 @@ for (let i = 0; i < 5; i++) {
   );
   const sdkAta = require("@solana/spl-token").getAssociatedTokenAddressSync(mint, owner, true);
   const a = ours.ataOf(mint, owner).equals(sdkAta);
-  console.log(`case ${i}: deposit ${d ? "OK" : "DIFF"} · withdraw ${w ? "OK" : "DIFF"} · ata ${a ? "OK" : "DIFF"}`);
-  ok &&= d && w && a;
+  // Deposit into another owner's ER balance (the table vault PDA), as the spike funded it.
+  const pdaOwner = PublicKey.findProgramAddressSync([Buffer.from("table_vault")], Keypair.generate().publicKey)[0];
+  const [eata] = sdk.deriveEphemeralAta(pdaOwner, mint);
+  const [sEata] = sdk.deriveShuttleEphemeralAta(owner, mint, shuttleId);
+  const [sAta] = sdk.deriveShuttleAta(sEata, mint);
+  const spl = require("@solana/spl-token");
+  const sdkVault = [
+    sdk.initEphemeralAtaIx(eata, pdaOwner, mint, owner),
+    sdk.delegateEphemeralAtaIx(owner, eata, validator),
+    sdk.setupAndDelegateShuttleEphemeralAtaWithMergeIx(
+      owner, sEata, sAta, owner,
+      spl.getAssociatedTokenAddressSync(mint, owner, true),
+      spl.getAssociatedTokenAddressSync(mint, pdaOwner, true),
+      sdk.deriveShuttleWalletAta(mint, sEata), mint, shuttleId, amount, validator,
+    ),
+  ];
+  const v = same(ours.depositIxs(owner, mint, amount, validator, owner, shuttleId, pdaOwner), sdkVault);
+  console.log(`case ${i}: deposit ${d ? "OK" : "DIFF"} · withdraw ${w ? "OK" : "DIFF"} · ata ${a ? "OK" : "DIFF"} · to PDA ${v ? "OK" : "DIFF"}`);
+  ok &&= d && w && a && v;
 }
 process.exit(ok ? 0 : 1);

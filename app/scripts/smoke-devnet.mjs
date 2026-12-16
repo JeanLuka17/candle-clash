@@ -1,14 +1,17 @@
 // End-to-end smoke test against devnet + the devnet-as ER, with a fresh player.
 //
 //   node app/scripts/smoke-devnet.mjs
-//   env: BASE_RPC, ER_RPC, WALLET (funder), FUND_SOL (default 0.03, max 0.05),
-//        PLAYER_KEYPAIR (reuse a player instead of creating one), STAKE (default 50),
+//   env: BASE_RPC, ER_RPC, WALLET (funder), FUND_SOL (default 0.04, max 0.05),
+//        PLAYER_KEYPAIR (reuse a player instead of creating one), STAKE (cUSDC, default 5),
 //        SESSION (default 1: open_pack / start_duel_vs_bot signed by a session key
 //        the player authorizes once; 0: signed by the player wallet)
 //
-// Flow: fund player -> init_player + delegate_player (base) -> open_pack (ER,
-// wait real VRF callback) -> start_duel_vs_bot (ER, wait VRF callback) -> wait
-// for the Hydra crank to settle after 60 s -> print result and chips.
+// Flow: fund player -> init_player + delegate_player (base) -> session key ->
+// claim 100 test cUSDC from the faucet + eSPL deposit onto the table (base) ->
+// approve the session key on the ER -> open_pack (ER, wait real VRF callback)
+// -> start_duel_vs_bot (ER, wait VRF callback) -> wait for the Hydra crank to
+// settle after 60 s -> sell_card -> cash out (revoke + eSPL withdraw) -> print
+// the cUSDC balances at every step.
 // Every signature is printed with an explorer link. The player keypair is saved
 // under ~/keys/candle-clash-smoke/ so its leftover SOL can be recovered.
 import fs from "node:fs";
@@ -26,6 +29,7 @@ import {
   TransactionInstruction,
 } from "@solana/web3.js";
 import anchor from "@coral-xyz/anchor";
+import { approveIx, ataOf, createAtaIdempotentIx, decodeTokenAccount, depositIxs, revokeIx, withdrawIxs } from "../src/lib/espl.ts";
 
 const { BorshCoder, BN } = anchor;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -38,8 +42,13 @@ const ER_VALIDATOR = new PublicKey(
   process.env.ER_VALIDATOR ?? "MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57",
 );
 const MAX_FUND_SOL = 0.05;
-const FUND_SOL = Number(process.env.FUND_SOL ?? "0.03");
-const STAKE = BigInt(process.env.STAKE ?? "50");
+const FUND_SOL = Number(process.env.FUND_SOL ?? "0.04");
+const CUSDC = 1_000_000n;
+const MINT = new PublicKey("7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr");
+const STAKE = BigInt(Math.round(Number(process.env.STAKE ?? "5") * 1e6));
+const PACK_PRICE = 10n * CUSDC;
+const SESSION_ALLOWANCE = 100n * CUSDC;
+const usdc = (v) => `${Number(v) / 1e6} cUSDC`;
 if (!(FUND_SOL > 0 && FUND_SOL <= MAX_FUND_SOL)) {
   throw new Error(`FUND_SOL must be in (0, ${MAX_FUND_SOL}]`);
 }
@@ -212,6 +221,24 @@ const playerPda = pda([Buffer.from("player"), player.publicKey.toBuffer()]);
 const arena = pda([Buffer.from("arena")]);
 // Scoped VRF requester identity PDA, required by every #[vrf] instruction.
 const programIdentity = pda([Buffer.from("identity")]);
+const tableVault = pda([Buffer.from("table_vault")]);
+const faucet = pda([Buffer.from("faucet")]);
+const playerAta = ataOf(MINT, player.publicKey);
+const vaultAccounts = { player_ata: playerAta, "vault.table_vault": tableVault };
+const tokenAt = async (conn, a) => {
+  const info = await conn.getAccountInfo(a, "confirmed");
+  return info && info.data.length >= 165 ? decodeTokenAccount(info.data) : null;
+};
+const erDelegated = async (a) => {
+  const r = await fetch(ER_RPC, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getDelegationStatus", params: [a.toBase58()] }),
+  });
+  return !!(await r.json()).result?.isDelegated;
+};
+const table = async () => ((await erDelegated(playerAta)) ? ((await tokenAt(er, playerAta))?.amount ?? 0n) : 0n);
+const walletUsdc = async () => (await tokenAt(base, playerAta))?.amount ?? 0n;
 const feeds = Object.fromEntries(
   ["sol_feed", "btc_feed", "eth_feed", "bonk_feed", "pepe_feed"].map((n, i) => [`feeds.${n}`, FEEDS[i]]),
 );
@@ -305,13 +332,47 @@ if (USE_SESSION) {
   actor = session;
   sessionAccounts = { session_token: token };
 }
-const asActor = { signer: actor.publicKey, authority: player.publicKey, ...sessionAccounts };
+const asActor = { signer: actor.publicKey, authority: player.publicKey, ...sessionAccounts, ...vaultAccounts };
+
+// 2c) cUSDC on the table: faucet claim + eSPL deposit (base), then the session
+// key's bounded allowance (ER, signed by the wallet).
+if ((await table()) < 20n * CUSDC) {
+  const claim = await base.getAccountInfo(pda([Buffer.from("faucet_claim"), player.publicKey.toBuffer()]));
+  const claims = claim ? coder.accounts.decode("FaucetClaim", claim.data).claims : 0;
+  const ixs = [createAtaIdempotentIx(player.publicKey, player.publicKey, MINT)];
+  let amount = await walletUsdc();
+  if (claims < 3) {
+    ixs.push(
+      ix("claim_faucet", {
+        wallet: player.publicKey,
+        faucet_claim: pda([Buffer.from("faucet_claim"), player.publicKey.toBuffer()]),
+        faucet,
+        faucet_ata: ataOf(MINT, faucet),
+        wallet_ata: playerAta,
+      }),
+    );
+    amount += 100n * CUSDC;
+  }
+  if (amount === 0n) throw new Error("no cUSDC: the faucet is used up for this wallet");
+  const depositAt = Date.now();
+  await send(base, [player], [...ixs, ...depositIxs(player.publicKey, MINT, amount, ER_VALIDATOR)], `faucet + eSPL deposit ${usdc(amount)} (base)`);
+  await waitFor("table balance on the ER", 60, async () => (await table()) >= amount);
+  log(`table balance visible on the ER ${((Date.now() - depositAt) / 1000).toFixed(1)}s after sending the deposit`);
+}
+if (USE_SESSION) {
+  await send(er, [player], [approveIx(MINT, player.publicKey, actor.publicKey, SESSION_ALLOWANCE)], `approve session key ${usdc(SESSION_ALLOWANCE)} (ER)`);
+}
+const balances = async (label) => {
+  const t = await tokenAt(er, playerAta);
+  log(`${label}: wallet ${usdc(await walletUsdc())} · table ${usdc(await table())} · allowance ${usdc(t?.delegatedAmount ?? 0n)} · vault ${usdc((await tokenAt(er, ataOf(MINT, tableVault)))?.amount ?? 0n)}`);
+};
+await balances("cUSDC");
 
 let p = (await decode(er, "Player", playerPda)).data;
-log(`player on ER: ${num(p.chips)} chips, ${p.card_count} cards: ${p.cards.slice(0, p.card_count).map(fmtCard).join(", ")}`);
+log(`player on ER: ${p.card_count} cards: ${p.cards.slice(0, p.card_count).map(fmtCard).join(", ")}`);
 
 // 3) open_pack on the ER, wait for the real VRF callback.
-if (p.card_count + 3 <= 16 && BigInt(num(p.chips)) >= 100n) {
+if (p.card_count + 3 <= 16 && (await table()) >= PACK_PRICE) {
   const before = p.card_count;
   const sentAt = Date.now();
   await send(er, [actor], [ix("open_pack", { ...asActor, player: playerPda, program_identity: programIdentity })], `open_pack (ER${USE_SESSION ? ", session key" : ""})`);
@@ -330,7 +391,8 @@ const picks = [
   { card_idx: 1, direction: -1 },
   { card_idx: 2, direction: 1 },
 ];
-const chipsBefore = BigInt(num(p.chips));
+await balances("before the duel");
+const tableBefore = await table();
 const duelSentAt = Date.now();
 await send(
   er,
@@ -342,7 +404,7 @@ await send(
       { picks, stake: new BN(STAKE.toString()) },
     ),
   ],
-  `start_duel_vs_bot stake=${STAKE} (ER${USE_SESSION ? ", session key" : ""})`,
+  `start_duel_vs_bot stake=${usdc(STAKE)} (ER${USE_SESSION ? ", session key" : ""})`,
 );
 p = (await decode(er, "Player", playerPda)).data;
 const slot = p.active_slot;
@@ -380,7 +442,7 @@ try {
   log(`crank account has ${runs.length} ER transactions (trigger runs + create)`);
   for (const r of runs.slice(0, 5)) log(`  ${r.signature} err=${JSON.stringify(r.err)}`);
   log("falling back to manual settle_duel (the duel is void if past the grace window)");
-  await send(er, [player], [ix("settle_duel", { payer: player.publicKey, player: playerPda, arena, ...feeds }, { slot })], "settle_duel manual (ER)");
+  await send(er, [player], [ix("settle_duel", { payer: player.publicKey, player: playerPda, arena, ...feeds, ...vaultAccounts }, { slot })], "settle_duel manual (ER)");
   settled = (await decode(er, "Arena", arena)).data.duels[slot];
 }
 
@@ -395,10 +457,35 @@ const crankRuns = await er.getSignaturesForAddress(duel.crank, { limit: 100 }, "
 log(`crank transactions so far: ${crankRuns.length}`);
 
 p = (await decode(er, "Player", playerPda)).data;
+const tableAfter = await table();
+
+// 6) sell_card: burn the last card for cUSDC by rarity.
+const last = p.card_count - 1;
+const SELL = [1n, 3n, 8n, 25n].map((v) => v * CUSDC);
+if (p.card_count > 3) {
+  const card = p.cards[last];
+  const t = await table();
+  await send(er, [actor], [ix("sell_card", { ...asActor, player: playerPda, arena }, { card_idx: last })], `sell_card ${fmtCard(card)} (ER)`);
+  const gained = (await table()) - t;
+  log(`sold for ${usdc(gained)} (expected ${usdc(SELL[card.rarity])})`);
+  if (gained !== SELL[card.rarity]) throw new Error("sell_card paid the wrong amount");
+}
+
+// 7) Cash out: revoke the session allowance (ER), withdraw the table to the wallet (base).
+const out = await table();
+const walletBefore = await walletUsdc();
+await send(er, [player], [revokeIx(MINT, player.publicKey)], "revoke session allowance (ER)");
+const withdrawAt = Date.now();
+await send(base, [player], withdrawIxs(player.publicKey, MINT, out, ER_VALIDATOR), `eSPL withdraw ${usdc(out)} (base)`);
+await waitFor("cUSDC back in the wallet", 120, async () => (await walletUsdc()) >= walletBefore + out, 1000);
+log(`withdraw landed in the wallet ${((Date.now() - withdrawAt) / 1000).toFixed(1)}s after sending`);
+await balances("after cash out");
+
 console.log("\n================ RESULT ================");
 console.log(`winner      : ${WINNER[settled.winner]}`);
 console.log(`score player: ${num(settled.score_a)} bps   score bot: ${num(settled.score_b)} bps`);
-console.log(`chips       : ${chipsBefore} -> ${num(p.chips)} (stake ${STAKE})`);
+console.log(`table cUSDC : ${usdc(tableBefore)} -> ${usdc(tableAfter)} (stake ${usdc(STAKE)})`);
+console.log(`cashed out  : ${usdc(out)}`);
 console.log(`stats       : wins ${p.wins}, losses ${p.losses}, duels ${p.duels_played}`);
 console.log(`cards       : ${p.card_count}`);
 console.log(`player SOL  : ${(await base.getBalance(player.publicKey)) / LAMPORTS_PER_SOL}`);

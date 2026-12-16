@@ -102,6 +102,9 @@ function shuttleKeys(payer: PublicKey, owner: PublicKey, mint: PublicKey, shuttl
  * `delegateSpl(owner, mint, amount, { validator, payer })` with the default
  * (shuttle) builder: makes sure the owner's eATA exists and is delegated, then
  * moves `amount` from the owner's base ATA into the ER balance at the same ATA.
+ * With `destinationOwner`, the ER balance of that owner's ATA is credited
+ * instead (the setup script funds the table vault PDA this way; no PDA
+ * signature is needed).
  */
 export function depositIxs(
   owner: PublicKey,
@@ -110,18 +113,19 @@ export function depositIxs(
   validator: PublicKey,
   payer = owner,
   shuttleId = randomShuttleId(),
+  destinationOwner = owner,
 ): TransactionInstruction[] {
-  const eata = ephemeralAta(owner, mint);
+  const eata = ephemeralAta(destinationOwner, mint);
   const vault = globalVault(mint);
   const ownerAta = ataOf(mint, owner);
   return [
-    initEphemeralAtaIx(eata, owner, mint, payer),
+    initEphemeralAtaIx(eata, destinationOwner, mint, payer),
     delegateEphemeralAtaIx(payer, eata, validator),
     new TransactionInstruction({
       programId: ESPL_PROGRAM,
       keys: [
         ...shuttleKeys(payer, owner, mint, shuttleId),
-        w(ownerAta), // destination
+        w(ataOf(mint, destinationOwner)), // destination
         r(mint),
         r(TOKEN_PROGRAM),
         r(vault),

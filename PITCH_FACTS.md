@@ -84,10 +84,24 @@ las transacciones de la Arena y del programa en el ER (15 dic).
 - Build de producción del frontend: 78,4 KB app + 141,6 KB React + 384 KB Solana/Anchor
   (gzip 24,8 / 45,4 / 110,1 KB; UI en inglés y español). Sin secretos en el bundle (solo URLs públicas de RPC).
 
+## cUSDC: valor real (rama `feature/cusdc`, spike del 15 dic; programa nuevo aún sin desplegar)
+
+| Dato | Valor | Fuente |
+|---|---|---|
+| Depósito wallet → mesa (eSPL shuttle) | **1,7 s** hasta verse en el ER; 0,006861 SOL la primera vez | `spikes/cusdc/RESULTS.md` |
+| Retiro mesa → wallet | **2,4 s**; 0,003005 SOL | idem |
+| `Approve` de la session key en el ER | 123 CU, fee 0 | idem |
+| Gasto por delegado vía CPI (stake/sobre) | 7 760 CU | programa de prueba `C69JC1wj…` |
+| Pago desde el vault firmado por PDA | 7 723 CU | idem |
+| Firmas para entrar con 100 cUSDC en la mesa | **1 ventana de Phantom** (3 transacciones con `signAllTransactions`) | `app/src/lib/game.ts` `onboard`; sin probar aún con Phantom real |
+| Pérdida máxima si se filtra la session key | su allowance: ≤ 100 cUSDC, revocado al retirar | test `a_leaked_session_key_can_move_at_most_its_allowance` |
+| Tests | 39 MagicSVM (8 de cUSDC) + 9 unitarios | `yarn test` en la rama |
+
 ## Integraciones de MagicBlock usadas
 
 Ephemeral Rollup (Player y Arena delegados), Pricing Oracle en el ER (5 feeds Pyth Lazer), VRF
 (sobres y mazo del bot), Hydra crank (liquidación automática), Session Keys V2. Cinco en un solo programa Anchor.
+En la rama `feature/cusdc`, además Ephemeral SPL Token (saldo en la mesa y vault).
 
 ## Límites conocidos (por si preguntan)
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Deploys candle_clash to devnet and sets up the Arena (init + delegate to devnet-as).
+# Deploys candle_clash (cUSDC version) to devnet as its own program and sets up
+# the Arena, the cUSDC faucet and the table vault (app/scripts/setup-arena.mjs).
 # Run from the repo root:  bash scripts/deploy-devnet.sh
-# Env overrides: BASE_RPC, WALLET, ER_RPC, ER_VALIDATOR, BOT_RESERVE.
+# Env overrides: BASE_RPC, WALLET, PROGRAM_KP, ER_RPC, ER_VALIDATOR, FAUCET_FUND, VAULT_FUND.
+# WALLET must be the cUSDC mint authority (setup mints the faucet and vault funds).
 set -euo pipefail
 
 BASE_RPC="${BASE_RPC:-https://rpc.magicblock.app/devnet}"
@@ -15,10 +17,13 @@ WALLET="${WALLET:-$(solana config get keypair | awk '{print $NF}')}"
 # wrong build before ~0.91 SOL is locked in a buffer.
 DEPLOY_SOLANA="${DEPLOY_SOLANA:-$HOME/.local/share/agave/v4.5.0/solana-release/bin/solana}"
 PROGRAM_SO="target/deploy/candle_clash.so"
-PROGRAM_KP="target/deploy/candle_clash-keypair.json"
-# Program data rent (~0.91 SOL for the ~354 KB v3 build) + Arena rent and crank
-# fund (~0.02) + delegation deposit and fees, with margin.
-MIN_SOL="1.2"
+# The cUSDC build is a NEW program (3G3C…), so the chips program (5jyX…, whose
+# keypair stays in target/deploy/) keeps serving the main branch's app.
+PROGRAM_KP="${PROGRAM_KP:-$HOME/keys/candle-clash-cusdc/program.json}"
+# Program data rent (1.23 SOL for the ~478 KB v3 build) + the deploy buffer of
+# the same size, locked during the deploy and refunded after (1.23 SOL) +
+# Arena, faucet, vault accounts and fees (~0.03), with margin.
+MIN_SOL="2.6"
 
 cd "$(dirname "$0")/.."
 
