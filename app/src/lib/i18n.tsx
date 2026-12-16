@@ -21,7 +21,11 @@ const en = {
   "noPhantom.title": "You need Phantom",
   "noPhantom.body":
     "Install {phantom} and turn on test networks: Settings → Developer Settings → Testnet Mode → Solana Devnet. Then reload this page.",
-  "noPhantom.mobile": "On a phone, open this page in the Phantom app's built-in browser.",
+  "noPhantom.titleMobile": "Open it in Phantom",
+  "noPhantom.bodyMobile":
+    "Phone browsers have no wallet extension. This button opens Candle Clash inside the Phantom app (or takes you to install it). In Phantom: Settings → Developer Settings → Testnet Mode → Solana Devnet.",
+  "noPhantom.open": "Open in Phantom",
+  "noPhantom.otherDevice": "On a phone? {link}",
 
   "hero.title": "Build your deck. Call the candle. Win the arena.",
   "hero.body": "Every card is an asset (SOL, BTC, ETH, BONK, PEPE). Pick three, call each LONG or SHORT and stake test cUSDC against the bot for 60 seconds on MagicBlock oracle prices inside the Ephemeral Rollup. Cash out to your wallet whenever you want.",
@@ -248,7 +252,11 @@ const es: Record<Key, string> = {
   "noPhantom.title": "Necesitas Phantom",
   "noPhantom.body":
     "Instala {phantom} y actívale la red de pruebas: Ajustes → Configuración de desarrollador → Modo testnet → Solana Devnet. Luego recarga esta página.",
-  "noPhantom.mobile": "En el celular, abre esta página desde el navegador integrado de la app de Phantom.",
+  "noPhantom.titleMobile": "Ábrelo en Phantom",
+  "noPhantom.bodyMobile":
+    "Los navegadores del celular no tienen extensión de wallet. Este botón abre Candle Clash dentro de la app de Phantom (o te lleva a instalarla). En Phantom: Ajustes → Configuración de desarrollador → Modo testnet → Solana Devnet.",
+  "noPhantom.open": "Abrir en Phantom",
+  "noPhantom.otherDevice": "¿En el celular? {link}",
 
   "hero.title": "Arma tu mazo. Apuesta a la vela. Gana la arena.",
   "hero.body": "Cada carta es un activo (SOL, BTC, ETH, BONK, PEPE). Elige tres, decide LONG o SHORT y apuesta cUSDC de prueba contra el bot durante 60 segundos con precios del oracle de MagicBlock dentro del Ephemeral Rollup. Retira a tu wallet cuando quieras.",

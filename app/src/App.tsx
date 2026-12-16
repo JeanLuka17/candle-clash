@@ -42,7 +42,7 @@ import {
   type Pick,
   type Player,
 } from "./lib/game";
-import { getPhantom, walletSigner } from "./lib/phantom";
+import { getPhantom, isMobileBrowser, phantomBrowseLink, walletSigner } from "./lib/phantom";
 import { clearSession, isSessionLive, loadSession, type StoredSession } from "./lib/session";
 
 type Tab = "collection" | "duel" | "rank";
@@ -68,6 +68,14 @@ const airdropReason = (e: unknown) => {
 
 export default function App() {
   const phantom = getPhantom();
+  // Phantom's in-app browser can inject the provider a moment after the page
+  // starts: look again for a few seconds before showing "You need Phantom".
+  const [phantomChecks, setPhantomChecks] = useState(0);
+  useEffect(() => {
+    if (phantom || phantomChecks >= 10) return;
+    const id = setTimeout(() => setPhantomChecks((n) => n + 1), 300);
+    return () => clearTimeout(id);
+  }, [phantom, phantomChecks]);
   const [lang, setLangState] = useState<Lang>(getLang());
   const chooseLang = (l: Lang) => {
     setLang(l);
@@ -380,6 +388,10 @@ export default function App() {
       if (!st?.p || st.p.active_slot === NO_DUEL) throw new Error(t("err.duelNotRegistered"));
       const slot = st.p.active_slot;
       setTracked({ slot, requestId: st.a.duels[slot].request_id });
+      // On a phone the live duel starts below the cUSDC panel: bring it into view.
+      if (window.matchMedia("(max-width: 760px)").matches) {
+        requestAnimationFrame(() => document.querySelector(".tabs")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      }
       refreshFunds().catch(() => {});
       const t0 = Date.now();
       await waitFor(t("wait.botVrf"), 90, async () => {
@@ -506,7 +518,17 @@ export default function App() {
           </div>
         )}
 
-        {!phantom && (
+        {!phantom && isMobileBrowser() && (
+          <section className="panel hero">
+            <h2>{t("noPhantom.titleMobile")}</h2>
+            <p className="muted">{t("noPhantom.bodyMobile")}</p>
+            <a className="btn btn--primary btn--lg" href={phantomBrowseLink(window.location.href)}>
+              {t("noPhantom.open")}
+            </a>
+          </section>
+        )}
+
+        {!phantom && !isMobileBrowser() && (
           <section className="panel hero">
             <h2>{t("noPhantom.title")}</h2>
             <p className="muted">
@@ -518,7 +540,11 @@ export default function App() {
                 ),
               })}
             </p>
-            <p className="muted small">{t("noPhantom.mobile")}</p>
+            <p className="muted small">
+              {tr("noPhantom.otherDevice", {
+                link: <a href={phantomBrowseLink(window.location.href)}>{t("noPhantom.open")}</a>,
+              })}
+            </p>
           </section>
         )}
 

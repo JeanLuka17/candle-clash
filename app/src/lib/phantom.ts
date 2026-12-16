@@ -28,3 +28,16 @@ export const walletSigner = (p: PhantomProvider, publicKey: PublicKey): TxSigner
   sign: (tx) => p.signTransaction(tx),
   signAll: p.signAllTransactions ? (txs) => p.signAllTransactions!(txs) : undefined,
 });
+
+/** Phone or tablet browser (iPadOS reports itself as a Mac with touch). */
+export const isMobileBrowser = () =>
+  /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+/**
+ * Phantom universal link that opens `url` inside the Phantom app's browser,
+ * where the wallet is injected (phones have no extensions). If the app is not
+ * installed, the link leads to Phantom's download page.
+ */
+export const phantomBrowseLink = (url: string) =>
+  `https://phantom.app/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(new URL(url).origin)}`;

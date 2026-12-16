@@ -240,43 +240,48 @@ export function LiveDuel({ duel, now, busy, onCancel, onSettle, onExpire, onDone
   const table = (title: string, lines: CardLine[], total: bigint) => (
     <div className="summary__side">
       <h4>{title}</h4>
-      <table className="summary">
-        <thead>
-          <tr>
-            <th>{t("live.th.card")}</th>
-            <th>{t("live.th.dir")}</th>
-            <th>{t("live.th.start")}</th>
-            <th>{t("live.th.end")}</th>
-            <th>{t("live.th.move")}</th>
-            <th>{t("live.th.damage")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l, i) => (
-            <tr key={i}>
-              <td>
-                {ASSETS[l.card.asset]}{" "}
-                <span className="muted">
-                  {fmtPower(l.card)}
-                </span>
-              </td>
-              <td className={l.pick.direction === DIRECTION_LONG ? "pos" : "neg"}>
-                {l.pick.direction === DIRECTION_LONG ? "LONG" : "SHORT"}
-              </td>
-              <td>{fmtPrice(l.start, l.card.asset)}</td>
-              <td>{fmtPrice(l.end, l.card.asset)}</td>
-              <td className={l.move > 0n ? "pos" : l.move < 0n ? "neg" : ""}>{fmtMove(l.move)}</td>
-              <td className={l.damage > 0n ? "pos" : l.damage < 0n ? "neg" : ""}>{fmtPts(l.damage)}</td>
+      <div className="summary__scroll">
+        <table className="summary">
+          <thead>
+            <tr>
+              <th>{t("live.th.card")}</th>
+              <th>{t("live.th.dir")}</th>
+              <th className="summary__price">{t("live.th.start")}</th>
+              <th className="summary__price">{t("live.th.end")}</th>
+              <th>{t("live.th.move")}</th>
+              <th>{t("live.th.damage")}</th>
             </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colSpan={5}>{t("live.total")}</td>
-            <td>{fmtPts(total)}</td>
-          </tr>
-        </tfoot>
-      </table>
+          </thead>
+          <tbody>
+            {lines.map((l, i) => (
+              <tr key={i}>
+                <td>
+                  {ASSETS[l.card.asset]}{" "}
+                  <span className="muted">
+                    {fmtPower(l.card)}
+                  </span>
+                </td>
+                <td className={l.pick.direction === DIRECTION_LONG ? "pos" : "neg"}>
+                  {l.pick.direction === DIRECTION_LONG ? "LONG" : "SHORT"}
+                </td>
+                <td className="summary__price">{fmtPrice(l.start, l.card.asset)}</td>
+                <td className="summary__price">{fmtPrice(l.end, l.card.asset)}</td>
+                <td className={l.move > 0n ? "pos" : l.move < 0n ? "neg" : ""}>{fmtMove(l.move)}</td>
+                <td className={l.damage > 0n ? "pos" : l.damage < 0n ? "neg" : ""}>{fmtPts(l.damage)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={2}>{t("live.total")}</td>
+              <td className="summary__price" />
+              <td className="summary__price" />
+              <td />
+              <td>{fmtPts(total)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
     </div>
   );
 
