@@ -35,7 +35,8 @@ export function Onboarding(p: Props) {
       done: false,
       text: cash.claim ? t("onb.stepCash") : t("onb.stepDeposit", { amount: fmtUsdc(cash.amount) }),
     });
-  const txCount = 1 + (cash ? 1 : 0);
+  // Same split as buildOnboardSteps: player (if needed), session, cash.
+  const txCount = (baseState !== "delegated" ? 1 : 0) + 1 + (cash ? 1 : 0);
   // A returning player renewing the session needs far less than a new one, but
   // the session top-up alone is 0.005 SOL: keep one threshold.
   const lowSol = solBalance !== null && solBalance < MIN_SOL;

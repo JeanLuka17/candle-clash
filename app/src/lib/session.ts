@@ -3,7 +3,7 @@
 // program only, until `valid_until`. The program checks the token on chain.
 import { Keypair, PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
 import { BN } from "@coral-xyz/anchor";
-import { base, pda, sessionCoder } from "./chain";
+import { assemble, base, fitCuLimit, keypairSigner, pda, prepare, sendSignedOnce, sessionCoder, type SentTx } from "./chain";
 import { PROGRAM_ID, SESSION_PROGRAM, SESSION_TOPUP_LAMPORTS, SESSION_VALIDITY_S } from "./config";
 
 export type StoredSession = {
@@ -80,11 +80,22 @@ export function createSessionIx(wallet: PublicKey): { ix: TransactionInstruction
 
 /**
  * Returns the lamports left on a previous session key to the wallet, so each
- * new session does not strand its top-up. The old key signs; the wallet pays fees.
+ * new session does not strand its top-up. Its OWN transaction, signed and paid
+ * by the old key alone: the wallet never signs it (one signer per wallet
+ * transaction). Moves the whole balance minus the fee, leaving the key at 0.
+ * Best effort: a failure only leaves ~0.005 devnet SOL on the old key.
  */
-export async function sweepIx(old: StoredSession | null, wallet: PublicKey) {
-  if (!old) return null;
-  const lamports = await base.getBalance(old.keypair.publicKey, "confirmed");
+export async function sweepOldSession(old: StoredSession, wallet: PublicKey): Promise<SentTx | null> {
+  const from = old.keypair.publicKey;
+  const lamports = await base.getBalance(from, "confirmed");
   if (lamports === 0) return null;
-  return SystemProgram.transfer({ fromPubkey: old.keypair.publicKey, toPubkey: wallet, lamports });
+  const transfer = (n: number) => [SystemProgram.transfer({ fromPubkey: from, toPubkey: wallet, lamports: n })];
+  const probe = await prepare(from, transfer(1));
+  if (!probe.sim.ok) return null;
+  const limit = fitCuLimit(probe.sim.units);
+  const sized = assemble("base", from, transfer(1), probe.tx.recentBlockhash!, limit);
+  const fee = (await base.getFeeForMessage(sized.compileMessage(), "confirmed")).value;
+  if (fee === null || lamports <= fee) return null;
+  const tx = assemble("base", from, transfer(lamports - fee), probe.tx.recentBlockhash!, limit);
+  return sendSignedOnce(tx, probe.lastValidBlockHeight, [keypairSigner(old.keypair)], "Sweep old session key");
 }

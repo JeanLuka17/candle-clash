@@ -408,6 +408,31 @@ crear la cuenta de juego + depósito eSPL. Ningún Approve/Revoke/SetAuthority y
   (abre el sitio en el navegador de la app o lleva a instalarla). En escritorio el mismo link va como alternativa.
   La app busca `window.phantom` durante 3 s por si la app de Phantom lo inyecta tarde.
 - No se probó dentro de la app de Phantom real (no hay celular aquí): lo prueba el usuario.
+- **"Solicitud bloqueada: Esta dApp podría ser maliciosa" en Phantom móvil (etapa 4).** Al renovar la sesión,
+  en el preview y en producción. Según Phantom, el aviso sale cuando no puede predecir el resultado de la
+  transacción. Diagnóstico: con `sigVerify: false` en nuestro RPC **todas** las transacciones de la wallet
+  simulaban bien (la renovación: 10 203 CU), así que no fallaban; lo distinto era su forma. La renovación
+  llevaba **3 firmantes** en una transacción: la wallet, la session key nueva (`create_session_v2`) y la session
+  key vieja, que firmaba el `SystemProgram.transfer` de sus 0,005 SOL de vuelta (el "sweep"). La entrada
+  llevaba 2 (wallet + key nueva, junto con `init_player` y `delegate_player`). Ninguna fijaba límite de cómputo.
+  La guardia no lo veía: siempre armaba la entrada sin sesión anterior y simulaba una v0 con un firmante.
+  Cambios, en todas las transacciones que firma la wallet:
+  - Un firmante: la wallet. Única excepción: la transacción que contiene **solo** `create_session_v2`
+    (el programa de sesiones exige que firme la key nueva): wallet primero, la key firma después el mensaje
+    que devolvió Phantom. `init_player` + `delegate_player` van aparte. El sweep es su propia transacción,
+    firmada y pagada solo por la key vieja (saldo − fee, queda en 0), después de que entra la sesión nueva.
+  - `signTransaction` / `signAllTransactions` y envío por nuestro RPC con preflight (`preflightCommitment: confirmed`).
+  - `prepare()` (chain.ts) simula sin firmar (`sigVerify: false`) antes de pedir la firma. Si el primer paso
+    pendiente falla, no se pide nada y se muestra el log. Si falla uno posterior (depende de uno anterior),
+    se firma primero lo que simula y el resto en otra ventana.
+  - `SetComputeUnitLimit` (lo simulado × 1,2 + 5 000) y `SetComputeUnitPrice` (20 000 µlamports) al principio.
+  - Guardia: reglas nuevas (firmantes, presupuesto de cómputo, sin `signAndSend`, simular antes de firmar,
+    preflight), casos de renovación con sesión vieja, simulación con el `prepare()` de la app (la transacción
+    legacy exacta) y autoprueba con la renovación vieja de 3 firmantes. 70 combinaciones estáticas + 6 simuladas.
+  - Verificado en devnet con la Phantom simulada: entrada nueva = 1 ventana, 3 transacciones (1, 2 y 1
+    firmantes, ninguna firmada antes que la wallet); renovación = 1 transacción de 2 firmantes y el sweep
+    dejó la key vieja en 0; retiro = 1 firmante.
+  - **Producción (`main`) sigue con las transacciones viejas** hasta el merge.
 - La wallet de prueba `8GanNX…` quedó como 4º jugador del ranking en devnet (0 V · 3 D).
 
 ## Lecciones de devnet

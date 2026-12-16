@@ -39,7 +39,7 @@ import {
   withdrawIxs,
   type TokenAccountState,
 } from "./espl";
-import { createSessionIx, saveSession, sweepIx, type StoredSession } from "./session";
+import { createSessionIx, saveSession, sweepOldSession, type StoredSession } from "./session";
 import { t } from "./i18n";
 
 export type Card = { asset: number; rarity: number; power_bps: number };
@@ -287,11 +287,15 @@ export function entryCashIn(funds: Funds, now: number): { claim: boolean; amount
 }
 
 /**
- * Everything the wallet signs to enter, in ONE popup, all on base:
- *  1. init_player and delegate_player when needed, a new session, and a sweep
- *     of the old session key's lamports;
- *  2. if the table is empty: claim test cUSDC from the faucet (only if the
+ * Everything the wallet signs to enter, in ONE popup, all on base, each
+ * transaction with the wallet as its only signer except the session one:
+ *  1. init_player and/or delegate_player, when needed (wallet only);
+ *  2. create_session_v2 alone: the wallet signs first, the new session key
+ *     co-signs the message the wallet returned (the program requires both);
+ *  3. if the table is empty: claim test cUSDC from the faucet (only if the
  *     wallet has none) and deposit the wallet's cUSDC into the game account.
+ * Once the new session lands, the old session key returns its lamports in
+ * its own transaction (sweepOldSession), which the wallet never signs.
  * Pure: builds the steps and the new session without sending anything.
  */
 export async function buildOnboardSteps(
@@ -301,21 +305,26 @@ export async function buildOnboardSteps(
   funds: Funds,
   now = Math.floor(Date.now() / 1000),
 ): Promise<{ steps: BatchStep[]; session: StoredSession }> {
-  const ixs: TransactionInstruction[] = [];
-  if (state === "missing") ixs.push(ix("init_player", { authority: w, player: playerAddress(w) }));
-  if (state !== "delegated") ixs.push(delegateIx(w));
-  const { ix: sessionIx, session } = createSessionIx(w);
-  ixs.push(sessionIx);
-  const sweep = await sweepIx(oldSession, w);
-  const cosigners = [keypairSigner(session.keypair)];
-  if (sweep) {
-    ixs.push(sweep);
-    cosigners.push(keypairSigner(oldSession!.keypair));
+  const steps: BatchStep[] = [];
+  if (state !== "delegated") {
+    const ixs: TransactionInstruction[] = [];
+    if (state === "missing") ixs.push(ix("init_player", { authority: w, player: playerAddress(w) }));
+    ixs.push(delegateIx(w));
+    steps.push({ network: "base", instructions: ixs, label: state === "missing" ? t("tx.createPlayer") : t("tx.delegatePlayer") });
   }
-  const label =
-    state === "missing" ? t("tx.onboardNew") : state === "created" ? t("tx.onboardDelegate") : t("tx.onboardSession");
-  // The session is stored as soon as its transaction lands, even if a later step fails.
-  const steps: BatchStep[] = [{ network: "base", instructions: ixs, label, cosigners, after: () => saveSession(w, session) }];
+  const { ix: sessionIx, session } = createSessionIx(w);
+  steps.push({
+    network: "base",
+    instructions: [sessionIx],
+    label: t("tx.onboardSession"),
+    cosigners: [keypairSigner(session.keypair)],
+    // Stored as soon as it lands, even if a later step fails.
+    after: () => {
+      saveSession(w, session);
+      if (oldSession && !oldSession.keypair.publicKey.equals(session.keypair.publicKey))
+        sweepOldSession(oldSession, w).catch((e) => console.warn("sweep old session key", e));
+    },
+  });
   const cash = funds.table !== null ? null : entryCashIn(funds, now);
   if (cash) steps.push(cashInStep(w, cash.claim, cash.amount));
   return { steps, session };

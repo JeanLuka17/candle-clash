@@ -14,8 +14,21 @@
 // It also checks the source: every ER `send` in game.ts is signed by the
 // session keypair, and App.tsx hands the wallet only to the vetted builders.
 //
-// With --simulate it also simulates the entry and cash-out transactions on devnet with a
-// throwaway wallet (airdropped), and fails if any inner instruction is a
+// Phantom's rules for transactions it can simulate (added 2026-12-16, after
+// "Request blocked: This dApp could be malicious" on Phantom mobile):
+//  - ONE signer: the wallet. The only exception is the transaction made of
+//    create_session_v2 alone, which the program makes the new session key
+//    co-sign: exactly [wallet, session key], wallet first (fee payer);
+//  - explicit compute budget: SetComputeUnitLimit then SetComputeUnitPrice
+//    first, and no other compute budget instruction;
+//  - source: no signAndSendTransaction; sendBatch simulates (prepare) before
+//    the wallet signs and aborts if the first step fails; the first send uses
+//    preflight.
+//
+// With --simulate it also simulates, with the app's own prepare() (the exact
+// legacy transaction the wallet would sign, sigVerify: false), the entry, the
+// session renewal and the cash-out transactions on devnet with a throwaway
+// wallet (airdropped), and fails if one does not simulate, or if any inner instruction is a
 // Token Approve / ApproveChecked / SetAuthority / Revoke / CloseAccount, or if
 // the wallet's token account ends with a delegate, a close authority or
 // another owner.
@@ -34,8 +47,9 @@ import {
   type TransactionInstruction,
 } from "@solana/web3.js";
 import bs58 from "bs58";
-import { base } from "../src/lib/chain";
+import { assemble, base, prepare } from "../src/lib/chain";
 import { CUSDC, CUSDC_MINT, DELEGATION_PROGRAM, PROGRAM_ID, SESSION_PROGRAM } from "../src/lib/config";
+import { createSessionIx } from "../src/lib/session";
 import { ATA_PROGRAM, ESPL_PROGRAM, TOKEN_PROGRAM, ataOf, decodeTokenAccount, ephemeralAta } from "../src/lib/espl";
 import {
   buildCashOutSteps,
@@ -80,9 +94,40 @@ const failures: string[] = [];
 const fail = (msg: string) => failures.push(msg);
 let checked = 0;
 
+const COMPUTE_BUDGET = ComputeBudgetProgram.programId;
+const DUMMY_BLOCKHASH = "11111111111111111111111111111111";
+const isCreateSession = (ix: TransactionInstruction) =>
+  ix.programId.equals(SESSION_PROGRAM) && Buffer.from(ix.data.subarray(0, 8)).equals(createSessionIx(PublicKey.default).ix.data.subarray(0, 8));
+
+/** Phantom's rules: who signs, and the compute budget, on the transaction as the app assembles it. */
+function checkSigners(name: string, wallet: PublicKey, step: BatchStep) {
+  if (step.instructions.some((ix) => ix.programId.equals(COMPUTE_BUDGET)))
+    fail(`${name}: the step adds its own compute budget instruction (the app sets limit and price)`);
+  const tx = assemble(step.network, wallet, step.instructions, DUMMY_BLOCKHASH);
+  const [lim, price] = tx.instructions;
+  if (!lim?.programId.equals(COMPUTE_BUDGET) || lim.data[0] !== 2) fail(`${name}: first instruction is not SetComputeUnitLimit`);
+  if (!price?.programId.equals(COMPUTE_BUDGET) || price.data[0] !== 3) fail(`${name}: second instruction is not SetComputeUnitPrice`);
+  const msg = tx.compileMessage();
+  const signers = msg.accountKeys.slice(0, msg.header.numRequiredSignatures);
+  if (!signers[0]?.equals(wallet)) fail(`${name}: the wallet is not the first signer / fee payer`);
+  const own = step.instructions;
+  const sessionOnly = own.length === 1 && isCreateSession(own[0]);
+  const expected = sessionOnly ? 2 : 1;
+  if (signers.length !== expected)
+    fail(
+      `${name}: ${signers.length} signers (${signers.map((k) => k.toBase58().slice(0, 6)).join(", ")}); ` +
+        (sessionOnly ? "create_session_v2 alone needs exactly wallet + session key" : "only the wallet may sign"),
+    );
+  if ((step.cosigners?.length ?? 0) !== expected - 1) fail(`${name}: ${step.cosigners?.length ?? 0} co-signers, expected ${expected - 1}`);
+  if (sessionOnly && step.cosigners?.[0] && !signers[1]?.equals(step.cosigners[0].publicKey))
+    fail(`${name}: the co-signer is not the new session key`);
+  if (!sessionOnly && own.some(isCreateSession)) fail(`${name}: create_session_v2 shares its transaction with other instructions`);
+}
+
 function checkStep(name: string, wallet: PublicKey, step: BatchStep) {
   checked++;
   if (step.network !== "base") fail(`${name}: "${step.label}" goes to the ER; the wallet must only sign base transactions`);
+  else checkSigners(name, wallet, step);
   for (const [i, ix] of step.instructions.entries()) {
     const program = ix.programId.toBase58();
     if (ix.programId.equals(TOKEN_PROGRAM) || ix.programId.equals(TOKEN_2022)) {
@@ -129,11 +174,13 @@ const states: BaseState[] = ["missing", "created", "delegated"];
 
 async function staticChecks() {
   for (const state of states)
-    for (const [label, funds] of fundsCases) {
-      const w = Keypair.generate().publicKey;
-      const { steps } = await buildOnboardSteps(w, state, null, funds);
-      steps.forEach((s, i) => checkStep(`onboard(${state}, ${label}) step ${i + 1}`, w, s));
-    }
+    for (const [label, funds] of fundsCases)
+      for (const renewing of [false, true]) {
+        // Renewing: an old session key exists (its lamports go back in a transaction the wallet never signs).
+        const w = Keypair.generate().publicKey;
+        const { steps } = await buildOnboardSteps(w, state, renewing ? dummySession() : null, funds);
+        steps.forEach((s, i) => checkStep(`onboard(${state}, ${label}${renewing ? ", renewing" : ""}) step ${i + 1}`, w, s));
+      }
   {
     // A new wallet: 2 steps (open the wallet's account on the ER, withdraw).
     const w = Keypair.generate().publicKey;
@@ -166,6 +213,16 @@ async function staticChecks() {
   if (walletUses !== vetted) fail(`App.tsx: walletSigner is used ${walletUses} times, only ${vetted} through vetted builders`);
   for (const m of app.matchAll(/cashier\("(\w+)",\s*\(w, f\) => (\w+)\(/g))
     if (!allowedBatchers.includes(m[2])) fail(`App.tsx: cashier("${m[1]}") calls ${m[2]}, not a vetted builder`);
+  // Phantom: sign with signTransaction / signAllTransactions, send through our RPC with preflight.
+  const all = ["App.tsx", "lib/phantom.ts", "lib/chain.ts", "lib/game.ts", "lib/session.ts"].map(src).join("\n");
+  if (/\.signAndSend\w*\s*\(|["'`]signAndSend\w*["'`]|\bsignAndSend\w*\s*:/.test(all)) fail("app code uses signAndSendTransaction: sign with signTransaction and send through our RPC");
+  const chain = src("lib/chain.ts");
+  const batch = chain.slice(chain.indexOf("export async function sendBatch"), chain.indexOf("export async function sendSignedOnce"));
+  const iPrepare = batch.indexOf("prepare(");
+  const iSign = batch.search(/signAll\(|\.sign\(tx\)/);
+  if (iPrepare < 0 || iSign < 0 || iPrepare > iSign) fail("chain.ts: sendBatch does not simulate (prepare) before the wallet signs");
+  if (!/ready === 0\) throw simulationError/.test(batch)) fail("chain.ts: sendBatch does not abort when the first step fails simulation");
+  if (!/sendRawTransaction\(raw, \{ skipPreflight: false/.test(chain)) fail("chain.ts: the first send skips preflight");
   if (/\b(approveIx|approveCheckedIx|revokeIx|setAuthorityIx|createApprove\w*|createRevoke\w*|createSetAuthority\w*)\b/.test(game + app + src("lib/espl.ts")))
     fail("app code still references an approve / revoke / set-authority builder");
 }
@@ -178,30 +235,36 @@ async function simulate() {
   for (let i = 0; i < 60 && (await base.getBalance(w, "confirmed")) === 0; i++) await new Promise((r) => setTimeout(r, 1000));
   if ((await base.getBalance(w, "confirmed")) === 0) throw new Error(`airdrop ${sig} did not arrive`);
   const { steps: entry } = await buildOnboardSteps(w, "missing", null, empty);
+  const { steps: renewal } = await buildOnboardSteps(w, "delegated", dummySession(), { ...empty, table: 1n });
   const cash = await buildCashOutSteps(w, dummySession(), 1n);
-  const steps = [...entry, ...cash];
-  const { blockhash } = await base.getLatestBlockhash("confirmed");
+  const runs: [string, BatchStep][] = [
+    ...entry.map((s, i): [string, BatchStep] => [`entry step ${i + 1}`, s]),
+    ...renewal.map((s, i): [string, BatchStep] => [`session renewal step ${i + 1}`, s]),
+    ...cash.map((s, i): [string, BatchStep] => [`cash-out step ${i + 1}`, s]),
+  ];
   const watched = [playerAta(w), ataOf(CUSDC_MINT, w)];
-  for (const [i, step] of steps.entries()) {
-    const ixs: TransactionInstruction[] = [
-      ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 20_000 }),
-      ...step.instructions,
-    ];
-    const msg = new TransactionMessage({ payerKey: w, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message();
-    const tx = new VersionedTransaction(msg);
-    const res = await base.simulateTransaction(tx, {
+  for (const [label, step] of runs) {
+    const name = `simulated ${label} ("${step.label}")`;
+    checked++;
+    checkSigners(name, w, step);
+    // The exact legacy transaction the wallet would sign, built and simulated by the app.
+    const { tx, sim } = await prepare(w, step.instructions);
+    if (!sim.ok) {
+      fail(`${name}: simulation failed ${JSON.stringify(sim.err)}\n${sim.logs.slice(-6).join("\n")}`);
+      continue;
+    }
+    const msg = tx.compileMessage();
+    const res = await base.simulateTransaction(new VersionedTransaction(msg), {
       sigVerify: false,
       replaceRecentBlockhash: true,
       innerInstructions: true,
       accounts: { encoding: "base64", addresses: watched.map((a) => a.toBase58()) },
     });
-    const name = `simulated ${i < entry.length ? "entry" : "cash-out"} step ${i < entry.length ? i + 1 : i - entry.length + 1} ("${step.label}")`;
-    checked++;
     if (res.value.err) {
-      fail(`${name}: simulation failed ${JSON.stringify(res.value.err)}\n${(res.value.logs ?? []).slice(-6).join("\n")}`);
+      fail(`${name}: simulation with the fitted compute limit failed ${JSON.stringify(res.value.err)}`);
       continue;
     }
-    const keys = msg.staticAccountKeys;
+    const keys = msg.accountKeys;
     const inner = (res.value.innerInstructions ?? []).flatMap((g) => g.instructions);
     const tokenOps: string[] = [];
     for (const ixn of inner) {
@@ -220,7 +283,7 @@ async function simulate() {
       if (!new PublicKey(data.subarray(32, 64)).equals(w)) fail(`${name}: the wallet's token account changed owner`);
     }
     console.log(
-      `${name}: ok, ${res.value.unitsConsumed} CU, inner token ops: ${tokenOps.join(", ") || "none"}` +
+      `${name}: ok, ${res.value.unitsConsumed} CU (limit ${tx.instructions[0].data.readUInt32LE(1)}), signers ${msg.header.numRequiredSignatures}, inner token ops: ${tokenOps.join(", ") || "none"}` +
         (acc ? `, wallet token account after: ${decodeTokenAccount(Buffer.from(acc.data[0], "base64")).amount} base units, no delegate` : ""),
     );
   }
@@ -252,6 +315,27 @@ function selfTest() {
       } as TransactionInstruction,
     ],
   };
+  // The renewal Phantom mobile blocked on 2026-12-16: create_session_v2 plus the
+  // old session key's sweep in ONE transaction, three signers.
+  const oldKey = Keypair.generate();
+  const { ix: sessionIx, session: newSession } = createSessionIx(w);
+  const oldRenewal: BatchStep = {
+    network: "base",
+    label: "old renewal (session + sweep, 3 signers)",
+    instructions: [sessionIx, SystemProgram.transfer({ fromPubkey: oldKey.publicKey, toPubkey: w, lamports: 5_000_000 })],
+    cosigners: [
+      { publicKey: newSession.keypair.publicKey, sign: async (tx) => tx },
+      { publicKey: oldKey.publicKey, sign: async (tx) => tx },
+    ],
+  };
+  const beforeRenewal = failures.length;
+  checkStep("self-test", w, oldRenewal);
+  const caughtRenewal = failures.splice(beforeRenewal);
+  checked--;
+  if (!caughtRenewal.some((f) => f.includes("3 signers")))
+    fail(`self-test: the guard did not flag the old 3-signer renewal (${caughtRenewal.join(" | ")})`);
+  else console.log(`self-test: the old 3-signer session renewal is flagged (${caughtRenewal.length} reasons)`);
+
   const before = failures.length;
   checkStep("self-test", w, oldApprove);
   const caught = failures.splice(before);
@@ -269,5 +353,8 @@ if (failures.length) {
   console.error(`\nFAIL (${failures.length}):\n- ${failures.join("\n- ")}`);
   process.exit(1);
 }
-console.log("OK: every wallet-signed transaction is a base transaction with no SPL approval of any kind");
+console.log(
+  "OK: every wallet-signed transaction is a base transaction with no SPL approval of any kind, the wallet as its only signer " +
+    "(session creation: wallet first + session key), an explicit compute budget, simulated before signing",
+);
 process.exit(0);

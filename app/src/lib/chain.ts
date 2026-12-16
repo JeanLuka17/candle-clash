@@ -9,6 +9,7 @@ import {
   SendTransactionError,
   Transaction,
   TransactionInstruction,
+  VersionedTransaction,
 } from "@solana/web3.js";
 import { BorshCoder, type Idl } from "@coral-xyz/anchor";
 import idlJson from "../idl/candle_clash.json";
@@ -150,22 +151,87 @@ async function blockhashGone(conn: Connection, tx: Transaction, lastValidBlockHe
   }
 }
 
-/** Builds an unsigned transaction with a fresh blockhash (and a priority fee on base). */
+/** Compute limit used to simulate; the sent transaction gets the measured units + margin. */
+export const SIMULATION_CU_LIMIT = 1_400_000;
+/** Limit for a simulated `units`: +20 % and 5 000 CU of margin, capped at the maximum. */
+export const fitCuLimit = (units: number) => Math.min(SIMULATION_CU_LIMIT, Math.ceil(units * 1.2) + 5_000);
+
+/**
+ * The instructions as sent. On base (what the wallet signs, and Phantom
+ * simulates) an explicit compute unit limit and price always come first.
+ */
+export const withBudget = (network: Network, instructions: TransactionInstruction[], cuLimit = SIMULATION_CU_LIMIT) =>
+  network === "er"
+    ? instructions
+    : [
+        ComputeBudgetProgram.setComputeUnitLimit({ units: cuLimit }),
+        ComputeBudgetProgram.setComputeUnitPrice({ microLamports: PRIORITY_MICROLAMPORTS }),
+        ...instructions,
+      ];
+
+/** Pure: an unsigned transaction for `blockhash`. */
+export function assemble(
+  network: Network,
+  feePayer: PublicKey,
+  instructions: TransactionInstruction[],
+  blockhash: string,
+  cuLimit?: number,
+): Transaction {
+  const tx = new Transaction().add(...withBudget(network, instructions, cuLimit));
+  tx.feePayer = feePayer;
+  tx.recentBlockhash = blockhash;
+  return tx;
+}
+
+/** Builds an unsigned transaction with a fresh blockhash (compute budget on base). */
 export async function build(
   network: Network,
   feePayer: PublicKey,
   instructions: TransactionInstruction[],
+  cuLimit?: number,
 ): Promise<{ tx: Transaction; lastValidBlockHeight: number }> {
   const conn = network === "er" ? er : base;
-  const all =
-    network === "er"
-      ? instructions
-      : [ComputeBudgetProgram.setComputeUnitPrice({ microLamports: PRIORITY_MICROLAMPORTS }), ...instructions];
-  const tx = new Transaction().add(...all);
-  tx.feePayer = feePayer;
   const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
-  tx.recentBlockhash = blockhash;
-  return { tx, lastValidBlockHeight };
+  return { tx: assemble(network, feePayer, instructions, blockhash, cuLimit), lastValidBlockHeight };
+}
+
+export type Simulation = { ok: boolean; units: number; logs: string[]; err: unknown };
+
+/**
+ * Simulates an UNSIGNED base transaction the way Phantom does before showing
+ * it (sigVerify: false), on our own RPC.
+ */
+export async function simulateUnsigned(tx: Transaction): Promise<Simulation> {
+  const res = await base.simulateTransaction(new VersionedTransaction(tx.compileMessage()), {
+    sigVerify: false,
+    replaceRecentBlockhash: true,
+    commitment: "confirmed",
+  });
+  const v = res.value;
+  return { ok: !v.err, units: v.unitsConsumed ?? 0, logs: v.logs ?? [], err: v.err };
+}
+
+const simulationError = (label: string, sim: Simulation) =>
+  new TxError(
+    `${label}: ${t("err.simulation")} ${reasonFromLogs(sim.logs) ?? lastLogLines(sim.logs) ?? JSON.stringify(sim.err)}`,
+    sim.logs,
+  );
+
+/**
+ * Builds a base transaction ready for the wallet: simulated unsigned first,
+ * then rebuilt with a compute limit fitted to the units it used. Never asks
+ * anyone to sign something that would fail (Phantom flags what it cannot
+ * simulate as "This dApp could be malicious").
+ */
+export async function prepare(
+  feePayer: PublicKey,
+  instructions: TransactionInstruction[],
+): Promise<{ tx: Transaction; lastValidBlockHeight: number; sim: Simulation }> {
+  const probe = await build("base", feePayer, instructions);
+  const sim = await simulateUnsigned(probe.tx);
+  if (!sim.ok) return { ...probe, sim };
+  const tx = assemble("base", feePayer, instructions, probe.tx.recentBlockhash!, fitCuLimit(sim.units));
+  return { tx, lastValidBlockHeight: probe.lastValidBlockHeight, sim };
 }
 
 /**
@@ -183,7 +249,7 @@ async function submit(
   let sig: string;
   try {
     // Preflight kept: on the ER it does not simulate, but errors are reported.
-    sig = await conn.sendRawTransaction(raw, { skipPreflight: false });
+    sig = await conn.sendRawTransaction(raw, { skipPreflight: false, preflightCommitment: "confirmed" });
   } catch (e) {
     const msg = (e as Error).message;
     // Preflight refused it because the blockhash is gone: the caller re-signs.
@@ -241,7 +307,14 @@ export async function send(
   label: string,
 ): Promise<SentTx> {
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const built = await build(network, signers[0].publicKey, instructions);
+    let built: { tx: Transaction; lastValidBlockHeight: number };
+    if (network === "base") {
+      const p = await prepare(signers[0].publicKey, instructions);
+      if (!p.sim.ok) throw simulationError(label, p.sim);
+      built = p;
+    } else {
+      built = await build(network, signers[0].publicKey, instructions);
+    }
     let tx = built.tx;
     for (const s of signers) tx = await s.sign(tx);
     const sent = await submit(network, tx, built.lastValidBlockHeight, label);
@@ -272,37 +345,71 @@ export const setBatchNotice = (fn: ((message: string) => void) | null) => {
 const MAX_SIGN_ROUNDS = 3;
 
 /**
- * Builds every step, has the wallet sign them all in ONE popup when it
- * supports signAllTransactions (one popup per step otherwise), then sends them
- * in order, each after the previous one confirmed. The wallet pays every fee.
- * Base blockhashes last ~60-90 s from the moment the popup opens: if the user
- * takes longer, the step still unsent is rebuilt with a fresh blockhash and
- * signed again (up to 3 rounds), after telling the UI why. Safe: an expired
- * transaction can never land, and the steps that did land are not resent.
+ * Wallet batches, following Phantom's guidance for transactions it can
+ * simulate (docs.phantom.com, domain and transaction warnings):
+ *  - every step is a base transaction, simulated UNSIGNED on our RPC
+ *    (sigVerify: false) before the wallet sees it, with an explicit compute
+ *    unit limit (fitted to the simulation) and price;
+ *  - the wallet signs FIRST (signTransaction / signAllTransactions, never
+ *    signAndSend); a local co-signer, if any, signs the message the wallet
+ *    returned; we send it through our RPC with preflight;
+ *  - only steps that simulate now are signed together, in ONE popup: a step
+ *    that only works after an earlier one lands is signed in a later popup;
+ *    if the first pending step does not simulate, nothing is signed.
+ * Steps are sent in order, each after the previous one confirmed. Base
+ * blockhashes last ~60-90 s: if the user takes longer, the unsent step is
+ * rebuilt and signed again (up to 3 times). Safe: an expired transaction can
+ * never land, and the steps that did land are not resent.
  */
 export async function sendBatch(wallet: TxSigner, steps: BatchStep[]): Promise<SentTx[]> {
   const sent: SentTx[] = [];
   let next = 0;
+  let expiries = 0;
   for (let round = 1; next < steps.length; round++) {
-    if (round > MAX_SIGN_ROUNDS) throw new TxError(`${steps[next].label}: ${t("err.expired")}`);
-    if (round > 1) batchNotice?.(t("err.expiredRetry", { n: round, max: MAX_SIGN_ROUNDS }));
     const todo = steps.slice(next);
-    const built = await Promise.all(todo.map((s) => build(s.network, wallet.publicKey, s.instructions)));
-    let txs = built.map((b) => b.tx);
+    if (todo.some((s) => s.network !== "base")) throw new TxError(`${todo[0].label}: wallet steps must be base transactions`);
+    const prepared = await Promise.all(todo.map((s) => prepare(wallet.publicKey, s.instructions)));
+    const ready = prepared.findIndex((p) => !p.sim.ok);
+    if (ready === 0) throw simulationError(todo[0].label, prepared[0].sim);
+    const count = ready < 0 ? todo.length : ready;
+    if (round > 1 && count > 0 && expiries === 0) batchNotice?.(t("err.nextPopup"));
+
+    let txs = prepared.slice(0, count).map((p) => p.tx);
     if (wallet.signAll && txs.length > 1) txs = await wallet.signAll(txs);
     else txs = await Promise.all(txs.map((tx) => wallet.sign(tx)));
-    for (let i = 0; i < todo.length; i++) for (const c of todo[i].cosigners ?? []) txs[i] = await c.sign(txs[i]);
+    for (let i = 0; i < count; i++) for (const c of todo[i].cosigners ?? []) txs[i] = await c.sign(txs[i]);
 
-    for (let i = 0; i < todo.length; i++) {
+    let expired = false;
+    for (let i = 0; i < count; i++) {
       await todo[i].before?.();
-      const r = await submit(todo[i].network, txs[i], built[i].lastValidBlockHeight, todo[i].label);
-      if (!r) break; // expired: re-sign from this step
+      const r = await submit("base", txs[i], prepared[i].lastValidBlockHeight, todo[i].label);
+      if (!r) {
+        expired = true; // re-sign from this step
+        break;
+      }
       todo[i].after?.();
       sent.push(r);
       next++;
     }
+    if (expired) {
+      if (++expiries >= MAX_SIGN_ROUNDS) throw new TxError(`${steps[next].label}: ${t("err.expired")}`);
+      batchNotice?.(t("err.expiredRetry", { n: expiries + 1, max: MAX_SIGN_ROUNDS }));
+    } else {
+      expiries = 0;
+    }
   }
   return sent;
+}
+
+/** Signs with local keypairs and sends once (no retry): for best-effort housekeeping. */
+export async function sendSignedOnce(
+  tx: Transaction,
+  lastValidBlockHeight: number,
+  signers: TxSigner[],
+  label: string,
+): Promise<SentTx | null> {
+  for (const s of signers) tx = await s.sign(tx);
+  return submit("base", tx, lastValidBlockHeight, label);
 }
 
 /** Whether the ER holds `account` as delegated (projected eSPL token accounts included). */
