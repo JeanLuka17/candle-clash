@@ -184,7 +184,10 @@
           }
         },
         {
-          "name": "player_ata",
+          "name": "game_ata",
+          "docs": [
+            "The player's game account (their cUSDC on the table)."
+          ],
           "writable": true
         },
         {
@@ -307,7 +310,10 @@
           }
         },
         {
-          "name": "player_ata",
+          "name": "game_ata",
+          "docs": [
+            "The player's game account (their cUSDC on the table)."
+          ],
           "writable": true
         },
         {
@@ -509,7 +515,10 @@
           }
         },
         {
-          "name": "player_ata",
+          "name": "game_ata",
+          "docs": [
+            "The player's game account (their cUSDC on the table)."
+          ],
           "writable": true
         },
         {
@@ -641,7 +650,10 @@
           "address": "Sysvar1nstructions1111111111111111111111111"
         },
         {
-          "name": "player_ata",
+          "name": "game_ata",
+          "docs": [
+            "The player's game account (their cUSDC on the table)."
+          ],
           "writable": true
         },
         {
@@ -1303,7 +1315,30 @@
           "address": "5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc"
         },
         {
-          "name": "player_ata",
+          "name": "game",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  97,
+                  109,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "game_ata",
+          "docs": [
+            "The player's game account (their cUSDC on the table)."
+          ],
           "writable": true
         },
         {
@@ -1677,7 +1712,10 @@
           }
         },
         {
-          "name": "player_ata",
+          "name": "game_ata",
+          "docs": [
+            "The player's game account (their cUSDC on the table)."
+          ],
           "writable": true
         },
         {
@@ -1816,7 +1854,10 @@
           ]
         },
         {
-          "name": "player_ata",
+          "name": "game_ata",
+          "docs": [
+            "The player's game account (their cUSDC on the table)."
+          ],
           "writable": true
         },
         {
@@ -1946,7 +1987,30 @@
           "address": "5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc"
         },
         {
-          "name": "player_ata",
+          "name": "game",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  97,
+                  109,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "game_ata",
+          "docs": [
+            "The player's game account (their cUSDC on the table)."
+          ],
           "writable": true
         },
         {
@@ -2240,12 +2304,12 @@
     {
       "code": 6030,
       "name": "NotTokenDelegate",
-      "msg": "the session key is not approved to spend this cUSDC: authorize it again"
+      "msg": "unused"
     },
     {
       "code": 6031,
       "name": "InsufficientAllowance",
-      "msg": "the session key's cUSDC allowance is too low: authorize more"
+      "msg": "unused"
     },
     {
       "code": 6032,

@@ -1,7 +1,7 @@
 // Candle Clash accounts and actions. Base layer: init_player, delegate_player,
 // create_session_v2, claim_faucet and the eSPL deposit/withdraw of cUSDC.
-// ER: everything else, signed by the session key, which spends the player's
-// cUSDC through a bounded SPL allowance (Approve on the ER, signed by the wallet).
+// ER: everything else, signed by the session key; the program moves the
+// player's cUSDC out of their game account (a PDA-owned token account).
 import { PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { BN } from "@coral-xyz/anchor";
 import {
@@ -14,7 +14,6 @@ import {
   pda,
   send,
   sendBatch,
-  waitFor,
   type BatchStep,
   type SentTx,
   type TxSigner,
@@ -28,17 +27,12 @@ import {
   FAUCET_MAX_CLAIMS,
   FEEDS,
   PROGRAM_ID,
-  SESSION_ALLOWANCE,
 } from "./config";
 import {
-  approveIx,
   ataOf,
   createAtaIdempotentIx,
   decodeTokenAccount,
   depositIxs,
-  ephemeralAta,
-  revokeIx,
-  withdrawIxs,
   type TokenAccountState,
 } from "./espl";
 import { createSessionIx, saveSession, sweepIx, type StoredSession } from "./session";
@@ -96,6 +90,10 @@ export const FAUCET = pda([Buffer.from("faucet")]);
 export const FAUCET_ATA = ataOf(CUSDC_MINT, FAUCET);
 export const faucetClaimAddress = (wallet: PublicKey) => pda([Buffer.from("faucet_claim"), wallet.toBuffer()]);
 export const playerAta = (wallet: PublicKey) => ataOf(CUSDC_MINT, wallet);
+/** PDA that owns the player's game account; only the program can sign for it. */
+export const gameAddress = (wallet: PublicKey) => pda([Buffer.from("game"), wallet.toBuffer()]);
+/** The player's game account: their cUSDC on the table. */
+export const gameAta = (wallet: PublicKey) => ataOf(CUSDC_MINT, gameAddress(wallet));
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function toPlayer(d: any): Player {
@@ -177,18 +175,26 @@ function delegateIx(wallet: PublicKey) {
 }
 
 // ------------------------------------------------------------------ cUSDC
+//
+// The player's money on the table lives in their GAME ACCOUNT: the cUSDC
+// token account of the program PDA [b"game", wallet], delegated to the ER via
+// eSPL. The wallet only ever signs base-layer transactions that move tokens
+// OUT of its own account (faucet claim, eSPL deposit). It never signs an SPL
+// Approve / SetAuthority, and never an ER transaction: Phantom blocks the
+// former as a drainer pattern and simulates the latter against base, where it
+// fails. app/scripts/check-wallet-txs.mjs enforces both rules on every step
+// built below.
 
 export type FaucetState = { claims: number; lastClaimTs: number };
 
 /**
- * Where the player's cUSDC is. `wallet`: the base token account (null if it
- * does not exist). `table`: the ER balance the game spends, only when the
- * wallet's token account is delegated (before the first deposit the ER shows a
- * read-only copy of the base account, which is NOT on the table).
+ * Where the player's cUSDC is. `wallet`: the wallet's base token account (null
+ * if it does not exist). `table`: the game account's balance on the ER, null
+ * until the first deposit delegated it.
  */
 export type Funds = {
   wallet: bigint | null;
-  table: TokenAccountState | null;
+  table: bigint | null;
   faucet: FaucetState | null;
   /** Table vault on the ER: bot bankroll plus stakes in play. */
   vault: bigint | null;
@@ -200,11 +206,11 @@ async function tokenAt(conn: typeof base, address: PublicKey): Promise<TokenAcco
 }
 
 export async function fetchFunds(wallet: PublicKey): Promise<Funds> {
-  const ata = playerAta(wallet);
+  const game = gameAta(wallet);
   const [onBase, delegated, onEr, claimInfo, vault] = await Promise.all([
-    tokenAt(base, ata),
-    isDelegatedOnEr(ata).catch(() => false),
-    tokenAt(er, ata),
+    tokenAt(base, playerAta(wallet)),
+    isDelegatedOnEr(game).catch(() => false),
+    tokenAt(er, game),
     base.getAccountInfo(faucetClaimAddress(wallet), "confirmed"),
     tokenAt(er, VAULT_ATA),
   ]);
@@ -215,7 +221,7 @@ export async function fetchFunds(wallet: PublicKey): Promise<Funds> {
   }
   return {
     wallet: onBase?.amount ?? null,
-    table: delegated ? onEr : null,
+    table: delegated ? (onEr?.amount ?? 0n) : null,
     faucet,
     vault: vault?.amount ?? null,
   };
@@ -228,10 +234,6 @@ export function faucetWait(f: FaucetState | null, now: number): number | null {
   return Math.max(0, f.lastClaimTs + FAUCET_COOLDOWN_S - now);
 }
 
-/** The session key may spend `amount` from the table now. */
-export const allowanceFor = (table: TokenAccountState | null, session: PublicKey) =>
-  table && table.delegate?.equals(session) ? table.delegatedAmount : 0n;
-
 const claimFaucetIx = (wallet: PublicKey) =>
   ix("claim_faucet", {
     wallet,
@@ -242,36 +244,20 @@ const claimFaucetIx = (wallet: PublicKey) =>
   });
 
 /**
- * Base step that moves cUSDC onto the table: creates the wallet's token
- * account if needed, optionally claims the faucet, then deposits `amount`
- * through eSPL (delegates the eATA to the ER validator if not yet).
+ * Base step that puts cUSDC on the table: creates the wallet's token account
+ * if needed, optionally claims the faucet into it, then deposits `amount` from
+ * it into the game account's ER balance through eSPL (the wallet signs as the
+ * source owner; the game PDA is the destination and signs nothing).
  */
-function cashInStep(wallet: PublicKey, claim: boolean, amount: bigint): BatchStep {
+export function cashInStep(wallet: PublicKey, claim: boolean, amount: bigint): BatchStep {
   return {
     network: "base",
     instructions: [
       createAtaIdempotentIx(wallet, wallet, CUSDC_MINT),
       ...(claim ? [claimFaucetIx(wallet)] : []),
-      ...depositIxs(wallet, CUSDC_MINT, amount, ER_VALIDATOR),
+      ...depositIxs(wallet, CUSDC_MINT, amount, ER_VALIDATOR, wallet, undefined, gameAddress(wallet)),
     ],
     label: claim ? t("tx.faucetDeposit") : t("tx.deposit"),
-  };
-}
-
-/**
- * ER step: the wallet approves the session key to spend up to
- * SESSION_ALLOWANCE from its table balance. Sent once the ER holds the token
- * account as delegated (right after a first deposit that takes ~2 s).
- */
-function approveStep(wallet: PublicKey, session: PublicKey): BatchStep {
-  const ata = playerAta(wallet);
-  return {
-    network: "er",
-    instructions: [approveIx(CUSDC_MINT, wallet, session, SESSION_ALLOWANCE)],
-    label: t("tx.approve"),
-    before: async () => {
-      await waitFor(t("wait.tableOnEr"), 40, () => isDelegatedOnEr(ata).catch(() => false), 700);
-    },
   };
 }
 
@@ -283,21 +269,20 @@ export function entryCashIn(funds: Funds, now: number): { claim: boolean; amount
 }
 
 /**
- * Everything the wallet must sign to play, in ONE popup:
- *  1. base: init_player and delegate_player when needed, a new session, and a
- *     sweep of the old session key's lamports;
- *  2. base, if the table is empty: claim test cUSDC from the faucet (only if
- *     the wallet has none) and deposit the wallet's cUSDC onto the table;
- *  3. ER: approve the new session key to spend up to SESSION_ALLOWANCE.
- * Returns the new session (already stored).
+ * Everything the wallet signs to enter, in ONE popup, all on base:
+ *  1. init_player and delegate_player when needed, a new session, and a sweep
+ *     of the old session key's lamports;
+ *  2. if the table is empty: claim test cUSDC from the faucet (only if the
+ *     wallet has none) and deposit the wallet's cUSDC into the game account.
+ * Pure: builds the steps and the new session without sending anything.
  */
-export async function onboard(
-  wallet: TxSigner,
+export async function buildOnboardSteps(
+  w: PublicKey,
   state: BaseState,
   oldSession: StoredSession | null,
   funds: Funds,
-): Promise<{ sent: SentTx[]; session: StoredSession }> {
-  const w = wallet.publicKey;
+  now = Math.floor(Date.now() / 1000),
+): Promise<{ steps: BatchStep[]; session: StoredSession }> {
   const ixs: TransactionInstruction[] = [];
   if (state === "missing") ixs.push(ix("init_player", { authority: w, player: playerAddress(w) }));
   if (state !== "delegated") ixs.push(delegateIx(w));
@@ -313,53 +298,33 @@ export async function onboard(
     state === "missing" ? t("tx.onboardNew") : state === "created" ? t("tx.onboardDelegate") : t("tx.onboardSession");
   // The session is stored as soon as its transaction lands, even if a later step fails.
   const steps: BatchStep[] = [{ network: "base", instructions: ixs, label, cosigners, after: () => saveSession(w, session) }];
-
-  const cash = funds.table ? null : entryCashIn(funds, Math.floor(Date.now() / 1000));
+  const cash = funds.table !== null ? null : entryCashIn(funds, now);
   if (cash) steps.push(cashInStep(w, cash.claim, cash.amount));
-  if (funds.table || cash) steps.push(approveStep(w, session.keypair.publicKey));
+  return { steps, session };
+}
 
+/** Builds and sends the entry (see buildOnboardSteps). Returns the new session (already stored). */
+export async function onboard(
+  wallet: TxSigner,
+  state: BaseState,
+  oldSession: StoredSession | null,
+  funds: Funds,
+): Promise<{ sent: SentTx[]; session: StoredSession }> {
+  const { steps, session } = await buildOnboardSteps(wallet.publicKey, state, oldSession, funds);
   const sent = await sendBatch(wallet, steps);
   return { sent, session };
 }
 
-/**
- * "Get 100 test cUSDC": claims the faucet and puts the whole wallet balance on
- * the table in one base transaction, and (re)approves the session key if the
- * table was not open yet or the allowance is low. One popup.
- */
-export function getTestUsdc(wallet: TxSigner, session: StoredSession, funds: Funds) {
-  const amount = (funds.wallet ?? 0n) + FAUCET_AMOUNT;
-  const steps = [cashInStep(wallet.publicKey, true, amount)];
-  if (allowanceFor(funds.table, session.keypair.publicKey) < SESSION_ALLOWANCE / 2n)
-    steps.push(approveStep(wallet.publicKey, session.keypair.publicKey));
-  return sendBatch(wallet, steps);
-}
+/** "Get 100 test cUSDC": faucet claim + deposit of the whole wallet balance, one base transaction. */
+export const getTestUsdcStep = (wallet: PublicKey, funds: Funds) =>
+  cashInStep(wallet, true, (funds.wallet ?? 0n) + FAUCET_AMOUNT);
+export const getTestUsdc = (wallet: TxSigner, funds: Funds) =>
+  sendBatch(wallet, [getTestUsdcStep(wallet.publicKey, funds)]);
 
-/** Puts the whole wallet balance on the table (and re-approves if needed). */
-export function depositAll(wallet: TxSigner, session: StoredSession, funds: Funds) {
-  const steps = [cashInStep(wallet.publicKey, false, funds.wallet ?? 0n)];
-  if (allowanceFor(funds.table, session.keypair.publicKey) < SESSION_ALLOWANCE / 2n)
-    steps.push(approveStep(wallet.publicKey, session.keypair.publicKey));
-  return sendBatch(wallet, steps);
-}
-
-/** Re-approves the session key (its allowance ran low or was spent). */
-export const reapprove = (wallet: TxSigner, session: StoredSession) =>
-  sendBatch(wallet, [{ ...approveStep(wallet.publicKey, session.keypair.publicKey), before: undefined }]);
-
-/**
- * Cash out: revokes the session key's allowance on the ER, then withdraws the
- * whole table balance to the wallet's base token account (eSPL shuttle,
- * ~2.4 s on devnet). The token account stays delegated, so depositing again
- * needs no new delegation.
- */
-export function cashOut(wallet: TxSigner, amount: bigint) {
-  const w = wallet.publicKey;
-  return sendBatch(wallet, [
-    { network: "er", instructions: [revokeIx(CUSDC_MINT, w)], label: t("tx.revoke") },
-    { network: "base", instructions: withdrawIxs(w, CUSDC_MINT, amount, ER_VALIDATOR), label: t("tx.withdraw") },
-  ]);
-}
+/** Puts the whole wallet balance on the table, one base transaction. */
+export const depositAllStep = (wallet: PublicKey, funds: Funds) => cashInStep(wallet, false, funds.wallet ?? 0n);
+export const depositAll = (wallet: TxSigner, funds: Funds) =>
+  sendBatch(wallet, [depositAllStep(wallet.publicKey, funds)]);
 
 /** Accounts shared by every session-signed instruction. */
 const asSession = (wallet: PublicKey, s: StoredSession) => ({
@@ -367,7 +332,8 @@ const asSession = (wallet: PublicKey, s: StoredSession) => ({
   authority: wallet,
   player: playerAddress(wallet),
   session_token: s.token,
-  player_ata: playerAta(wallet),
+  game: gameAddress(wallet),
+  game_ata: gameAta(wallet),
   "vault.table_vault": TABLE_VAULT,
 });
 
@@ -416,7 +382,7 @@ export const settleDuel = (wallet: PublicKey, s: StoredSession, slot: number) =>
           payer: s.keypair.publicKey,
           player: playerAddress(wallet),
           arena: ARENA,
-          player_ata: playerAta(wallet),
+          game_ata: gameAta(wallet),
           "vault.table_vault": TABLE_VAULT,
           "feeds.sol_feed": FEEDS[0],
           "feeds.btc_feed": FEEDS[1],

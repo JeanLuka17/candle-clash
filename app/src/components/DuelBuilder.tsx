@@ -17,15 +17,13 @@ type Props = {
   player: Player;
   /** cUSDC on the table (ER). */
   table: bigint;
-  /** What the session key may still spend. */
-  allowance: bigint;
   /** What the table vault can still cover (balance minus 2x the stakes in play); null = unknown. */
   vaultFree: bigint | null;
   busy: string | null;
   onStart: (picks: Pick[], stake: bigint) => void;
 };
 
-export function DuelBuilder({ player, table, allowance, vaultFree, busy, onStart }: Props) {
+export function DuelBuilder({ player, table, vaultFree, busy, onStart }: Props) {
   // Ordered picks: card index -> direction.
   const [picks, setPicks] = useState<Pick[]>([]);
   const [stakeText, setStakeText] = useState("5");
@@ -43,8 +41,8 @@ export function DuelBuilder({ player, table, allowance, vaultFree, busy, onStart
 
   const stake = parseUsdc(stakeText) ?? 0n;
   const maxStake = useMemo(
-    () => [table, allowance, MAX_STAKE, vaultFree ?? MAX_STAKE].reduce((a, b) => (b < a ? b : a)),
-    [table, allowance, vaultFree],
+    () => [table, MAX_STAKE, vaultFree ?? MAX_STAKE].reduce((a, b) => (b < a ? b : a)),
+    [table, vaultFree],
   );
   const stakeError =
     stake < MIN_STAKE || stake > MAX_STAKE
@@ -53,9 +51,7 @@ export function DuelBuilder({ player, table, allowance, vaultFree, busy, onStart
         ? t("duel.errChips")
         : vaultFree !== null && stake > vaultFree
           ? t("duel.errReserve")
-          : stake > allowance
-            ? t("err.allowance")
-            : null;
+          : null;
   const ready = picks.length === DECK_SIZE && !stakeError;
 
   return (

@@ -13,10 +13,10 @@ use {
         ASSET_COUNT, ASSET_ETH, ASSET_SOL, CRANK_FUNDED_DUELS, CRANK_ITERATIONS, CRANK_LEAD_S,
         CUSDC, CUSDC_MINT, DECK_SIZE, DIRECTION_LONG, DIRECTION_SHORT, DUEL_DURATION_S,
         DUEL_PENDING_VRF, DUEL_RESOLVED, DUEL_RUNNING, ER_SLOTS_PER_SEC, FAUCET_AMOUNT,
-        FAUCET_CLAIM_SEED, FAUCET_COOLDOWN_S, FAUCET_MAX_CLAIMS, FAUCET_SEED, MAX_CARDS, MAX_STAKE,
-        MIN_STAKE, NO_DUEL, PACK_PRICE, PLAYER_SEED, RARITY_COMMON, SELL_PRICE_BY_RARITY,
-        SETTLE_GRACE_S, STALE_DUEL_S, TABLE_VAULT_SEED, VRF_TIMEOUT_S, WINNER_A, WINNER_B,
-        WINNER_TIE, WINNER_VOID,
+        FAUCET_CLAIM_SEED, FAUCET_COOLDOWN_S, FAUCET_MAX_CLAIMS, FAUCET_SEED, GAME_SEED, MAX_CARDS,
+        MAX_STAKE, MIN_STAKE, NO_DUEL, PACK_PRICE, PLAYER_SEED, RARITY_COMMON,
+        SELL_PRICE_BY_RARITY, SETTLE_GRACE_S, STALE_DUEL_S, TABLE_VAULT_SEED, VRF_TIMEOUT_S,
+        WINNER_A, WINNER_B, WINNER_TIE, WINNER_VOID,
     },
     magicsvm::{MagicSVM, TransactionTarget},
     solana_address::{address, Address},
@@ -71,9 +71,9 @@ const ERR_INVALID_SESSION_TOKEN: u32 = 6001;
 const ERR_SELL_DURING_DUEL: u32 = 6027;
 const ERR_INVALID_CARD: u32 = 6028;
 const ERR_TOO_FEW_CARDS: u32 = 6029;
-const ERR_NOT_TOKEN_DELEGATE: u32 = 6030;
-const ERR_INSUFFICIENT_ALLOWANCE: u32 = 6031;
 const ERR_INVALID_TOKEN_ACCOUNT: u32 = 6032;
+/// Anchor `ConstraintSeeds`.
+const ERR_CONSTRAINT_SEEDS: u32 = 2006;
 const ERR_FAUCET_LIMIT: u32 = 6033;
 const ERR_FAUCET_COOLDOWN: u32 = 6034;
 const ERR_FAUCET_EMPTY: u32 = 6035;
@@ -503,6 +503,11 @@ fn table_vault() -> Address {
     pda(&[TABLE_VAULT_SEED], &program_id())
 }
 
+/// The PDA that owns `wallet`'s game account (their cUSDC on the table).
+fn game(wallet: &Address) -> Address {
+    pda(&[GAME_SEED, wallet.as_ref()], &program_id())
+}
+
 fn faucet() -> Address {
     pda(&[FAUCET_SEED], &program_id())
 }
@@ -584,39 +589,8 @@ fn base_balance(svm: &MagicSVM, owner: &Address) -> u64 {
     u64::from_le_bytes(token_field(svm, TransactionTarget::Base, owner, 64))
 }
 
-fn er_allowance(svm: &MagicSVM, owner: &Address) -> u64 {
-    u64::from_le_bytes(token_field(svm, TransactionTarget::Ephemeral, owner, 121))
-}
-
 fn vault_balance(svm: &MagicSVM) -> u64 {
     er_balance(svm, &table_vault())
-}
-
-/// SPL Token `Approve` (wallet-signed, on the ER).
-fn approve_ix(owner: &Address, delegate: &Address, amount: u64) -> Instruction {
-    let mut data = vec![4u8];
-    data.extend_from_slice(&amount.to_le_bytes());
-    Instruction {
-        program_id: TOKEN_PROGRAM_ID,
-        accounts: vec![
-            AccountMeta::new(ata(owner), false),
-            AccountMeta::new_readonly(*delegate, false),
-            AccountMeta::new_readonly(*owner, true),
-        ],
-        data,
-    }
-}
-
-/// SPL Token `Revoke`.
-fn revoke_ix(owner: &Address) -> Instruction {
-    Instruction {
-        program_id: TOKEN_PROGRAM_ID,
-        accounts: vec![
-            AccountMeta::new(ata(owner), false),
-            AccountMeta::new_readonly(*owner, true),
-        ],
-        data: vec![5u8],
-    }
 }
 
 /// SPL Token `Transfer` signed by `authority` (owner or delegate).
@@ -657,6 +631,14 @@ fn cusdc_addresses_match_the_program() {
     assert_eq!(
         as_address(candle_clash::ata_address(&as_pubkey(&user))),
         ata(&user)
+    );
+    assert_eq!(
+        as_address(candle_clash::game_address(&as_pubkey(&user))),
+        game(&user)
+    );
+    assert_eq!(
+        as_address(candle_clash::game_ata_address(&as_pubkey(&user))),
+        ata(&game(&user))
     );
 }
 
@@ -783,7 +765,7 @@ fn duel_world_with(vault_funds: u64, table: u64) -> World {
         );
     }
     put_on_table(&mut svm, &table_vault(), vault_funds);
-    put_on_table(&mut svm, &user.pubkey(), table);
+    put_on_table(&mut svm, &game(&user.pubkey()), table);
     World { svm, admin, user }
 }
 
@@ -829,7 +811,7 @@ fn join_base(svm: &mut MagicSVM, user: &Keypair) {
 /// A second player joins and puts TABLE cUSDC on the table.
 fn join(w: &mut World, user: &Keypair) {
     join_base(&mut w.svm, user);
-    put_on_table(&mut w.svm, &user.pubkey(), TABLE);
+    put_on_table(&mut w.svm, &game(&user.pubkey()), TABLE);
 }
 
 fn start_ix(user: &Address, picks: [Pick; DECK_SIZE], stake: u64) -> Instruction {
@@ -842,7 +824,8 @@ fn start_ix(user: &Address, picks: [Pick; DECK_SIZE], stake: u64) -> Instruction
             player: as_pubkey(&player_address(user)),
             arena: as_pubkey(&arena_address()),
             oracle_queue: as_pubkey(&EPHEMERAL_QUEUE),
-            player_ata: as_pubkey(&ata(user)),
+            game: as_pubkey(&game(user)),
+            game_ata: as_pubkey(&ata(&game(user))),
             vault: vault_accounts(),
             program_identity: program_identity(),
             vrf_program: as_pubkey(&VRF_PROGRAM_ID),
@@ -860,7 +843,7 @@ fn settle_ix(payer: &Address, user: &Address, slot: u8) -> Instruction {
             player: as_pubkey(&player_address(user)),
             arena: as_pubkey(&arena_address()),
             feeds: feeds_accounts(canonical_feeds()),
-            player_ata: as_pubkey(&ata(user)),
+            game_ata: as_pubkey(&ata(&game(user))),
             vault: vault_accounts(),
         },
     )
@@ -875,7 +858,7 @@ fn crank_settle_ix(user: &Address, slot: u8) -> Instruction {
             arena: as_pubkey(&arena_address()),
             feeds: feeds_accounts(canonical_feeds()),
             instructions_sysvar: Instructions::id(),
-            player_ata: as_pubkey(&ata(user)),
+            game_ata: as_pubkey(&ata(&game(user))),
             vault: vault_accounts(),
         },
     )
@@ -1079,7 +1062,7 @@ fn duel_starts_only_when_vrf_callback_arrives() {
     let p = er_player(&w.svm, &user);
     assert_eq!(p.active_slot, slot);
     // The stake moved into the vault, which now owes this duel at most 2 x stake.
-    assert_eq!(er_balance(&w.svm, &user), TABLE - STAKE);
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE - STAKE);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS + STAKE);
     assert_eq!(er_arena(&w.svm).committed, 2 * STAKE);
 
@@ -1162,7 +1145,7 @@ fn pending_duel_refunds_after_vrf_timeout_and_late_callback_fails() {
                 session_token: None,
                 player: as_pubkey(&player_address(&user)),
                 arena: as_pubkey(&arena_address()),
-                player_ata: as_pubkey(&ata(&user)),
+                game_ata: as_pubkey(&ata(&game(&user))),
                 vault: vault_accounts(),
             },
         )
@@ -1180,7 +1163,7 @@ fn pending_duel_refunds_after_vrf_timeout_and_late_callback_fails() {
 
     let p = er_player(&w.svm, &user);
     assert_eq!(p.active_slot, NO_DUEL);
-    assert_eq!(er_balance(&w.svm, &user), TABLE);
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
     assert_eq!(er_arena(&w.svm).committed, 0);
     let d = er_arena(&w.svm).duels[slot as usize];
@@ -1195,7 +1178,7 @@ fn pending_duel_refunds_after_vrf_timeout_and_late_callback_fails() {
         err.contains(&format!("Custom({ERR_DUEL_NOT_PENDING})")),
         "{err}"
     );
-    assert_eq!(er_balance(&w.svm, &user), TABLE);
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
 }
 
 // ------------------------------------------------------------- scoring (via crank)
@@ -1215,7 +1198,7 @@ fn duel_won_pays_double_stake() {
     assert_eq!((p.wins, p.losses, p.duels_played), (1, 0, 1));
     assert_eq!(p.active_slot, NO_DUEL);
     // Paid 2 x stake in real tokens: the player is up one stake, the vault down one.
-    assert_eq!(er_balance(&w.svm, &w.user.pubkey()), TABLE + STAKE);
+    assert_eq!(er_balance(&w.svm, &game(&w.user.pubkey())), TABLE + STAKE);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS - STAKE);
     assert_eq!(er_arena(&w.svm).committed, 0);
 
@@ -1242,7 +1225,7 @@ fn duel_lost_keeps_the_stake_in_the_vault() {
     assert_eq!(resolved.winner, WINNER_B);
     let p = er_player(&w.svm, &w.user.pubkey());
     assert_eq!((p.wins, p.losses, p.duels_played), (0, 1, 1));
-    assert_eq!(er_balance(&w.svm, &w.user.pubkey()), TABLE - STAKE);
+    assert_eq!(er_balance(&w.svm, &game(&w.user.pubkey())), TABLE - STAKE);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS + STAKE);
     assert_eq!(er_arena(&w.svm).committed, 0);
 }
@@ -1258,7 +1241,7 @@ fn duel_tie_refunds_stake() {
     assert_eq!(resolved.winner, WINNER_TIE);
     let p = er_player(&w.svm, &w.user.pubkey());
     assert_eq!((p.wins, p.losses, p.duels_played), (0, 0, 1));
-    assert_eq!(er_balance(&w.svm, &w.user.pubkey()), TABLE);
+    assert_eq!(er_balance(&w.svm, &game(&w.user.pubkey())), TABLE);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
 }
 
@@ -1303,7 +1286,7 @@ fn short_wins_when_price_falls() {
     assert!(resolved.score_a > 0, "SHORT must score positive on a drop");
     assert_eq!((resolved.score_a, resolved.score_b), (a, b));
     assert_eq!(resolved.winner, WINNER_A);
-    assert_eq!(er_balance(&w.svm, &w.user.pubkey()), TABLE + STAKE);
+    assert_eq!(er_balance(&w.svm, &game(&w.user.pubkey())), TABLE + STAKE);
 }
 
 #[test]
@@ -1331,11 +1314,11 @@ fn stake_must_be_in_range_and_on_the_table() {
     );
     let p = er_player(&w.svm, &user);
     assert_eq!(p.active_slot, NO_DUEL);
-    assert_eq!(er_balance(&w.svm, &user), 5 * CUSDC);
+    assert_eq!(er_balance(&w.svm, &game(&user)), 5 * CUSDC);
     assert_eq!(er_arena(&w.svm).committed, 0);
     // The whole table is a valid stake.
     request(&mut w, [DIRECTION_LONG; 3], 5 * CUSDC);
-    assert_eq!(er_balance(&w.svm, &user), 0);
+    assert_eq!(er_balance(&w.svm, &game(&user)), 0);
 }
 
 #[test]
@@ -1355,7 +1338,7 @@ fn vault_must_cover_every_running_duel() {
         ix,
         ERR_RESERVE_TOO_LOW,
     );
-    assert_eq!(er_balance(&w.svm, &other.pubkey()), TABLE);
+    assert_eq!(er_balance(&w.svm, &game(&other.pubkey())), TABLE);
     assert_eq!(er_arena(&w.svm).committed, 2 * CUSDC);
     // A smaller stake still fits: 3 + 1 + 1 >= 2 + 2.
     let ix = start_ix(&other.pubkey(), picks([DIRECTION_LONG; 3]), CUSDC);
@@ -1415,7 +1398,7 @@ fn crank_settles_only_at_end_and_only_through_hydra() {
     w.svm.warp_to_slot(er_slot(&w.svm) + 20);
     update_feeds_on_er(&mut w.svm, &w.admin, duel.start_price);
     try_er(&mut w.svm, &w.admin, &run).expect("post-settle run is a no-op");
-    assert_eq!(er_balance(&w.svm, &user), TABLE);
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
 }
 
@@ -1448,7 +1431,7 @@ fn settle_after_grace_is_void_and_refunds() {
     let p = er_player(&w.svm, &w.user.pubkey());
     assert_eq!((p.wins, p.losses, p.duels_played), (0, 0, 0));
     assert_eq!(p.active_slot, NO_DUEL);
-    assert_eq!(er_balance(&w.svm, &w.user.pubkey()), TABLE);
+    assert_eq!(er_balance(&w.svm, &game(&w.user.pubkey())), TABLE);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
     assert_eq!(er_arena(&w.svm).committed, 0);
 }
@@ -1484,7 +1467,8 @@ fn open_pack_ix(user: &Address) -> Instruction {
             session_token: None,
             player: as_pubkey(&player_address(user)),
             oracle_queue: as_pubkey(&EPHEMERAL_QUEUE),
-            player_ata: as_pubkey(&ata(user)),
+            game: as_pubkey(&game(user)),
+            game_ata: as_pubkey(&ata(&game(user))),
             vault: vault_accounts(),
             program_identity: program_identity(),
             vrf_program: as_pubkey(&VRF_PROGRAM_ID),
@@ -1503,7 +1487,7 @@ fn cancel_pack_ix(user: &Address) -> Instruction {
             session_token: None,
             player: as_pubkey(&player_address(user)),
             arena: as_pubkey(&arena_address()),
-            player_ata: as_pubkey(&ata(user)),
+            game_ata: as_pubkey(&ata(&game(user))),
             vault: vault_accounts(),
         },
     )
@@ -1533,7 +1517,7 @@ fn open_pack_adds_three_vrf_cards() {
     );
 
     let p = er_player(&w.svm, &user);
-    assert_eq!(er_balance(&w.svm, &user), TABLE - PACK_PRICE);
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE - PACK_PRICE);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS + PACK_PRICE);
     assert!(p.pending_pack);
     assert_eq!(p.card_count, 3, "no cards before the callback");
@@ -1578,7 +1562,7 @@ fn collection_is_capped_at_sixteen_cards() {
     );
     let p = er_player(&w.svm, &user);
     assert_eq!(
-        er_balance(&w.svm, &user),
+        er_balance(&w.svm, &game(&user)),
         TABLE - 4 * PACK_PRICE,
         "no charge for a refused pack"
     );
@@ -1625,7 +1609,7 @@ fn pack_refund_after_timeout_and_late_callback_fails() {
         cancel_pack_ix(&user),
     );
     let p = er_player(&w.svm, &user);
-    assert_eq!(er_balance(&w.svm, &user), TABLE);
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
     assert!(!p.pending_pack);
 
@@ -1704,28 +1688,13 @@ fn via_session(mut ix: Instruction, session: &Address, token: &Address) -> Instr
     ix
 }
 
-/// The bounded SPL allowance the app gives a session key (its whole table, at most 100 cUSDC).
-const ALLOWANCE: u64 = 50 * CUSDC;
-
-/// The wallet approves `session` as SPL delegate of its token account, on the ER.
-fn authorize(w: &mut World, session: &Address, amount: u64) {
-    let user = w.user.pubkey();
-    send_ixs(
-        &mut w.svm,
-        TransactionTarget::Ephemeral,
-        &[&w.user],
-        vec![approve_ix(&user, session, amount)],
-        "approve session key",
-    );
-}
-
 #[test]
 fn session_key_opens_pack_and_starts_duel_without_wallet() {
     let mut w = duel_world();
     let user = w.user.pubkey();
     let session = Keypair::new();
+    // No SPL approval of any kind: the session acts only through the program.
     let token = create_session(&mut w, &session, 3600);
-    authorize(&mut w, &session.pubkey(), ALLOWANCE);
 
     send_ok(
         &mut w.svm,
@@ -1752,9 +1721,7 @@ fn session_key_opens_pack_and_starts_duel_without_wallet() {
     let duel = er_arena(&w.svm).duels[ret[0] as usize];
     assert_eq!(duel.status, DUEL_RUNNING);
     assert_eq!(duel.player_a, as_pubkey(&user));
-    assert_eq!(er_balance(&w.svm, &user), TABLE - PACK_PRICE - STAKE);
-    // The session spent from its allowance, never more.
-    assert_eq!(er_allowance(&w.svm, &user), ALLOWANCE - PACK_PRICE - STAKE);
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE - PACK_PRICE - STAKE);
 }
 
 #[test]
@@ -1772,7 +1739,7 @@ fn stranger_without_session_is_rejected() {
         ix,
         ERR_UNAUTHORIZED,
     );
-    assert_eq!(er_balance(&w.svm, &user), TABLE);
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
 }
 
 #[test]
@@ -1790,7 +1757,7 @@ fn expired_session_is_rejected() {
         via_session(open_pack_ix(&user), &session.pubkey(), &token),
         ERR_INVALID_SESSION_TOKEN,
     );
-    assert_eq!(er_balance(&w.svm, &user), TABLE);
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
 }
 
 #[test]
@@ -1812,95 +1779,96 @@ fn session_of_another_wallet_cannot_touch_this_player() {
         via_session(open_pack_ix(&victim), &session.pubkey(), &token),
         ERR_INVALID_SESSION_TOKEN,
     );
-    assert_eq!(er_balance(&w.svm, &victim), TABLE);
+    assert_eq!(er_balance(&w.svm, &game(&victim)), TABLE);
+}
+
+/// COption tag of an SPL token account's `delegate` (0 = none).
+fn er_has_delegate(svm: &MagicSVM, owner: &Address) -> bool {
+    let acc = svm
+        .get_account_for(TransactionTarget::Ephemeral, &ata(owner))
+        .expect("token account");
+    acc.data[72] != 0
 }
 
 #[test]
-fn a_session_key_needs_an_explicit_token_allowance() {
-    let mut w = duel_world();
-    let user = w.user.pubkey();
-    let session = Keypair::new();
-    let token = create_session(&mut w, &session, 3600);
-    let pack = || via_session(open_pack_ix(&user), &session.pubkey(), &token);
-
-    // A valid session alone cannot spend the player's tokens.
-    send_err(
-        &mut w.svm,
-        TransactionTarget::Ephemeral,
-        &session,
-        pack(),
-        ERR_NOT_TOKEN_DELEGATE,
-    );
-
-    // An allowance below the price is not enough either.
-    authorize(&mut w, &session.pubkey(), PACK_PRICE - 1);
-    send_err(
-        &mut w.svm,
-        TransactionTarget::Ephemeral,
-        &session,
-        pack(),
-        ERR_INSUFFICIENT_ALLOWANCE,
-    );
-
-    // Exactly the price: one pack, then the allowance is spent.
-    authorize(&mut w, &session.pubkey(), PACK_PRICE);
-    send_ok(&mut w.svm, TransactionTarget::Ephemeral, &session, pack());
-    fulfill_vrf(&mut w.svm)[0].clone().expect("pack callback");
-    assert_eq!(er_allowance(&w.svm, &user), 0);
-    let duel = via_session(
-        start_ix(&user, picks([DIRECTION_LONG; 3]), STAKE),
-        &session.pubkey(),
-        &token,
-    );
-    // SPL Token drops the delegate once the allowance reaches 0.
-    send_err(
-        &mut w.svm,
-        TransactionTarget::Ephemeral,
-        &session,
-        duel,
-        ERR_NOT_TOKEN_DELEGATE,
-    );
-
-    // Revoked: refused again; the wallet itself still plays without any allowance.
-    authorize(&mut w, &session.pubkey(), ALLOWANCE);
-    send_ixs(
-        &mut w.svm,
-        TransactionTarget::Ephemeral,
-        &[&w.user],
-        vec![revoke_ix(&user)],
-        "revoke",
-    );
-    send_err(
-        &mut w.svm,
-        TransactionTarget::Ephemeral,
-        &session,
-        pack(),
-        ERR_NOT_TOKEN_DELEGATE,
-    );
-    send_ok(
-        &mut w.svm,
-        TransactionTarget::Ephemeral,
-        &w.user,
-        open_pack_ix(&user),
-    );
-    assert_eq!(er_balance(&w.svm, &user), TABLE - 2 * PACK_PRICE);
-}
-
-#[test]
-fn a_leaked_session_key_can_move_at_most_its_allowance() {
-    // The SPL delegate can bypass the program: the allowance is the real bound.
+fn no_key_has_token_authority_over_the_game_account() {
+    // The game account belongs to a program PDA: neither the session key nor
+    // the wallet can move it with a raw SPL transfer. Only the program can.
     let mut w = duel_world();
     let user = w.user.pubkey();
     let session = Keypair::new();
     w.svm.airdrop(&session.pubkey(), LAMPORTS_PER_SOL).unwrap();
-    authorize(&mut w, &session.pubkey(), 5 * CUSDC);
+    let token = create_session(&mut w, &session, 3600);
     let thief = Keypair::new().pubkey();
     put_on_table(&mut w.svm, &thief, 0);
-    let steal = |amount| spl_transfer_ix(&ata(&user), &ata(&thief), &session.pubkey(), amount);
-    assert!(try_er(&mut w.svm, &session, &[steal(6 * CUSDC)]).is_err());
-    try_er(&mut w.svm, &session, &[steal(5 * CUSDC)]).expect("within the allowance");
-    assert!(try_er(&mut w.svm, &session, &[steal(1)]).is_err());
-    assert_eq!(er_balance(&w.svm, &user), TABLE - 5 * CUSDC);
+    let steal =
+        |authority: &Address| spl_transfer_ix(&ata(&game(&user)), &ata(&thief), authority, CUSDC);
+    assert!(try_er(&mut w.svm, &session, &[steal(&session.pubkey())]).is_err());
+    let wallet = w.user.insecure_clone();
+    assert!(try_er(&mut w.svm, &wallet, &[steal(&user)]).is_err());
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
+    assert_eq!(er_balance(&w.svm, &thief), 0);
+
+    // Through the program the session key plays, with no approval anywhere.
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &session,
+        via_session(open_pack_ix(&user), &session.pubkey(), &token),
+    );
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE - PACK_PRICE);
+    assert!(!er_has_delegate(&w.svm, &game(&user)));
+}
+
+#[test]
+fn a_player_cannot_spend_another_players_game_account() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    let other = Keypair::new();
+    w.svm.airdrop(&other.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    join(&mut w, &other);
+    let theirs = ata(&game(&other.pubkey()));
+
+    // Someone else's game account in place of mine.
+    let mut ix = open_pack_ix(&user);
+    let pos = ix
+        .accounts
+        .iter()
+        .position(|m| m.pubkey == ata(&game(&user)))
+        .unwrap();
+    ix.accounts[pos].pubkey = theirs;
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user.insecure_clone(),
+        ix,
+        ERR_INVALID_TOKEN_ACCOUNT,
+    );
+
+    // Someone else's game account AND its PDA: the PDA seeds bind it to the authority.
+    let mut ix = open_pack_ix(&user);
+    let pos = ix
+        .accounts
+        .iter()
+        .position(|m| m.pubkey == ata(&game(&user)))
+        .unwrap();
+    ix.accounts[pos].pubkey = theirs;
+    let pos = ix
+        .accounts
+        .iter()
+        .position(|m| m.pubkey == game(&user))
+        .unwrap();
+    ix.accounts[pos].pubkey = game(&other.pubkey());
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user.insecure_clone(),
+        ix,
+        ERR_CONSTRAINT_SEEDS,
+    );
+
+    assert_eq!(er_balance(&w.svm, &game(&other.pubkey())), TABLE);
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
 }
 
 // ------------------------------------------------------------------ faucet (base)
@@ -2057,7 +2025,7 @@ fn claim_owed_ix(user: &Address) -> Instruction {
             authority: as_pubkey(user),
             session_token: None,
             player: as_pubkey(&player_address(user)),
-            player_ata: as_pubkey(&ata(user)),
+            game_ata: as_pubkey(&ata(&game(user))),
             vault: vault_accounts(),
         },
     )
@@ -2092,7 +2060,7 @@ fn a_stale_duel_frees_its_slot_and_the_stake_can_be_claimed() {
     let p = er_player(&w.svm, &user);
     assert_eq!((p.owed, p.active_slot), (STAKE, NO_DUEL));
     assert_eq!(
-        er_balance(&w.svm, &user),
+        er_balance(&w.svm, &game(&user)),
         TABLE - STAKE,
         "no token moved yet"
     );
@@ -2103,7 +2071,7 @@ fn a_stale_duel_frees_its_slot_and_the_stake_can_be_claimed() {
         &w.user,
         claim_owed_ix(&user),
     );
-    assert_eq!(er_balance(&w.svm, &user), TABLE);
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
     assert_eq!(er_player(&w.svm, &user).owed, 0);
     send_err(
@@ -2124,13 +2092,13 @@ fn a_stale_duel_frees_its_slot_and_the_stake_can_be_claimed() {
 }
 
 #[test]
-fn a_player_whose_token_account_left_the_er_cannot_lock_a_slot() {
+fn a_player_whose_game_account_left_the_er_cannot_lock_a_slot() {
     let mut w = duel_world();
     let user = w.user.pubkey();
     let admin = w.admin.pubkey();
     let (slot, _, _) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
-    // The player undelegates their token account mid-duel: no payout can land.
-    w.svm.undelegate_account(ata(&user));
+    // The game account leaves the ER mid-duel (eSPL undelegation): no payout can land.
+    w.svm.undelegate_account(ata(&game(&user)));
     warp_clock(&mut w.svm, DUEL_DURATION_S as i64);
     update_feeds_on_er(&mut w.svm, &w.admin, PRICES);
     assert!(try_er(&mut w.svm, &w.admin, &[settle_ix(&admin, &user, slot)]).is_err());
@@ -2156,7 +2124,7 @@ fn sell_ix(user: &Address, card_idx: u8) -> Instruction {
             session_token: None,
             player: as_pubkey(&player_address(user)),
             arena: as_pubkey(&arena_address()),
-            player_ata: as_pubkey(&ata(user)),
+            game_ata: as_pubkey(&ata(&game(user))),
             vault: vault_accounts(),
         },
     )
@@ -2180,7 +2148,7 @@ fn selling_cards_pays_by_rarity_and_unblocks_a_full_collection() {
         open_pack(&mut w); // 15 cards: a pack no longer fits
     }
     let before = er_player(&w.svm, &user);
-    let cash = er_balance(&w.svm, &user);
+    let cash = er_balance(&w.svm, &game(&user));
     assert_eq!(before.card_count, 15);
 
     // Sell a pack card from the middle: paid by its rarity, the rest shift down.
@@ -2189,7 +2157,7 @@ fn selling_cards_pays_by_rarity_and_unblocks_a_full_collection() {
     let p = er_player(&w.svm, &user);
     assert_eq!(p.card_count, 14);
     let price = SELL_PRICE_BY_RARITY[sold.rarity as usize];
-    assert_eq!(er_balance(&w.svm, &user), cash + price);
+    assert_eq!(er_balance(&w.svm, &game(&user)), cash + price);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS + 4 * PACK_PRICE - price);
     assert_eq!(p.cards[..4], before.cards[..4]);
     assert_eq!(p.cards[4..14], before.cards[5..15]);
@@ -2200,7 +2168,7 @@ fn selling_cards_pays_by_rarity_and_unblocks_a_full_collection() {
     let p2 = er_player(&w.svm, &user);
     assert_eq!(p2.card_count, 13);
     assert_eq!(
-        er_balance(&w.svm, &user),
+        er_balance(&w.svm, &game(&user)),
         cash + price + SELL_PRICE_BY_RARITY[RARITY_COMMON as usize]
     );
     assert_eq!(p2.cards[0], Card::new(ASSET_BTC, RARITY_COMMON));
@@ -2302,7 +2270,7 @@ fn selling_keeps_a_deck_and_checks_index_and_owner() {
     let p = er_player(&w.svm, &user);
     assert_eq!(p.card_count, 5);
     assert_eq!(
-        er_balance(&w.svm, &user),
+        er_balance(&w.svm, &game(&user)),
         TABLE - PACK_PRICE + SELL_PRICE_BY_RARITY[pack_cards(&RANDOMNESS)[0].rarity as usize]
     );
 }

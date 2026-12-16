@@ -39,7 +39,7 @@ pub const FAUCET_CLAIM_SEED: &[u8] = b"faucet_claim";
 const PROGRAM_IDENTITY: Pubkey = program_identity_pubkey(&crate::ID);
 
 /// Accounts of the scheduled `crank_settle_duel`: player, arena, 5 feeds, ix sysvar,
-/// player token account, vault token account, vault PDA, token program.
+/// player game account, vault token account, vault PDA, token program.
 pub const SETTLE_CRANK_METAS: usize = 3 + ASSET_COUNT + 4;
 /// 8-byte discriminator + `slot: u8`.
 pub const SETTLE_CRANK_DATA_LEN: usize = 9;
@@ -88,7 +88,7 @@ fn scheduled_settle(
             SchedMeta::readonly(f[3].to_bytes()),
             SchedMeta::readonly(f[4].to_bytes()),
             SchedMeta::readonly(Instructions::id().to_bytes()),
-            SchedMeta::writable(ata_address(authority).to_bytes()),
+            SchedMeta::writable(game_ata_address(authority).to_bytes()),
             SchedMeta::writable(vault_ata_address().to_bytes()),
             SchedMeta::readonly(table_vault_address().to_bytes()),
             SchedMeta::readonly(spl::ID.to_bytes()),
@@ -346,8 +346,10 @@ pub mod candle_clash {
             (idx as u8, request_id, player.authority)
         };
         ctx.accounts.vault.collect(
-            &ctx.accounts.player_ata,
-            &ctx.accounts.signer.to_account_info(),
+            &ctx.accounts.game_ata,
+            &ctx.accounts.game.to_account_info(),
+            &ctx.accounts.authority.key(),
+            ctx.bumps.game,
             stake,
         )?;
 
@@ -487,11 +489,9 @@ pub mod candle_clash {
             now,
             || feeds.read_all(now),
         )?;
-        ctx.accounts.vault.pay(
-            &ctx.accounts.player_ata,
-            payout,
-            ctx.bumps.vault.table_vault,
-        )
+        ctx.accounts
+            .vault
+            .pay(&ctx.accounts.game_ata, payout, ctx.bumps.vault.table_vault)
     }
 
     /// ER. Manual fallback, callable by anyone, if the crank did not run.
@@ -508,11 +508,9 @@ pub mod candle_clash {
             now,
             || feeds.read_all(now),
         )?;
-        ctx.accounts.vault.pay(
-            &ctx.accounts.player_ata,
-            payout,
-            ctx.bumps.vault.table_vault,
-        )
+        ctx.accounts
+            .vault
+            .pay(&ctx.accounts.game_ata, payout, ctx.bumps.vault.table_vault)
     }
 
     /// ER. The player gets the stake back if the bot-deck VRF callback has
@@ -543,7 +541,7 @@ pub mod candle_clash {
         d.status = DUEL_RESOLVED;
         d.winner = WINNER_VOID;
         ctx.accounts.vault.pay(
-            &ctx.accounts.player_ata,
+            &ctx.accounts.game_ata,
             duel.stake,
             ctx.bumps.vault.table_vault,
         )
@@ -598,7 +596,7 @@ pub mod candle_clash {
         ctx.accounts.player.owed = 0;
         ctx.accounts
             .vault
-            .pay(&ctx.accounts.player_ata, owed, ctx.bumps.vault.table_vault)
+            .pay(&ctx.accounts.game_ata, owed, ctx.bumps.vault.table_vault)
     }
 
     /// ER. Charges `PACK_PRICE` cUSDC into the table vault and requests VRF;
@@ -625,8 +623,10 @@ pub mod candle_clash {
             (player.pack_request_id, player.authority)
         };
         ctx.accounts.vault.collect(
-            &ctx.accounts.player_ata,
-            &ctx.accounts.signer.to_account_info(),
+            &ctx.accounts.game_ata,
+            &ctx.accounts.game.to_account_info(),
+            &ctx.accounts.authority.key(),
+            ctx.bumps.game,
             PACK_PRICE,
         )?;
 
@@ -693,7 +693,7 @@ pub mod candle_clash {
             ErrorCode::ReserveTooLow
         );
         ctx.accounts.vault.pay(
-            &ctx.accounts.player_ata,
+            &ctx.accounts.game_ata,
             PACK_PRICE,
             ctx.bumps.vault.table_vault,
         )
@@ -738,7 +738,7 @@ pub mod candle_clash {
         );
         ctx.accounts
             .vault
-            .pay(&ctx.accounts.player_ata, price, ctx.bumps.vault.table_vault)
+            .pay(&ctx.accounts.game_ata, price, ctx.bumps.vault.table_vault)
     }
 }
 
@@ -873,8 +873,12 @@ pub struct StartDuelVsBot<'info> {
     /// CHECK: delegated VRF queue (the request runs on the ER).
     #[account(mut, address = DEFAULT_EPHEMERAL_QUEUE)]
     pub oracle_queue: UncheckedAccount<'info>,
-    #[account(mut, address = ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
-    pub player_ata: Box<Account<'info, TokenAccount>>,
+    /// CHECK: PDA `[GAME_SEED, authority]` that owns `game_ata`; signs only via seeds.
+    #[account(seeds = [GAME_SEED, authority.key().as_ref()], bump)]
+    pub game: UncheckedAccount<'info>,
+    /// The player's game account (their cUSDC on the table).
+    #[account(mut, address = game_ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub game_ata: Box<Account<'info, TokenAccount>>,
     pub vault: TableVault<'info>,
     #[session(signer = signer, authority = authority.key())]
     pub session_token: Option<Account<'info, SessionTokenV2>>,
@@ -912,8 +916,9 @@ pub struct CrankSettleDuel<'info> {
     /// CHECK: instructions sysvar, read to authenticate the Hydra crank.
     #[account(address = Instructions::id())]
     pub instructions_sysvar: UncheckedAccount<'info>,
-    #[account(mut, address = ata_address(&player.authority) @ ErrorCode::InvalidTokenAccount)]
-    pub player_ata: Box<Account<'info, TokenAccount>>,
+    /// The player's game account (their cUSDC on the table).
+    #[account(mut, address = game_ata_address(&player.authority) @ ErrorCode::InvalidTokenAccount)]
+    pub game_ata: Box<Account<'info, TokenAccount>>,
     pub vault: TableVault<'info>,
 }
 
@@ -934,8 +939,9 @@ pub struct CancelPendingDuel<'info> {
     pub player: Account<'info, Player>,
     #[account(mut, seeds = [ARENA_SEED], bump = arena.bump)]
     pub arena: Box<Account<'info, Arena>>,
-    #[account(mut, address = ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
-    pub player_ata: Box<Account<'info, TokenAccount>>,
+    /// The player's game account (their cUSDC on the table).
+    #[account(mut, address = game_ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub game_ata: Box<Account<'info, TokenAccount>>,
     pub vault: TableVault<'info>,
     #[session(signer = signer, authority = authority.key())]
     pub session_token: Option<Account<'info, SessionTokenV2>>,
@@ -966,8 +972,9 @@ pub struct ClaimOwed<'info> {
         has_one = authority @ ErrorCode::Unauthorized
     )]
     pub player: Account<'info, Player>,
-    #[account(mut, address = ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
-    pub player_ata: Box<Account<'info, TokenAccount>>,
+    /// The player's game account (their cUSDC on the table).
+    #[account(mut, address = game_ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub game_ata: Box<Account<'info, TokenAccount>>,
     pub vault: TableVault<'info>,
     #[session(signer = signer, authority = authority.key())]
     pub session_token: Option<Account<'info, SessionTokenV2>>,
@@ -992,8 +999,12 @@ pub struct OpenPack<'info> {
     /// CHECK: delegated VRF queue (the request runs on the ER).
     #[account(mut, address = DEFAULT_EPHEMERAL_QUEUE)]
     pub oracle_queue: UncheckedAccount<'info>,
-    #[account(mut, address = ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
-    pub player_ata: Box<Account<'info, TokenAccount>>,
+    /// CHECK: PDA `[GAME_SEED, authority]` that owns `game_ata`; signs only via seeds.
+    #[account(seeds = [GAME_SEED, authority.key().as_ref()], bump)]
+    pub game: UncheckedAccount<'info>,
+    /// The player's game account (their cUSDC on the table).
+    #[account(mut, address = game_ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub game_ata: Box<Account<'info, TokenAccount>>,
     pub vault: TableVault<'info>,
     #[session(signer = signer, authority = authority.key())]
     pub session_token: Option<Account<'info, SessionTokenV2>>,
@@ -1023,8 +1034,9 @@ pub struct CancelPack<'info> {
     pub player: Account<'info, Player>,
     #[account(seeds = [ARENA_SEED], bump = arena.bump)]
     pub arena: Box<Account<'info, Arena>>,
-    #[account(mut, address = ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
-    pub player_ata: Box<Account<'info, TokenAccount>>,
+    /// The player's game account (their cUSDC on the table).
+    #[account(mut, address = game_ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub game_ata: Box<Account<'info, TokenAccount>>,
     pub vault: TableVault<'info>,
     #[session(signer = signer, authority = authority.key())]
     pub session_token: Option<Account<'info, SessionTokenV2>>,
@@ -1047,8 +1059,9 @@ pub struct SellCard<'info> {
     pub player: Account<'info, Player>,
     #[account(seeds = [ARENA_SEED], bump = arena.bump)]
     pub arena: Box<Account<'info, Arena>>,
-    #[account(mut, address = ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
-    pub player_ata: Box<Account<'info, TokenAccount>>,
+    /// The player's game account (their cUSDC on the table).
+    #[account(mut, address = game_ata_address(&authority.key()) @ ErrorCode::InvalidTokenAccount)]
+    pub game_ata: Box<Account<'info, TokenAccount>>,
     pub vault: TableVault<'info>,
     #[session(signer = signer, authority = authority.key())]
     pub session_token: Option<Account<'info, SessionTokenV2>>,
@@ -1063,7 +1076,8 @@ pub struct SettleDuel<'info> {
     #[account(mut, seeds = [ARENA_SEED], bump = arena.bump)]
     pub arena: Box<Account<'info, Arena>>,
     pub feeds: PriceFeeds<'info>,
-    #[account(mut, address = ata_address(&player.authority) @ ErrorCode::InvalidTokenAccount)]
-    pub player_ata: Box<Account<'info, TokenAccount>>,
+    /// The player's game account (their cUSDC on the table).
+    #[account(mut, address = game_ata_address(&player.authority) @ ErrorCode::InvalidTokenAccount)]
+    pub game_ata: Box<Account<'info, TokenAccount>>,
     pub vault: TableVault<'info>,
 }

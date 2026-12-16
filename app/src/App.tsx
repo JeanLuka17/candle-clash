@@ -13,16 +13,13 @@ import {
   FAUCET_URL,
   MIN_SOL,
   NO_DUEL,
-  PACK_PRICE,
   SELL_PRICE_BY_RARITY,
   fmtUsdc,
 } from "./lib/config";
 import { getLang, numLocale, rarityName, setLang, t, tr, type Lang } from "./lib/i18n";
 import {
-  allowanceFor,
   cancelPack,
   cancelPendingDuel,
-  cashOut,
   claimOwed,
   depositAll,
   expireDuel,
@@ -32,7 +29,6 @@ import {
   fetchPlayerEr,
   getTestUsdc,
   onboard,
-  reapprove,
   openPack,
   sellCard,
   settleDuel,
@@ -231,8 +227,7 @@ export default function App() {
     };
   }, [wallet, refreshFunds]);
 
-  const table = funds?.table?.amount ?? 0n;
-  const allowance = session && funds ? allowanceFor(funds.table, session.keypair.publicKey) : 0n;
+  const table = funds?.table ?? 0n;
   /** What the vault can still promise: its balance minus 2x every running stake. */
   const vaultFree = funds?.vault != null && arena ? (funds.vault > arena.committed ? funds.vault - arena.committed : 0n) : null;
 
@@ -283,38 +278,27 @@ export default function App() {
       base.getBalance(wallet).then((l) => setSol(l / LAMPORTS_PER_SOL));
     });
 
-  /** Cashier actions: the wallet signs (one popup), then balances are re-read. */
-  const cashier = (key: string, fn: (w: ReturnType<typeof walletSigner>, s: StoredSession, f: Funds) => Promise<SentTx[]>, done: (f: Funds) => string) =>
+  /** Cashier actions: the wallet signs one base transaction, then balances are re-read. */
+  const cashier = (
+    key: string,
+    fn: (w: ReturnType<typeof walletSigner>, f: Funds) => Promise<SentTx[]>,
+  ) =>
     run(key, async () => {
-      if (!phantom || !wallet || !session || !funds) throw new Error(t("err.noSession"));
-      const sent = await fn(walletSigner(phantom, wallet), session, funds);
+      if (!phantom || !wallet || !funds) throw new Error(t("err.noSession"));
+      const before = funds.table ?? 0n;
+      const sent = await fn(walletSigner(phantom, wallet), funds);
       for (const tx of sent) addLog(tx.label, tx, "ok");
-      const f = await refreshFunds();
-      if (f) addLog(done(f), undefined, "ok");
+      // The deposit reaches the game account's ER balance ~2-4 s after base confirms.
+      const f = await waitFor(t("wait.tableOnEr"), 60, async () => {
+        const g = await fetchFunds(wallet);
+        setFunds(g);
+        return (g.table ?? 0n) > before ? g : null;
+      }, 1000);
+      addLog(t("log.deposited", { amount: fmtUsdc(f.table ?? 0n) }), undefined, "ok");
     });
 
-  const doFaucet = () =>
-    cashier("faucet", (w, s, f) => getTestUsdc(w, s, f), (f) => t("log.deposited", { amount: fmtUsdc(f.table?.amount ?? 0n) }));
-  const doDeposit = () =>
-    cashier("deposit", (w, s, f) => depositAll(w, s, f), (f) => t("log.deposited", { amount: fmtUsdc(f.table?.amount ?? 0n) }));
-  const doReapprove = () =>
-    cashier("approve", (w, s) => reapprove(w, s), (f) =>
-      t("log.approved", { amount: fmtUsdc(session ? allowanceFor(f.table, session.keypair.publicKey) : 0n) }),
-    );
-  const doCashOut = () =>
-    run("cashout", async () => {
-      if (!phantom || !wallet || !funds?.table) throw new Error(t("err.noSession"));
-      const amount = funds.table.amount;
-      const before = funds.wallet ?? 0n;
-      const sent = await cashOut(walletSigner(phantom, wallet), amount);
-      for (const tx of sent) addLog(tx.label, tx, "ok");
-      await waitFor(t("wait.cashOut"), 60, async () => {
-        const f = await fetchFunds(wallet);
-        setFunds(f);
-        return (f.wallet ?? 0n) >= before + amount;
-      }, 1000);
-      addLog(t("log.cashedOut", { amount: fmtUsdc(amount) }), undefined, "ok");
-    });
+  const doFaucet = () => cashier("faucet", (w, f) => getTestUsdc(w, f));
+  const doDeposit = () => cashier("deposit", (w, f) => depositAll(w, f));
 
   const doClaimOwed = () =>
     run("owed", async () => {
@@ -332,15 +316,9 @@ export default function App() {
       await Promise.all([refreshEr(), refreshFunds()]);
     });
 
-  /** The session key can only move what the wallet approved: say so before the ER refuses. */
-  const needAllowance = (amount: bigint) => {
-    if (allowance < amount) throw new Error(t("err.allowance"));
-  };
-
   const doOpenPack = async (): Promise<Card[] | null> =>
     run("pack", async () => {
       if (!wallet || !session || !player) throw new Error(t("err.noSession"));
-      needAllowance(PACK_PRICE);
       const before = player.card_count;
       const sent = await openPack(wallet, session);
       addLog(sent.label, sent, "ok");
@@ -365,7 +343,6 @@ export default function App() {
   const doStartDuel = (picks: Pick[], stake: bigint) =>
     run("duel", async () => {
       if (!wallet || !session || !player) return;
-      needAllowance(stake);
       const sent = await startDuel(wallet, session, picks, stake);
       addLog(sent.label, sent, "ok");
       const st = await refreshEr();
@@ -439,7 +416,7 @@ export default function App() {
           </div>
         </div>
         <div className="topbar__right">
-          {funds?.table && (
+          {funds && funds.table !== null && (
             <div className="stat-pill" title={t("stat.chips")}>
               <span className="chip-icon" aria-hidden />
               {fmtUsdc(table)} cUSDC
@@ -557,15 +534,12 @@ export default function App() {
         {ready && player && funds && (
           <Cashier
             funds={funds}
-            allowance={allowance}
             now={now}
             busy={busy}
             inDuel={player.active_slot !== NO_DUEL}
             owed={player.owed}
             onFaucet={doFaucet}
             onDeposit={doDeposit}
-            onCashOut={doCashOut}
-            onReapprove={doReapprove}
             onClaimOwed={doClaimOwed}
           />
         )}
@@ -607,7 +581,6 @@ export default function App() {
                 <DuelBuilder
                   player={player}
                   table={table}
-                  allowance={allowance}
                   vaultFree={vaultFree}
                   busy={busy}
                   onStart={doStartDuel}

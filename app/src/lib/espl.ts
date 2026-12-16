@@ -1,7 +1,9 @@
 // The few Ephemeral SPL Token instructions the app needs, ported from
 // @magicblock-labs/ephemeral-rollups-sdk 0.18.2 (instructions/ephemeral-spl-token-program).
 // That SDK pulls heavy dependencies and a second @solana/web3.js, so these
-// builders are copied instead; spikes/cusdc/check-espl.mjs verifies that they
+// builders are copied instead. Deliberately no Approve / Revoke builders:
+// the wallet never grants SPL approvals (Phantom blocks them as a drainer
+// pattern; see app/scripts/check-wallet-txs.mjs). spikes/cusdc/check-espl.mjs verifies that they
 // produce byte-identical instructions to the SDK's `delegateSpl` / `withdrawSpl`.
 import { PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
 
@@ -168,27 +170,6 @@ export function createAtaIdempotentIx(payer: PublicKey, owner: PublicKey, mint: 
     programId: ATA_PROGRAM,
     keys: [s(payer, true), w(ataOf(mint, owner)), r(owner), r(mint), r(SystemProgram.programId), r(TOKEN_PROGRAM)],
     data: Buffer.from([1]),
-  });
-}
-
-/** SPL Token `Approve`: `delegate` may move up to `amount` from `owner`'s ATA. */
-export function approveIx(mint: PublicKey, owner: PublicKey, delegate: PublicKey, amount: bigint) {
-  const data = Buffer.alloc(9);
-  data[0] = 4;
-  data.writeBigUInt64LE(amount, 1);
-  return new TransactionInstruction({
-    programId: TOKEN_PROGRAM,
-    keys: [w(ataOf(mint, owner)), r(delegate), s(owner, false)],
-    data,
-  });
-}
-
-/** SPL Token `Revoke`. */
-export function revokeIx(mint: PublicKey, owner: PublicKey) {
-  return new TransactionInstruction({
-    programId: TOKEN_PROGRAM,
-    keys: [w(ataOf(mint, owner)), s(owner, false)],
-    data: Buffer.from([5]),
   });
 }
 

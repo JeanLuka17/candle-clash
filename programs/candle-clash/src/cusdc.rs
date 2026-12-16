@@ -4,6 +4,12 @@
 //! `CUSDC_MINT`. On the ER these are the accounts Ephemeral SPL Token projects
 //! from delegated eATAs, so the program only uses plain SPL Token CPIs (eSPL
 //! "model A"); deposits and withdrawals happen client-side with the eSPL SDK.
+//!
+//! A player's money on the table sits in their **game account**: the token
+//! account of the `[GAME_SEED, wallet]` PDA. The wallet deposits into it with a
+//! plain eSPL transfer and never grants any SPL approval; only this program can
+//! move it (PDA signature), for packs and stakes. No key, session keys
+//! included, has token authority over it.
 
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Token, TokenAccount, Transfer};
@@ -19,6 +25,8 @@ pub const ASSOCIATED_TOKEN_PROGRAM_ID: Pubkey =
 pub const TABLE_VAULT_SEED: &[u8] = b"table_vault";
 /// Owns the faucet's base-layer token account.
 pub const FAUCET_SEED: &[u8] = b"faucet";
+/// `[GAME_SEED, wallet]`: owns the player's game account (their table balance).
+pub const GAME_SEED: &[u8] = b"game";
 
 /// Canonical ATA of `owner` for cUSDC.
 pub fn ata_address(owner: &Pubkey) -> Pubkey {
@@ -36,6 +44,16 @@ pub fn table_vault_address() -> Pubkey {
 /// The table vault's token account (delegated to the ER by the setup script).
 pub fn vault_ata_address() -> Pubkey {
     ata_address(&table_vault_address())
+}
+
+/// The PDA that owns `wallet`'s game account.
+pub fn game_address(wallet: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[GAME_SEED, wallet.as_ref()], &crate::ID).0
+}
+
+/// `wallet`'s game account: their cUSDC on the table.
+pub fn game_ata_address(wallet: &Pubkey) -> Pubkey {
+    ata_address(&game_address(wallet))
 }
 
 pub fn faucet_address() -> Pubkey {
@@ -79,40 +97,29 @@ impl<'info> TableVault<'info> {
         )
     }
 
-    /// Moves `amount` from the player's token account into the vault. `signer`
-    /// is the wallet itself or a session key; a session key must be the token
-    /// account's SPL delegate with enough allowance (a valid session alone does
-    /// not let it spend tokens).
+    /// Moves `amount` from `wallet`'s game account into the vault, signed by
+    /// the game PDA (`game`, bump `game_bump`). The caller has already checked
+    /// that the signer is the wallet or its session key.
     pub fn collect(
         &self,
         from: &Account<'info, TokenAccount>,
-        signer: &AccountInfo<'info>,
+        game: &AccountInfo<'info>,
+        wallet: &Pubkey,
+        game_bump: u8,
         amount: u64,
     ) -> Result<()> {
-        check_spend(from, signer.key, amount)?;
+        require!(from.amount >= amount, ErrorCode::InsufficientFunds);
         token::transfer(
-            CpiContext::new(
+            CpiContext::new_with_signer(
                 self.token_program.key(),
                 Transfer {
                     from: from.to_account_info(),
                     to: self.vault_ata.to_account_info(),
-                    authority: signer.clone(),
+                    authority: game.clone(),
                 },
+                &[&[GAME_SEED, wallet.as_ref(), &[game_bump]]],
             ),
             amount,
         )
     }
-}
-
-/// Clear errors before the token program's generic ones.
-pub fn check_spend(from: &TokenAccount, signer: &Pubkey, amount: u64) -> Result<()> {
-    require!(from.amount >= amount, ErrorCode::InsufficientFunds);
-    if from.owner != *signer {
-        require!(from.delegate.contains(signer), ErrorCode::NotTokenDelegate);
-        require!(
-            from.delegated_amount >= amount,
-            ErrorCode::InsufficientAllowance
-        );
-    }
-    Ok(())
 }

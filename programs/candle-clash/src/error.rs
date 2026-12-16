@@ -62,9 +62,11 @@ pub enum ErrorCode {
     InvalidCard,
     #[msg("keep at least 3 cards to build a deck")]
     TooFewCards,
-    #[msg("the session key is not approved to spend this cUSDC: authorize it again")]
+    /// Unused since the game account (no SPL approvals); kept so later codes do not shift.
+    #[msg("unused")]
     NotTokenDelegate,
-    #[msg("the session key's cUSDC allowance is too low: authorize more")]
+    /// Unused since the game account (no SPL approvals); kept so later codes do not shift.
+    #[msg("unused")]
     InsufficientAllowance,
     #[msg("not the expected cUSDC token account")]
     InvalidTokenAccount,

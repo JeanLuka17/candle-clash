@@ -64,11 +64,6 @@ export const FAUCET_MAX_CLAIMS = 3;
 export const FAUCET_COOLDOWN_S = 600;
 /** A duel unsettled this long after its end (or stuck in VRF this long) can be expired: the stake becomes claimable. */
 export const STALE_DUEL_S = 300;
-/**
- * SPL allowance given to the session key on the ER (Approve). It bounds what a
- * leaked session key could move; when it runs out the wallet re-approves.
- */
-export const SESSION_ALLOWANCE = 100n * CUSDC;
 
 /** "12.5" / "12,5": base units to cUSDC, trailing zeros trimmed (up to 6 decimals). */
 export const fmtUsdc = (v: bigint) =>
