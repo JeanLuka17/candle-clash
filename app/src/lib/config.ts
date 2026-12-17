@@ -58,6 +58,10 @@ export const PACK_PRICE = 10n * CUSDC;
 /** cUSDC paid by sell_card, by rarity (state.rs SELL_PRICE_BY_RARITY). */
 export const SELL_PRICE_BY_RARITY = [1n * CUSDC, 3n * CUSDC, 8n * CUSDC, 25n * CUSDC] as const;
 export const MIN_STAKE = CUSDC / 10n;
+/** Duel voided because an oracle price was abnormal (state.rs WINNER_VOID_PRICE). */
+export const WINNER_VOID_PRICE = 4;
+/** Voided, stake refunded: 3 settled too late, 4 abnormal price. */
+export const isVoid = (winner: number) => winner === 3 || winner === WINNER_VOID_PRICE;
 export const MAX_STAKE = 100n * CUSDC;
 export const FAUCET_AMOUNT = 100n * CUSDC;
 export const FAUCET_MAX_CLAIMS = 3;

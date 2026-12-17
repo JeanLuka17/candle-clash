@@ -368,6 +368,7 @@ pub mod candle_clash {
                 Pubkey::new_from_array(hydra_api::ephemeral::ID.to_bytes()),
                 false,
             ),
+            meta(ctx.accounts.player.key(), true),
         ]);
         let ix = create_request_randomness_ix_const(
             RequestRandomnessParams {
@@ -395,6 +396,8 @@ pub mod candle_clash {
     /// ER, VRF callback (authenticated by `#[vrf_callback]`). Builds the bot
     /// deck from the randomness, reads start prices NOW (the duel starts here)
     /// and creates the Hydra crank that settles it after `duration_s`.
+    /// If a start price is out of its band the duel is voided instead and the
+    /// stake is credited to `Player.owed`, as `expire_duel` does.
     pub fn bot_deck_callback(
         ctx: Context<BotDeckCallback>,
         randomness: [u8; 32],
@@ -420,6 +423,11 @@ pub mod candle_clash {
             );
             duel.player_a
         };
+        require_keys_eq!(
+            ctx.accounts.player.authority,
+            player_a,
+            ErrorCode::WrongPlayer
+        );
 
         let start_price = ctx.accounts.feeds.read_all(clock.unix_timestamp)?;
         let (cards_b, deck_b) = duel::bot_deck(randomness);
@@ -430,6 +438,13 @@ pub mod candle_clash {
             duel.start_price = start_price;
             duel.start_ts = clock.unix_timestamp;
             duel.status = DUEL_RUNNING;
+        }
+        if !oracle::in_band(&start_price) {
+            ctx.accounts
+                .arena
+                .void_as_owed(&mut ctx.accounts.player, idx, WINNER_VOID_PRICE)?;
+            msg!("duel void: abnormal oracle price, start {:?}", start_price);
+            return Ok(());
         }
 
         let (metas, data) = scheduled_settle(&player_a, &arena_key, slot);
@@ -567,18 +582,7 @@ pub mod candle_clash {
         }
         .saturating_add(STALE_DUEL_S);
         require!(now >= stale_at, ErrorCode::DuelNotStale);
-        arena.import_refunds(player)?;
-        arena.release(duel.stake)?;
-        player.owed = player
-            .owed
-            .checked_add(duel.stake)
-            .ok_or(ErrorCode::MathOverflow)?;
-        if player.active_slot as usize == idx {
-            player.active_slot = NO_DUEL;
-        }
-        let d = &mut arena.duels[idx];
-        d.status = DUEL_RESOLVED;
-        d.winner = WINNER_VOID;
+        arena.void_as_owed(player, idx, WINNER_VOID)?;
         msg!("duel expired slot={} owed={}", slot, duel.stake);
         Ok(())
     }
@@ -953,6 +957,9 @@ pub struct BotDeckCallback<'info> {
     /// CHECK: Hydra ephemeral program, invoked via CPI.
     #[account(address = hydra_api::ephemeral::ID)]
     pub hydra_program: UncheckedAccount<'info>,
+    /// Checked against DuelSlot.player_a; credited if the duel is voided.
+    #[account(mut, seeds = [PLAYER_SEED, player.authority.as_ref()], bump = player.bump)]
+    pub player: Box<Account<'info, Player>>,
 }
 
 /// Scheduled by the Hydra crank: no signer allowed. Order must match `scheduled_settle`.

@@ -103,6 +103,9 @@ pub const WINNER_A: u8 = 1;
 pub const WINNER_B: u8 = 2;
 /// Settled after the grace window (or VRF timeout): stakes refunded, no stats.
 pub const WINNER_VOID: u8 = 3;
+/// Voided because an oracle price was out of its band or moved more than
+/// `oracle::MAX_MOVE_PCT`: stake refunded, no stats.
+pub const WINNER_VOID_PRICE: u8 = 4;
 
 #[derive(
     AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, PartialEq, Eq, Debug, InitSpace,
@@ -181,7 +184,7 @@ pub struct DuelSlot {
     /// Deck scores in hundredths of a point (100 = a 1 bps move at x1.00).
     pub score_a: i64,
     pub score_b: i64,
-    /// 0 tie, 1 player A, 2 player B / bot, 3 void. Valid when status == RESOLVED.
+    /// 0 tie, 1 player A, 2 player B / bot, 3 void, 4 void (bad price). Valid when status == RESOLVED.
     pub winner: u8,
     /// VRF request id (Arena.nonce at request); the callback must match it.
     pub request_id: u64,
@@ -218,6 +221,25 @@ impl Arena {
             .committed
             .checked_sub(amount)
             .ok_or(ErrorCode::MathOverflow)?;
+        Ok(())
+    }
+
+    /// Voids an unsettled duel without touching token accounts: releases the
+    /// bot's stake; the player's stays reserved as `Player.owed` until `claim_owed`.
+    pub fn void_as_owed(&mut self, player: &mut Player, idx: usize, winner: u8) -> Result<()> {
+        let stake = self.duels[idx].stake;
+        self.import_refunds(player)?;
+        self.release(stake)?;
+        player.owed = player
+            .owed
+            .checked_add(stake)
+            .ok_or(ErrorCode::MathOverflow)?;
+        if player.active_slot as usize == idx {
+            player.active_slot = NO_DUEL;
+        }
+        let d = &mut self.duels[idx];
+        d.status = DUEL_RESOLVED;
+        d.winner = winner;
         Ok(())
     }
 

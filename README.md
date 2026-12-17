@@ -221,6 +221,9 @@ flowchart LR
    arrives, `cancel_pending_duel` refunds after 30 s. A duel nobody settled within 5 minutes can be
    voided by anyone with `expire_duel`, which frees the slot and credits the stake to `owed`
    (`claim_owed` pays it), so a player whose game account left the ER cannot lock a slot.
+5. Abnormal prices: each asset has a plausible price band, and no asset may move more than 5 % in a
+   duel. If a start price is out of band the duel is voided in the callback (stake credited to `owed`,
+   claimed by the app); if an end price or a move is, the settle voids it and refunds the stake.
 
 **Instructions**
 

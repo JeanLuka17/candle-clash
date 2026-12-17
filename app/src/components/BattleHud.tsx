@@ -1,5 +1,5 @@
 import { AudioLines, Coins, Crown, Hourglass, Shield, Swords, Trophy } from "lucide-react";
-import { DUEL_PENDING_VRF, DUEL_RESOLVED, fmtUsdc, VRF_TIMEOUT_S } from "../lib/config";
+import { DUEL_PENDING_VRF, DUEL_RESOLVED, fmtUsdc, isVoid, VRF_TIMEOUT_S } from "../lib/config";
 import type { Duel } from "../lib/game";
 import { numLocale, t } from "../lib/i18n";
 import { fmtPts } from "../lib/prices";
@@ -35,7 +35,7 @@ export function BattleHud({ duel, now, left, a, b }: Props) {
     : resolved ? 1 : seconds / Math.max(1, duel.duration_s);
   // Relative advantage stays meaningful even when both decks have negative scores.
   const energy = 0.5 + 0.45 * Number(a - b) / Math.max(500, Math.abs(Number(a)) + Math.abs(Number(b)));
-  const Icon = duel.winner === 3 ? Shield : duel.winner === 0 ? Swords : Trophy;
+  const Icon = isVoid(duel.winner) ? Shield : duel.winner === 0 ? Swords : Trophy;
   return (
     <header className="battle-hud">
       <Fighter score={a} energy={energy} />

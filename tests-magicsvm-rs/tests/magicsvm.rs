@@ -9,14 +9,14 @@ use {
         duel::{bot_deck, pack_cards},
         instruction,
         oracle::{FEEDS, FEED_LAZER_IDS, MAX_PRICE_AGE_SECONDS},
-        settle_crank_rent, Arena, Card, DuelSlot, FaucetClaim, Pick, Player, ARENA_SEED, ASSET_BTC,
-        ASSET_COUNT, ASSET_ETH, ASSET_SOL, CRANK_FUNDED_DUELS, CRANK_ITERATIONS, CRANK_LEAD_S,
-        CUSDC, CUSDC_MINT, DECK_SIZE, DIRECTION_LONG, DIRECTION_SHORT, DUEL_DURATION_S,
-        DUEL_PENDING_VRF, DUEL_RESOLVED, DUEL_RUNNING, ER_SLOTS_PER_SEC, FAUCET_AMOUNT,
-        FAUCET_CLAIM_SEED, FAUCET_COOLDOWN_S, FAUCET_MAX_CLAIMS, FAUCET_SEED, GAME_SEED, MAX_CARDS,
-        MAX_STAKE, MIN_STAKE, NO_DUEL, PACK_PRICE, PLAYER_SEED, RARITY_COMMON,
-        SELL_PRICE_BY_RARITY, SETTLE_GRACE_S, STALE_DUEL_S, TABLE_VAULT_SEED, VRF_TIMEOUT_S,
-        WINNER_A, WINNER_B, WINNER_TIE, WINNER_VOID,
+        settle_crank_rent, Arena, Card, DuelSlot, FaucetClaim, Pick, Player, ARENA_SEED,
+        ASSET_BONK, ASSET_BTC, ASSET_COUNT, ASSET_ETH, ASSET_SOL, CRANK_FUNDED_DUELS,
+        CRANK_ITERATIONS, CRANK_LEAD_S, CUSDC, CUSDC_MINT, DECK_SIZE, DIRECTION_LONG,
+        DIRECTION_SHORT, DUEL_DURATION_S, DUEL_PENDING_VRF, DUEL_RESOLVED, DUEL_RUNNING,
+        ER_SLOTS_PER_SEC, FAUCET_AMOUNT, FAUCET_CLAIM_SEED, FAUCET_COOLDOWN_S, FAUCET_MAX_CLAIMS,
+        FAUCET_SEED, GAME_SEED, MAX_CARDS, MAX_STAKE, MIN_STAKE, NO_DUEL, PACK_PRICE, PLAYER_SEED,
+        RARITY_COMMON, SELL_PRICE_BY_RARITY, SETTLE_GRACE_S, STALE_DUEL_S, TABLE_VAULT_SEED,
+        VRF_TIMEOUT_S, WINNER_A, WINNER_B, WINNER_TIE, WINNER_VOID, WINNER_VOID_PRICE,
     },
     magicsvm::{MagicSVM, TransactionTarget},
     solana_address::{address, Address},
@@ -1124,6 +1124,7 @@ fn spoofed_bot_deck_callback_is_rejected() {
             vault: as_pubkey(&EPHEMERAL_VAULT_ID),
             magic_program: as_pubkey(&MAGIC_PROGRAM_ID),
             hydra_program: as_pubkey(&HYDRA_EPHEMERAL_ID),
+            player: as_pubkey(&player_address(&w.user.pubkey())),
         },
     );
     assert!(try_er(&mut w.svm, &attacker, &[spoof]).is_err());
@@ -1436,6 +1437,131 @@ fn settle_after_grace_is_void_and_refunds() {
     assert_eq!(er_balance(&w.svm, &game(&w.user.pubkey())), TABLE);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
     assert_eq!(er_arena(&w.svm).committed, 0);
+}
+
+// ------------------------------------------------------- abnormal oracle prices
+
+/// Devnet, 2026-12-17, duel request=19: the oracle program was upgraded twice
+/// and served BONK and PEPE 100x smaller until seconds before the settle.
+const INCIDENT_START: [i64; ASSET_COUNT] =
+    [5_677_500_116, 4_536_976_879_980, 144_199_572_575, 191, 381];
+const INCIDENT_END: [i64; ASSET_COUNT] = [
+    5_682_683_290,
+    4_536_301_019_387,
+    144_322_217_308,
+    19_129,
+    38_297,
+];
+
+/// Void by price, stake already back on the table, nothing counted or reserved.
+fn assert_void_and_refunded(w: &World, slot: u8) {
+    let d = er_arena(&w.svm).duels[slot as usize];
+    assert_eq!((d.status, d.winner), (DUEL_RESOLVED, WINNER_VOID_PRICE));
+    assert_eq!((d.score_a, d.score_b), (0, 0));
+    let p = er_player(&w.svm, &w.user.pubkey());
+    assert_eq!((p.wins, p.losses, p.duels_played), (0, 0, 0));
+    assert_eq!((p.active_slot, p.owed), (NO_DUEL, 0));
+    assert_eq!(er_balance(&w.svm, &game(&w.user.pubkey())), TABLE);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
+    assert_eq!(er_arena(&w.svm).committed, 0);
+}
+
+#[test]
+fn a_duel_started_at_a_100x_smaller_price_is_void_at_the_settle() {
+    // The incident itself, as a duel started by the previous program: it is
+    // already running with the bad start price when the new one settles it.
+    let mut w = duel_world();
+    let (slot, _, at) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    let address = arena_address();
+    let mut account = w.svm.ephemeral().get_account(&address).unwrap();
+    let mut arena = er_arena(&w.svm);
+    arena.duels[slot as usize].start_price = INCIDENT_START;
+    arena
+        .try_serialize(&mut account.data.as_mut_slice())
+        .unwrap();
+    w.svm.ephemeral_mut().set_account(address, account).unwrap();
+
+    let duel = er_arena(&w.svm).duels[slot as usize];
+    assert_eq!(duel.start_price, INCIDENT_START);
+    finish_by_crank(&mut w, slot, &duel, at, INCIDENT_END);
+    assert_void_and_refunded(&w, slot);
+}
+
+#[test]
+fn a_100x_price_at_the_settle_voids_the_duel_and_refunds() {
+    for up in [true, false] {
+        let mut w = duel_world();
+        let (slot, duel, at) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+        let mut end = duel.start_price;
+        let bonk = &mut end[ASSET_BONK as usize];
+        *bonk = if up { *bonk * 100 } else { *bonk / 100 };
+        finish_by_crank(&mut w, slot, &duel, at, end);
+        assert_void_and_refunded(&w, slot);
+    }
+}
+
+#[test]
+fn a_move_above_five_percent_voids_the_duel_also_when_settled_manually() {
+    let mut w = duel_world();
+    let (slot, duel, _) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    let mut end = duel.start_price;
+    end[ASSET_SOL as usize] = end[ASSET_SOL as usize] * 106 / 100; // in band
+    warp_clock(&mut w.svm, DUEL_DURATION_S as i64);
+    update_feeds_on_er(&mut w.svm, &w.admin, end);
+    let ix = settle_ix(&w.admin.pubkey(), &w.user.pubkey(), slot);
+    send_ok(&mut w.svm, TransactionTarget::Ephemeral, &w.admin, ix);
+    assert_void_and_refunded(&w, slot);
+}
+
+#[test]
+fn a_large_but_believable_move_still_scores() {
+    let mut w = duel_world();
+    let (slot, duel, at) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    let end: [i64; ASSET_COUNT] = std::array::from_fn(|i| duel.start_price[i] * 104 / 100);
+    finish_by_crank(&mut w, slot, &duel, at, end);
+    let d = er_arena(&w.svm).duels[slot as usize];
+    assert!(d.score_a > 0);
+    assert!(d.winner == WINNER_A || d.winner == WINNER_B);
+}
+
+#[test]
+fn a_100x_smaller_start_price_voids_the_duel_before_it_starts() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    let slot = request(&mut w, [DIRECTION_LONG; 3], STAKE);
+    update_feeds_on_er(&mut w.svm, &w.admin, INCIDENT_START);
+    let results = fulfill_vrf(&mut w.svm);
+    assert_eq!(results.len(), 1);
+    results[0]
+        .clone()
+        .expect("the callback voids, it does not fail");
+
+    // As in expire_duel: the slot is free and only the player's stake stays reserved.
+    let d = er_arena(&w.svm).duels[slot as usize];
+    assert_eq!((d.status, d.winner), (DUEL_RESOLVED, WINNER_VOID_PRICE));
+    assert_eq!(er_arena(&w.svm).committed, STAKE);
+    let p = er_player(&w.svm, &user);
+    assert_eq!((p.owed, p.active_slot), (STAKE, NO_DUEL));
+    assert!(
+        w.svm
+            .get_account_for(TransactionTarget::Ephemeral, &as_address(d.crank))
+            .is_none_or(|a| a.data.is_empty()),
+        "no crank for a duel that never started"
+    );
+
+    send_ok(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        claim_owed_ix(&user),
+    );
+    assert_void_and_refunded(&w, slot);
+
+    // Once the oracle recovers the player can duel again at once.
+    update_feeds_on_er(&mut w.svm, &w.admin, INCIDENT_END);
+    let (_, duel, _) = start(&mut w, [DIRECTION_LONG; 3], STAKE);
+    assert_eq!(duel.status, DUEL_RUNNING);
+    assert_eq!(duel.start_price, INCIDENT_END);
 }
 
 #[test]

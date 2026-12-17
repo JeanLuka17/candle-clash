@@ -15,7 +15,7 @@ después de que el usuario la probara en la PC con la extensión. Especificació
 | Qué | Valor |
 |---|---|
 | Program id | `3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6` (keypair `~/keys/candle-clash-cusdc/program.json`; `scripts/deploy-devnet.sh` la usa) |
-| ProgramData | `FRKogoWZi7jXqEC6m3frCCoKALFMETNCpNm7VdFzMRpf`, 490 632 bytes desde el upgrade de la etapa 2b (slot 533 541 913) |
+| ProgramData | `FRKogoWZi7jXqEC6m3frCCoKALFMETNCpNm7VdFzMRpf`, 504 808 bytes desde el upgrade del 17 dic (slot 534 082 553) |
 | IDL on-chain | `AVCwQY16RE2hn1s6mtZYRTKyp7ZkzkqHiNE6fgrAo87f` |
 | Arena PDA | `CevjSWqib4ksPMA2kjWcVnsN8dYtKZPU96uDVCoqwk9C`, delegada |
 | Mint cUSDC | `7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr` (6 decimales, keypair `~/keys/cusdc-mint.json`, metadata `4PXbhu8R…`) |
@@ -489,6 +489,18 @@ Solo frontend, el programa no cambia. Sin librerías nuevas (`lucide-react` ya e
 - Probado con Chromium headless a 375 px (normal y movimiento reducido) con componentes reales y datos
   falsos: sin errores de consola.
 - El usuario la probó en PC y celular (animaciones fluidas, sonidos OK) y se fusionó en `main`.
+
+### Rediseño de steve-ricapa y reservas de reembolsos (17 dic) — en producción
+- Commit `6762db8` (steve-ricapa): rediseño de la app, replay sin wallet y reservas en el programa
+  (`Arena.committed` ahora incluye `Player.owed` y los sobres pendientes; ver `programs/candle-clash/UPGRADE.md`).
+  Vercel lo bloqueó porque el autor no es miembro; se publicó con el commit vacío `c37ef64`.
+- Orden "app primero": la app nueva se probó en devnet con el programa anterior (smoke OK) y luego se hizo el
+  upgrade de `3G3C…` (slot 534 082 553, 504 808 bytes, 0,0391 SOL) e IDL on-chain (~0,0008 SOL).
+- Sin migración manual: antes del upgrade no había deudas, sobres pendientes ni duelos activos. Cada Player se
+  marca solo (bit 63 de `pack_request_id`) en su primer sobre o duelo. **No volver al binario anterior** sin reconciliar.
+- Smoke tras el upgrade con un Player delegado antes (`CaTN…`): sobre, duelo, crank, venta y retiro OK; `committed` volvió a 0.
+- `47HQ…`: airdrop de 1 SOL; gasto total 0,0768 SOL (incluye 0,037 al jugador del smoke); quedan 3,3369 SOL.
+- El smoke falla con `FaucetCooldown` si se repite con el mismo jugador antes de 10 min.
 
 ## Lecciones de devnet
 

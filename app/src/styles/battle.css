@@ -319,6 +319,7 @@
   text-transform: uppercase;
   color: var(--outcome);
 }
+.battle-result.is-anomaly h2 { font-size: clamp(15px, 1.9cqw, 22px); line-height: 1.25; text-transform: none; }
 .battle-result strong { font: 800 clamp(16px, 2cqw, 24px)/1 var(--hud); }
 .battle-result span { color: var(--copy); }
 

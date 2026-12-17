@@ -5,8 +5,16 @@ import { FEEDS, powerBps } from "./config";
 import { numLocale } from "./i18n";
 import { ARENA, type Card, type Duel, type Pick } from "./game";
 
-/** Real exponents from pyth_lazer_list.json (the account stores +8, which is wrong). */
+/** Real exponents from pyth_lazer_list.json (the account's own field is not reliable). */
 export const EXPONENTS = [-8, -8, -8, -10, -10];
+/** Plausible raw prices [min, max]; mirrors PRICE_BANDS in oracle.rs. */
+const PRICE_BANDS = [
+  [600_000_000n, 59_900_000_000n],
+  [500_000_000_000n, 49_900_000_000_000n],
+  [15_000_000_000n, 1_490_000_000_000n],
+  [2_000n, 199_000n],
+  [4_000n, 399_000n],
+];
 export const MAX_QUOTE_AGE_S = 10;
 
 /**
@@ -28,7 +36,8 @@ export async function fetchPrices(): Promise<{ prices: bigint[]; publishTime: nu
   const feeds = infos.map((i, k) => {
     if (!i) throw new Error(`feed ${k} not found on the ER`);
     const feed = decodeFeed(i.data);
-    if (feed.price <= 0n || Math.abs(Date.now() / 1000 - feed.publishTime) > MAX_QUOTE_AGE_S)
+    const [min, max] = PRICE_BANDS[k];
+    if (feed.price < min || feed.price > max || Math.abs(Date.now() / 1000 - feed.publishTime) > MAX_QUOTE_AGE_S)
       throw new Error(`feed ${k} is stale or invalid`);
     return feed;
   });

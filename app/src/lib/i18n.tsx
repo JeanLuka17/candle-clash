@@ -262,6 +262,7 @@ const en = {
   "winner.1": "You won",
   "winner.2": "The bot won",
   "winner.3": "Void (refund)",
+  "winner.4": "Duel voided: abnormal oracle price, stake refunded",
 };
 
 export type Key = keyof typeof en;
@@ -525,6 +526,7 @@ const es: Record<Key, string> = {
   "winner.1": "Ganaste",
   "winner.2": "Ganó el bot",
   "winner.3": "Anulado (reembolso)",
+  "winner.4": "Duelo anulado: precio anómalo del oracle, apuesta devuelta",
 };
 
 const DICTS: Record<Lang, Record<Key, string>> = { en, es };
@@ -576,4 +578,4 @@ export function tr(key: Key, vars: Record<string, ReactNode> = {}): ReactNode {
 }
 
 export const rarityName = (r: number) => (r >= 0 && r <= 3 ? t(`rarity.${r}` as Key) : "?");
-export const winnerText = (w: number) => (w >= 0 && w <= 3 ? t(`winner.${w}` as Key) : "?");
+export const winnerText = (w: number) => (w >= 0 && w <= 4 ? t(`winner.${w}` as Key) : "?");

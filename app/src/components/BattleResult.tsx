@@ -1,12 +1,15 @@
 import { RotateCcw, Swords } from "lucide-react";
 import { explorerTx } from "../lib/chain";
-import { ASSETS, DIRECTION_LONG, fmtPower, fmtUsdc } from "../lib/config";
+import { ASSETS, DIRECTION_LONG, fmtPower, fmtUsdc, isVoid, WINNER_VOID_PRICE } from "../lib/config";
 import type { Duel } from "../lib/game";
 import { numLocale, t, tr, winnerText } from "../lib/i18n";
 import { fmtMove, fmtPrice, fmtPts, type CardLine } from "../lib/prices";
 
 function explain({ winner, score_a: a, score_b: b }: Duel) {
   const es = numLocale() === "es";
+  if (winner === WINNER_VOID_PRICE) return es
+    ? "Un precio salió de su rango o se movió más de 5 %. El duelo no cuenta en tu récord."
+    : "A price left its normal range or moved more than 5%. The duel does not count in your record.";
   if (winner === 3) return es
     ? "Tu apuesta es reembolsable. Si queda saldo pendiente, reclámalo en caja."
     : "Your stake is refundable. Claim any outstanding balance at the cashier.";
@@ -26,7 +29,7 @@ export function BattleResult({ duel }: { duel: Duel }) {
   const loss = duel.winner === 2;
   const label = loss ? (es ? "Ganó NEXUS" : "NEXUS won") : winnerText(duel.winner);
   return (
-    <div className={`battle-result ${win ? "is-win" : loss ? "is-loss" : ""}`} role="status">
+    <div className={`battle-result ${win ? "is-win" : loss ? "is-loss" : duel.winner === WINNER_VOID_PRICE ? "is-anomaly" : ""}`} role="status">
       <h2>{label}</h2>
       <strong>
         {win ? "+" : loss ? "−" : "±"}{fmtUsdc(win || loss ? duel.stake : 0n)} {t("live.chips")}
@@ -89,7 +92,7 @@ export function BattleSummary({ duel, me, bot, replay, matches, missing, sig, bu
   const estimated = !sig && !replay;
   return (
     <div className="battle-summary">
-      {duel.winner !== 3 && (
+      {!isVoid(duel.winner) && (
         <>
           {me && bot && (
             <>

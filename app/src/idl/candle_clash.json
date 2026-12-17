@@ -12,7 +12,9 @@
       "docs": [
         "ER, VRF callback (authenticated by `#[vrf_callback]`). Builds the bot",
         "deck from the randomness, reads start prices NOW (the duel starts here)",
-        "and creates the Hydra crank that settles it after `duration_s`."
+        "and creates the Hydra crank that settles it after `duration_s`.",
+        "If a start price is out of its band the duel is voided instead and the",
+        "stake is credited to `Player.owed`, as `expire_duel` does."
       ],
       "discriminator": [
         198,
@@ -88,6 +90,33 @@
         {
           "name": "hydra_program",
           "address": "eHyd5BU8QffvHi4GnXwxrK4WpS7pM2x9UGKHBWii7mf"
+        },
+        {
+          "name": "player",
+          "docs": [
+            "Checked against DuelSlot.player_a; credited if the duel is voided."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player.authority",
+                "account": "Player"
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -2709,7 +2738,7 @@
           {
             "name": "winner",
             "docs": [
-              "0 tie, 1 player A, 2 player B / bot, 3 void. Valid when status == RESOLVED."
+              "0 tie, 1 player A, 2 player B / bot, 3 void, 4 void (bad price). Valid when status == RESOLVED."
             ],
             "type": "u8"
           },

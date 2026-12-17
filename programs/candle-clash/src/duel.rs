@@ -3,6 +3,7 @@
 use anchor_lang::prelude::*;
 
 use crate::error::ErrorCode;
+use crate::oracle;
 use crate::state::*;
 
 const BPS: i128 = 10_000;
@@ -116,7 +117,8 @@ pub fn pack_cards(randomness: &[u8; 32]) -> [Card; PACK_SIZE] {
 
 /// Settles a RUNNING duel at `now` (shared by the crank and manual paths).
 /// Before the end: error. Within the grace window: score with `end_prices()`.
-/// After it: void, the stake refunded and no stats.
+/// After it, or if the prices cannot be trusted (`oracle::can_score`): void,
+/// the stake refunded and no stats.
 /// Releases the duel's commitment on the vault and returns what the vault
 /// must pay the player (2 × stake on a win, the stake on a tie or void).
 pub fn resolve(
@@ -144,9 +146,17 @@ pub fn resolve(
         (0, 0, WINNER_VOID, None)
     } else {
         let end = end_prices()?;
-        let a = deck_score(&duel.cards_a, &duel.deck_a, &duel.start_price, &end)?;
-        let b = deck_score(&duel.cards_b, &duel.deck_b, &duel.start_price, &end)?;
-        (a, b, winner(a, b), Some(end))
+        if oracle::can_score(&duel.start_price, &end) {
+            let a = deck_score(&duel.cards_a, &duel.deck_a, &duel.start_price, &end)?;
+            let b = deck_score(&duel.cards_b, &duel.deck_b, &duel.start_price, &end)?;
+            (a, b, winner(a, b), Some(end))
+        } else {
+            msg!(
+                "duel void: abnormal oracle price, start {:?}",
+                duel.start_price
+            );
+            (0, 0, WINNER_VOID_PRICE, Some(end))
+        }
     };
 
     let pot = duel.stake.checked_mul(2).ok_or(ErrorCode::MathOverflow)?;
@@ -168,7 +178,7 @@ pub fn resolve(
         }
         _ => {}
     }
-    if result != WINNER_VOID {
+    if !matches!(result, WINNER_VOID | WINNER_VOID_PRICE) {
         player.duels_played = player
             .duels_played
             .checked_add(1)

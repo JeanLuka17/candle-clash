@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import {
-  DUEL_PENDING_VRF, DUEL_RESOLVED, DUEL_RUNNING, SETTLE_GRACE_S, STALE_DUEL_S, VRF_TIMEOUT_S,
+  DUEL_PENDING_VRF, DUEL_RESOLVED, DUEL_RUNNING, isVoid, SETTLE_GRACE_S, STALE_DUEL_S, VRF_TIMEOUT_S,
 } from "../lib/config";
 import { confetti, shake, sfx } from "../lib/fx";
 import { numLocale, t } from "../lib/i18n";
@@ -80,7 +80,7 @@ function LiveSession(props: Props) {
   }, [active, end]);
 
   useEffect(() => {
-    if (!resolved || duel.winner === 3) return;
+    if (!resolved || isVoid(duel.winner)) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     async function lookup(attempt: number) {
@@ -130,7 +130,7 @@ function Battle({ data, final, ...props }: Props & { data: BattleReplay; final?:
   const { duel, now, replay, busy, onDone } = props;
   const pending = duel.status === DUEL_PENDING_VRF;
   const resolved = duel.status === DUEL_RESOLVED;
-  const voided = resolved && duel.winner === 3;
+  const voided = resolved && isVoid(duel.winner);
   const left = Math.ceil(duel.start_ts + duel.duration_s - now);
   const settling = duel.status === DUEL_RUNNING && left <= 0;
   const delayed = !replay && duel.status === DUEL_RUNNING && left > 0 &&

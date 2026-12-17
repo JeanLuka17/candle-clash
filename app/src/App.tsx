@@ -22,6 +22,7 @@ import {
   NO_DUEL,
   SELL_PRICE_BY_RARITY,
   VRF_TIMEOUT_S,
+  WINNER_VOID_PRICE,
   fmtUsdc,
 } from "./lib/config";
 import { getLang, numLocale, rarityName, setLang, t, type Lang } from "./lib/i18n";
@@ -455,6 +456,17 @@ function Game({wallet, phantom, setWallet}: {
       await Promise.all([refreshEr(), refreshFunds()]);
     });
 
+  // A duel voided at the start (abnormal price) leaves the stake in Player.owed:
+  // bring it back once, without a click. The cashier button stays as a fallback.
+  const refundTried = useRef<bigint | null>(null);
+  const refundId = tracked?.duel.status === DUEL_RESOLVED && tracked.duel.winner === WINNER_VOID_PRICE
+    && (player?.owed ?? 0n) > 0n ? tracked.duel.request_id : null;
+  useEffect(() => {
+    if (refundId === null || !ready || busy !== null || refundTried.current === refundId) return;
+    refundTried.current = refundId;
+    doClaimOwed();
+  }, [refundId, ready, busy]);
+
   const doExpire = () =>
     run("expire", async () => {
       if (!wallet || !session || !tracked) return;
@@ -494,13 +506,22 @@ function Game({wallet, phantom, setWallet}: {
   const doStartDuel = (picks: Pick[], stake: bigint) =>
     run("duel", async () => {
       if (!wallet || !session || !player) return;
+      const lastRequest = (arena?.duels ?? []).reduce(
+        (max, d) => (d.player_a.equals(wallet) && d.request_id > max ? d.request_id : max), 0n);
       const sent = await startDuel(wallet, session, picks, stake);
       addLog(sent.label, sent, "ok");
       // Once the initial request is visible, the regular ER poll follows
       // the callback. Leave the action lock free for a possible refund.
       await waitFor(t("wait.botVrf"), VRF_TIMEOUT_S, async () => {
         const state = await refreshEr();
-        if (!state?.p || state.p.active_slot === NO_DUEL) return null;
+        if (!state?.p) return null;
+        if (state.p.active_slot === NO_DUEL) {
+          // Voided in the callback (abnormal price) before any poll saw it pending.
+          const slot = state.a.duels.findIndex((d) => d.player_a.equals(wallet) && d.request_id > lastRequest);
+          if (slot < 0 || state.a.duels[slot].status !== DUEL_RESOLVED) return null;
+          setTracked({ slot, duel: state.a.duels[slot] });
+          return true;
+        }
         const duel = state.a.duels[state.p.active_slot];
         if (!duel?.player_a.equals(wallet)) throw new Error(t("err.duelNotRegistered"));
         return true;
