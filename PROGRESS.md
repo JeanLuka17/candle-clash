@@ -15,7 +15,7 @@ después de que el usuario la probara en la PC con la extensión. Especificació
 | Qué | Valor |
 |---|---|
 | Program id | `3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6` (keypair `~/keys/candle-clash-cusdc/program.json`; `scripts/deploy-devnet.sh` la usa) |
-| ProgramData | `FRKogoWZi7jXqEC6m3frCCoKALFMETNCpNm7VdFzMRpf`, 504 808 bytes desde el upgrade del 17 dic (slot 534 082 553) |
+| ProgramData | `FRKogoWZi7jXqEC6m3frCCoKALFMETNCpNm7VdFzMRpf`, 511 544 bytes desde el upgrade del 17 dic (slot 534 089 250) |
 | IDL on-chain | `AVCwQY16RE2hn1s6mtZYRTKyp7ZkzkqHiNE6fgrAo87f` |
 | Arena PDA | `CevjSWqib4ksPMA2kjWcVnsN8dYtKZPU96uDVCoqwk9C`, delegada |
 | Mint cUSDC | `7ieX6FcZux8ZH3YaqwvEzr325etxCHQHbPq8M93FMFLr` (6 decimales, keypair `~/keys/cusdc-mint.json`, metadata `4PXbhu8R…`) |
@@ -43,7 +43,7 @@ Detalle en la sección "Mejora 1" más abajo.
 | Router | `https://devnet-router.magicblock.app/` (`getDelegationStatus`) |
 
 Feeds del Pricing Oracle (solo en el ER), en orden de asset id, con el exponente
-tomado de `pyth_lazer_list.json` (el de la cuenta dice +8 y está mal):
+tomado de `pyth_lazer_list.json` (el campo de la cuenta no es fiable: cambió el 17 dic):
 
 | id | Activo | Lazer id | Cuenta | Exp. |
 |---|---|---|---|---|
@@ -502,7 +502,7 @@ Solo frontend, el programa no cambia. Sin librerías nuevas (`lucide-react` ya e
 - `47HQ…`: airdrop de 1 SOL; gasto total 0,0768 SOL (incluye 0,037 al jugador del smoke); quedan 3,3369 SOL.
 - El smoke falla con `FaucetCooldown` si se repite con el mismo jugador antes de 10 min.
 
-### Rama `feature/clash-arcade` (17 dic) — local, sin desplegar
+### Rama `feature/clash-arcade` (17 dic) — sin desplegar
 
 - **Aprender jugando**: tres capítulos sin Phantom. Cartas y predicciones con revancha de 15 s,
   11 ejercicios de habilidades a tu ritmo y una partida principiante con pausas opcionales.
@@ -525,6 +525,23 @@ Solo frontend, el programa no cambia. Sin librerías nuevas (`lucide-react` ya e
   de otra predicción, tarjeta para compartir y revancha con revisión del mazo.
 - Datos: `analysis/data/er_samples.csv` → `app/scripts/arcade-prices.mjs` → `app/src/data/arcade.json`.
   Comprobación sin red: `node app/scripts/check-arcade.mjs`.
+
+### Precio anómalo del oracle (17 dic) — corregido y desplegado (`fca2aef`)
+- Duelo 19: BONK pasó de `191` a `19129` (100x). Pyth firmó bien (19117 × 10⁻¹⁰); fue el programa oracle de
+  MagicBlock (`PriCems…`), actualizado a las 13:44:20 y 14:06:13 UTC. El ER cargó la 2ª versión a las 14:07:35, en
+  pleno duelo. PEPE también saltó. El ganador no cambiaba (28,67 contra un máximo de 23,91). Afectados: duelos 17, 18 y 19.
+- `oracle.rs`: `PRICE_BANDS` (por activo, ~1/10 a 10x) y `MAX_MOVE_PCT` = 5, sobre los 5 feeds. Al iniciar: el callback
+  del VRF (ahora recibe también el Player) anula y acredita `Player.owed`; la app lo cobra sola. Al liquidar: anula y
+  paga la apuesta. Resultado nuevo `WINNER_VOID_PRICE` = 4. Si un activo sale de verdad de su banda hay que
+  ampliar la banda con un upgrade; mientras tanto se anulan todos los duelos.
+- Upgrade en el slot 534 089 250 (0,0199 SOL) e IDL (0,0007 SOL). Smoke completo OK. Quedan 3,3163 SOL en `47HQ…`.
+- El ER puede tardar más de un minuto en cargar un upgrade: comprobar el tamaño del programa en el ER antes del smoke.
+
+### Revisión de documentación (17 dic)
+- README: "Try it" por PC y celular, incidente del oracle, créditos. PITCH_FACTS: latencias, CU y costos medidos de
+  nuevo con `3G3C…` (jugador nuevo `5ce6mfmZ…`, con airdrop; la wallet `47HQ…` no gastó nada).
+- Producción probada con Chromium headless a 1280 y 375 px, navegador en español y una Phantom simulada: abre en
+  inglés, y "How to play" / "Cómo jugar" recorre los 5 pasos en la portada y dentro del juego.
 
 ## Lecciones de devnet
 
@@ -550,6 +567,8 @@ Solo frontend, el programa no cambia. Sin librerías nuevas (`lucide-react` ya e
 
 ## Pendientes
 
+- **Confirmar con steve-ricapa la herramienta del arte.** El README dice "GPT 6.3 Astra Max" como *to be confirmed*
+  (sección Credits). Preguntarle también por los 3 fondos (`city`, `arena`, `vault`), que no tienen fuente en `art-src/`.
 - Si se recarga la página a mitad de duelo, el mini-gráfico empieza en la recarga (no hay historial on-chain).
 - Revocar la sesión on-chain (`revoke_session_v2`) desde la UI; hoy "olvidar sesión" solo la borra del navegador.
 - Bundle de 578 KB (Anchor completo por `BorshCoder`): code-split si molesta.

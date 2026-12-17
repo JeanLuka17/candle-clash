@@ -1,69 +1,85 @@
 # Candle Clash — datos para el pitch
 
-Solo datos medidos o comprobables, con su fuente. No es un guion. Fechas: 15 dic 2026, devnet.
-**Programa principal: `3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6`** (cUSDC, el que usa la app en
-https://candle-clash-two.vercel.app). Las secciones Velocidad, Costo, Cómputo y Uso real se midieron con
-la **versión anterior con fichas**, programa `5jyXbPZm6ZMt4uz3zPBCRGPUE1N5h6KNs8bFKU274UNC` (misma lógica
-de duelo, oracle, VRF y crank); los datos propios de cUSDC están en su sección.
-"Medido desde la máquina de desarrollo" = una sola ubicación de red; las latencias de RPC
-dependen de dónde esté quien juega.
+Solo datos medidos o comprobables, con su fuente. No es un guion.
+**Programa: `3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6`** en devnet, el que usa
+https://candle-clash-two.vercel.app.
+
+**Medido el 17 dic 2026 con el programa actual** (upgrade del slot 534 089 250, 14:25 UTC), salvo donde se
+indica otra fecha. Muestra: los 4 duelos jugados desde entonces (20 a 23) y un recorrido completo con un
+jugador nuevo, `5ce6mfmZ…` (`app/scripts/smoke-devnet.mjs`). Es una muestra pequeña: los rangos son mínimo y
+máximo vistos, no garantías. Las latencias de cliente salen de una sola ubicación de red.
 
 Explorer del ER: `https://explorer.solana.com/tx/<firma>?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F`.
 Explorer de base: `https://explorer.solana.com/tx/<firma>?cluster=devnet`.
 
-## Velocidad (versión con fichas, `5jyX…`)
+## Velocidad
 
 | Dato | Valor | Fuente / cómo verificarlo |
 |---|---|---|
-| Ritmo del Ephemeral Rollup | **100 slots/s (10 ms por slot)** | `getSlot` del ER cada 20 s: 100,0 slots/s (15 dic). Base devnet: 4,16 slots/s (~240 ms) |
-| Callback VRF on-chain (duelo) | **3 a 19 slots del ER después de la solicitud (~30–190 ms)** | 11 duelos en la Arena: slot de `StartDuelVsBot` vs slot de `BotDeckCallback`. Ej.: `2ZRAzHej…` → `4C6cK4L5…` (18 slots) |
-| Callback VRF visto por el cliente | 1,4–1,9 s (sobre y duelo) | Smoke tests del Día 4 (PROGRESS.md). Incluye confirmación y sondeo cada 500 ms del cliente |
-| Liquidación automática | **0 s después del final** (blockTime del settle = callback + 60 s en los 7 duelos con log de precios finales) | Transacciones `CrankSettleDuel` de la Arena, p. ej. `9yPxSf37…`. El crank corre cada 20 slots desde 2 s antes del final: a lo sumo ~200 ms de espera |
-| Lectura de los 5 precios del oracle | **mediana 320 ms, p95 322 ms, 0 fallos en 30 lecturas** (1 por segundo, una sola llamada `getMultipleAccountsInfo`) | Medido desde la máquina de desarrollo (15 dic). Día 5: 59 lecturas en 60 s, 0 fallos |
-| Frescura del precio en el ER | edad mediana 0,74 s, p95 1,16 s (`publish_time` vs reloj local) | Misma medición; depende de la sincronización del reloj local |
-| Jugador disponible en el ER tras delegar | 1,3–2 s | Smoke tests Día 4a y 4 (PROGRESS.md) |
-| Airdrop de 1 SOL de devnet desde la app | 1,5–2,7 s | 3 pruebas con wallets nuevas contra `rpc.magicblock.app/devnet` (15 dic) |
-| Firmas de wallet para jugar | **1** (crear jugador + delegar + session key de 24 h en una transacción); 0 por sobre o duelo | `5M12cfEu…` en base: `InitPlayer, DelegatePlayer, CreateSessionV2` |
+| Ritmo del Ephemeral Rollup | **~99 slots/s (~10 ms por slot)** | `getSlot` durante 30 s: 98,8. Base devnet: 4,15 slots/s (~240 ms) |
+| Callback VRF on-chain (duelo) | **19 a 27 slots del ER tras la solicitud (~190–270 ms)** | 4 duelos. Ej.: `5QcJPgFz…` → `3We9WrTU…` (26 slots) |
+| Callback VRF visto por el cliente | 1,5 s (sobre), 1,6 s (duelo) | 2 smoke tests; incluye confirmación y sondeo cada 500 ms |
+| Liquidación automática | **0 s después del final** | 23 de 23 duelos de `3G3C`: blockTime del settle = inicio + 60 s. Ej.: `3rsxmegD…` |
+| Lectura de los 5 precios del oracle | **mediana 317 ms, p95 318 ms, 0 fallos en 30 lecturas** | 1 por segundo, una sola llamada `getMultipleAccountsInfo` |
+| Frescura del precio en el ER | edad mediana 0,76 s, p95 0,77 s | `publish_time` contra el reloj local, misma medición |
+| Depósito wallet → mesa | saldo en el ER **4,2–4,8 s** después de enviar | 2 smoke tests. Ej.: `uySJHs9t…` |
+| Retiro mesa → wallet | **2,9–4,1 s** desde que se envía el retiro de base | 2 smoke tests. Ej.: `5qD6Pt7m…`. No incluye `cash_out` en el ER ni el tiempo de firmar |
+| Airdrop de 1 SOL de devnet | 2,1 s | 1 prueba. El 15 dic: 1,5–2,7 s en 3 pruebas |
 
-## Costo (versión con fichas, `5jyX…`)
+## Costo
 
 | Dato | Valor | Fuente |
 |---|---|---|
-| Costo de entrar (un jugador nuevo) | **0,009562 SOL** en total | Δ del pagador en `5M12cfEu…` y `3TnA48bb…` (idénticos) |
-| … de eso, recarga de la session key | 0,005 SOL (queda en la key; al renovar la sesión vuelve a la wallet) | `SESSION_TOPUP_LAMPORTS`; renovación verificada el Día 4 |
-| … renta + fees | ~0,0046 SOL: Player ~0,0007, registros de delegación ~0,0031, token de sesión ~0,0007, fees 22 060 lamports | Transacciones separadas del smoke test (`InitPlayer` 0,000705, `DelegatePlayer` 0,003148, `CreateSessionV2` 0,005714 con la recarga) |
-| Costo por sobre o por duelo para el jugador | **0 SOL** (fee 0 en el ER; Δ del pagador 0 en todas las transacciones medidas) | 386 `CrankSettleDuel`, 5 `StartDuelVsBot`, 2 `OpenPack` de la última muestra del ER |
-| Costo por duelo para el operador | ~15 600 lamports de renta del crank Hydra, retenidos en la Arena (recuperables con una instrucción `close` que falta escribir) | PROGRESS.md, Día 3 |
-| Programa desplegado | 388 237 bytes de ProgramData, renta 1,00004 SOL en devnet | Cuenta `9McLGJBd…` |
-| Upgrades del Día 6c, 6d y 7b | 0,0042, 0,00197 y 0,016462 SOL (7b: +5 632 bytes de programa) | PROGRESS.md |
+| Entrar (jugador nuevo, con 100 cUSDC en la mesa) | **0,0183 SOL** en total | Δ del pagador en las 4 transacciones de abajo |
+| … crear jugador | 0,00071 SOL | `3NJ5zDLy…` |
+| … delegarlo al ER | 0,00315 SOL | `4RcktVWV…` |
+| … session key de 24 h | 0,00571 SOL, de los que 0,005 quedan en la key y vuelven al renovar | `zzhe4YH5…` |
+| … faucet + cuenta de juego + depósito | 0,00877 SOL | `uySJHs9t…` |
+| Sobre, duelo, venta de carta y `cash_out` | **0 SOL** | fee 0 y Δ 0 del pagador en todas las transacciones del ER medidas |
+| Primer retiro | 0,0069 SOL (0,0039 abrir su cuenta en el ER, una sola vez + 0,0030 retirar) | `3nPYTH3R…`, `5qD6Pt7m…` |
+| Retiros siguientes | 0,0030 SOL | `5qD6Pt7m…` |
+| Recorrido completo: entrar, sobre, duelo, venta y retiro | **0,0252 SOL** | saldo de `5ce6mfmZ…`: 1 → 0,9748 SOL |
+| Por duelo, para el operador | 19 872 lamports de renta del crank, retenidos en la Arena (recuperables; falta la instrucción) | Δ de la Arena en `3We9WrTU…` |
+| Programa desplegado | 511 544 bytes, renta 1,3177 SOL (recuperable si se cierra) | `solana program show 3G3C…` |
+| Último upgrade | 0,0199 SOL + 0,0007 del IDL | PROGRESS.md, 17 dic |
 
-## Cómputo (CU por transacción, ER; versión con fichas, `5jyX…`)
+## Cómputo (CU por transacción completa)
 
 | Instrucción | CU | Muestra |
 |---|---|---|
-| `open_pack` | 33 678–33 680 | 2 |
-| `sell_card` | 12 049 | 1 (devnet, 15 dic, `3stMtcb8…`) |
-| `open_pack_callback` (VRF, 3 cartas) | 35 249–51 138 | 2 |
-| `start_duel_vs_bot` | 57 353–69 128 | 11 |
-| `bot_deck_callback` (VRF + precios de inicio + crear crank) | 67 690–86 339 | 11 |
-| `crank_settle_duel` que liquida (precios finales, puntaje, pago) | 45 025–45 129 | 7 |
-| `crank_settle_duel` sin nada que hacer (ejecución antes del final) | 31 508 | 386 |
-| Onboarding en base (`init_player` + `delegate_player` + sesión) | 88 791–90 291 | 2 |
+| `open_pack` | 74 379–81 903 | 2 |
+| `open_pack_callback` (VRF, 3 cartas) | 56 190–63 960 | 2 |
+| `start_duel_vs_bot` | 73 996–85 997 | 4 |
+| `bot_deck_callback` (VRF + precios de inicio + crear crank) | 92 856–112 318 | 4 |
+| `crank_settle_duel` que liquida (precios finales, puntaje, pago) | 66 630–69 680 | 4 |
+| `crank_settle_duel` sin nada que hacer | 50 307–55 003 | 296 |
+| `sell_card` | 39 691–44 188 | 2 |
+| `cash_out` | 19 570–27 061 | 2 |
+| Entrar, en base: crear / delegar / sesión / faucet + depósito | 9 856 / 55 679 / 14 553 / 164 972 | 1 |
+| Retirar, en base: abrir cuenta / retirar | 40 301 / 86 940 | 1 |
 
-Todas muy por debajo del límite de 200 000 CU por instrucción. Fuente: `computeUnitsConsumed` de
-las transacciones de la Arena y del programa en el ER (15 dic).
+Todas por debajo de 200 000 CU. Los callbacks incluyen el programa VRF que los invoca.
+Fuente: `computeUnitsConsumed` de cada transacción.
 
-## Uso real en devnet (versión con fichas, `5jyX…`)
+## Uso real en devnet
 
-- **11 duelos contra el bot** jugados en devnet (request ids 1–11). Los 7 últimos (5–11) tienen el
-  settle del crank con el log de precios finales; los 4 primeros son anteriores a ese log (Días 3–4).
-- 853 transacciones en la Arena en el ER; 5 fallidas, **ninguna de un jugador ni de Candle Clash**: son
-  reenvíos duplicados del oráculo VRF (`vrfkfM4u…`, que paga el fee) del mismo callback que ya había
-  entrado en ese slot o en el anterior (mismos datos y cuentas, p. ej. `4Koz3JX3…` OK y `4GpNfNEc…`
-  duplicado). El programa VRF los rechaza (`0x1`) antes de invocar a Candle Clash, así que el estado no cambia.
-- Puntaje recalculado por la UI con los precios finales del log = puntaje on-chain en todos los
-  duelos verificados (Días 5, 6c, 6d). Ej. 6d: −3,85 / +3,47 pts, settle `45v8SkU3…`.
-- Un movimiento de SOL de +0,0045 % (0,45 bps) sumó +0,64 pts en ese duelo; con bps enteros habría sido 0.
+- **23 duelos contra el bot** en `3G3C` (ids 1–23, 15–17 dic) y 7 jugadores, incluidas nuestras cuentas de prueba.
+  La versión anterior con fichas (`5jyX…`) tuvo otros 11.
+- Desde el último upgrade, 316 transacciones en la Arena y 2 fallidas, **ninguna de un jugador ni de Candle
+  Clash**: son reenvíos del oráculo VRF que su propio programa rechaza (`0x1`) antes de invocarnos.
+
+## Incidente del oracle (17 dic) y bandas de precio
+
+- MagicBlock actualizó su programa oracle en devnet a las 13:44:20 y 14:06:13 UTC. En el ER, BONK y PEPE llegaron
+  **100 veces más pequeños** (vistos desde las 13:55) hasta que cargó la segunda versión, a las 14:07:35.
+- El cambio cayó en pleno duelo 19: BONK pasó de `191` a `19129` (+9915 %). Pyth había firmado el valor correcto
+  (19117 × 10⁻¹⁰). Inicio `3eVZRzNZ…`, liquidación `5ERd6rt7…`.
+- El pago fue correcto: con la escala buena ganaba el mismo lado (28,67 puntos contra 23,91 como máximo del bot).
+  Los duelos 17 y 18, de prueba, también usaron precios mal escalados.
+- Arreglo en producción el mismo día: **banda de precio por activo** (~1/10 a 10 veces el precio) y **movimiento máximo
+  de 5 %** por duelo. Fuera de eso el duelo se anula y se devuelve la apuesta.
+- Máximo movimiento en 60 s de nuestras muestras del ER: 0,42 %. 8 tests nuevos, con los precios reales del incidente.
+- La anulación está probada en tests, todavía no ha ocurrido en devnet.
 
 ## Balance por volatilidad (`analysis/REPORT.md`)
 
@@ -78,40 +94,35 @@ las transacciones de la Arena y del programa en el ER (15 dic).
 - Precisión en centésimas de bps: cartas con 0 de daño 7–15 % → 0–4 %; empates 3,9–4,8 % → 1,3 %
   (piso estructural: mismos 3 activos y direcciones, 1/10 × 1/8 ≈ 1,25 %).
 
-## Calidad
+## Seguridad de los cUSDC
 
-- **41 tests de integración** (MagicSVM: base + ER en proceso con los programas reales de oracle,
-  VRF, Hydra, session keys y eSPL) + **9 unitarios**. Todos pasan (`yarn test`, `cargo test --lib`, 16 dic).
-- Cubren: callbacks VRF falsos o tardíos, crank no autenticado, session keys vencidas o de otra
-  wallet, feeds equivocados o viejos (> 10 s), duelos anulados con reembolso, empates, movimientos < 1 bps,
-  venta de cartas (precio por rareza, bloqueada en duelo y con menos de 4 cartas, reventa de un sobre < su precio),
-  cuenta de juego cUSDC (nadie más la mueve, el retiro va solo a la wallet del dueño).
-- Build de producción del frontend: 104,6 KB app + 141,6 KB React + 384 KB Solana/Anchor
-  (gzip 31,6 / 45,4 / 110,1 KB, 16 dic; UI en inglés y español). Sin secretos en el bundle (solo URLs públicas de RPC).
-
-## cUSDC: valor real (programa principal `3G3C…` en devnet, 15–16 dic)
-
-Diseño actual (plan B): el saldo en la mesa está en una **cuenta de juego**, el ATA de cUSDC de la PDA
-`[b"game", wallet]`; solo el programa la mueve. La wallet nunca aprueba a ninguna clave.
+El saldo en la mesa está en una **cuenta de juego**, el ATA de cUSDC de la PDA `[b"game", wallet]`; solo el
+programa la mueve. La wallet nunca aprueba a ninguna clave.
 
 | Dato | Valor | Fuente |
 |---|---|---|
-| Entrar con 100 cUSDC en la mesa | **1 ventana de Phantom**, 2 transacciones de base (jugador + sesión; faucet + cuenta de juego + depósito) | Probado por el usuario con Phantom real en el preview: sin aviso de bloqueo |
-| Approve / Revoke / SetAuthority que firma la wallet | **0** en todo el flujo (entrar, depositar, retirar) | `node app/scripts/check-wallet-txs.mjs --simulate`: 29 combinaciones estáticas + 4 simuladas en devnet, sin instrucciones internas de approve y la cuenta de la wallet sin delegado |
-| Transacciones del ER que firma la wallet | **0** (todo lo del ER lo firma la session key) | idem |
-| Depósito wallet → mesa | saldo en el ER **4,2 s** después de enviar | smoke `GUr2mwcy…` |
-| Retiro mesa → wallet (1 ventana de Phantom) | **5,6–7,5 s** desde la firma hasta verlo en la wallet | prueba con el código de la app: `cash_out` `vCJFpAYP…` + retiro `5vWHyaxg…`; recuperación `27twHZzC…` |
-| Retiro con Phantom real | **195 cUSDC** de la mesa llegaron a la wallet, sin aviso de bloqueo | Prueba del usuario en el preview (16 dic) |
-| Qué puede hacer una session key filtrada | jugar y retirar **solo a la wallet del dueño**; no puede mover la cuenta de juego con un transfer SPL ni pagar a otra cuenta | tests `no_key_has_token_authority_over_the_game_account`, `a_session_key_cashes_out_only_to_the_wallet`, `nobody_else_can_cash_out_a_players_table` |
-| CU en el ER (fee 0) | `open_pack` 44 394 · `start_duel_vs_bot` 73 835 · settle del crank 66 382 · `sell_card` 35 187 · `cash_out` 15 061 · callback del mazo del bot 85 640 | smoke `3Jp1kjiz…`, `kcmM4pdH…`, `v48uHzmT…`, `4BSmfUEK…`, `vCJFpAYP…` |
-| Costo en SOL del jugador | entrada ~0,02 SOL (jugador 0,0007 + delegación 0,0031 + sesión 0,0057 + faucet y depósito ~0,010\*); primer retiro +0,0039 (abrir su cuenta en el ER); cada retiro 0,0030; **0 por sobre, duelo o venta** | Δ del pagador en devnet. \*Depósito medido 0,008011 sin la cuenta de juego + 0,00204 de renta de esa cuenta |
-| Tests | 41 MagicSVM + 9 unitarios | `yarn test` |
-| Liquidez inicial | vault 10 000 cUSDC (cubre 50 duelos simultáneos de 100 cUSDC), faucet 30 000 cUSDC (100 wallets × 3) | `setup-arena.mjs` |
-| Despliegue del programa cUSDC | 490 632 bytes; renta ~1,26 SOL (recuperable si se cierra) | `solana program show 3G3C…` |
+| Ventanas de Phantom | **1** para entrar (3 transacciones de base) si las tres simulan bien de antemano; **0** por sobre, duelo o venta | Entrada probada por el usuario con Phantom real (15–16 dic) |
+| Approve / Revoke / SetAuthority que firma la wallet | **0** en todo el flujo | `node app/scripts/check-wallet-txs.mjs --simulate` (17 dic): 70 combinaciones estáticas + 6 simuladas en devnet |
+| Transacciones del ER que firma la wallet | **0** (las firma la session key) | idem |
+| Retiro con Phantom real | 195 cUSDC de la mesa llegaron a la wallet | Prueba del usuario (16 dic) |
+| Qué puede hacer una session key filtrada | jugar y retirar **solo a la wallet del dueño** | tests `no_key_has_token_authority_over_the_game_account`, `a_session_key_cashes_out_only_to_the_wallet`, `nobody_else_can_cash_out_a_players_table` |
+| Reservas del vault | cubren 2 × apuesta por duelo, reembolsos sin cobrar y sobres pendientes | `Arena.committed`; en 0 tras el último smoke |
+| Liquidez | vault ~10 200 cUSDC (cubre 50 duelos de 100 cUSDC a la vez), faucet cargado con 30 000 (100 wallets × 3) | 17 dic |
 
 Historia (por si preguntan): la primera versión daba a la session key un SPL `Approve` de ≤ 100
 cUSDC. Phantom bloqueó la entrada ("Estás autorizando a este sitio web a retirar fondos de tu cuenta
 en el futuro"), así que se cambió a la cuenta de juego en PDA.
+
+## Calidad
+
+- **51 tests de integración** (MagicSVM: base + ER en proceso con los programas reales de oracle, VRF, Hydra,
+  session keys y eSPL) + **12 unitarios**. Todos pasan (`yarn test`, `cargo test --lib`, 17 dic).
+- Cubren: precios anómalos del oracle, callbacks VRF falsos o tardíos, crank no autenticado, session keys vencidas o
+  de otra wallet, feeds equivocados o viejos (> 10 s), duelos anulados con reembolso, empates, movimientos < 1 bps,
+  venta de cartas y cuenta de juego cUSDC.
+- Tutorial e idioma probados en producción con Chromium (17 dic), a 1280 y 375 px: abre en inglés aunque el
+  navegador esté en español, los 5 pasos funcionan con y sin wallet, sin errores de consola.
+- JavaScript de producción: 190,8 KB app + 141,6 KB React + 391,9 KB Solana/Anchor (gzip 60,4 / 45,4 / 112,8 KB).
 
 ## Integraciones de MagicBlock usadas
 
@@ -133,8 +144,9 @@ Ephemeral Rollup (Player y Arena delegados), Pricing Oracle en el ER (5 feeds Py
 
 ## Límites conocidos (por si preguntan)
 
-- El crank usa ~77 transacciones por duelo (solo una liquida); ajustable con `CRANK_ITERATIONS`.
+- El crank usa ~75 transacciones por duelo (solo una liquida); ajustable con `CRANK_ITERATIONS`.
 - 8 slots de duelo en la Arena: máximo 8 duelos simultáneos.
 - El Player no se commitea de vuelta a base todavía (`commit_player` pendiente).
-- Solo duelos contra el bot; PvP y ranking son la siguiente fase.
+- Solo duelos contra el bot; PvP es la siguiente fase.
+- Si un activo sale de verdad de su banda de precio, se anulan todos los duelos hasta ampliar la banda con un upgrade.
 - Phantom no le dice a la app en qué red está: la app detecta el problema por el saldo de devnet.

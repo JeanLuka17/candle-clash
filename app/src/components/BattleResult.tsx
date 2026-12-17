@@ -1,10 +1,11 @@
-import { RotateCcw, Swords } from "lucide-react";
+import { Coins, RotateCcw, ShieldCheck, Swords, Trophy } from "lucide-react";
 import type { ReactNode } from "react";
 import { explorerTx } from "../lib/chain";
 import { ASSETS, DIRECTION_LONG, fmtPower, fmtUsdc, isVoid, WINNER_VOID_PRICE } from "../lib/config";
 import type { Duel, Pick } from "../lib/game";
 import { numLocale, t, tr, winnerText } from "../lib/i18n";
 import { fmtMove, fmtPrice, fmtPts, type CardLine } from "../lib/prices";
+import "../styles/battle-finale.css";
 
 function explain({ winner, score_a: a, score_b: b, stake }: Duel, neutral: boolean) {
   const es = numLocale() === "es";
@@ -33,13 +34,34 @@ export function BattleResult({ duel, player, rival, watch, demo }: { duel: Duel;
   const loss = duel.winner === 2;
   const victor = loss ? rival : player;
   const label = loss || (watch && win) ? (es ? `Ganó ${victor}` : `${victor} won`) : winnerText(duel.winner);
+  const staked = duel.stake > 0n;
+  const voided = isVoid(duel.winner);
+  const prize = win ? duel.stake * 2n : loss ? 0n : duel.stake;
+  const net = prize - duel.stake;
+  const gap = duel.score_a - duel.score_b;
+  const amount = (value: bigint) => `${fmtUsdc(value)} ${t("live.chips")}`;
+  const metric = staked ? amount(prize) : `${fmtPts(gap < 0n ? -gap : gap)} pts`;
+  const caption = !staked ? (es ? "Margen final" : "Final margin")
+    : voided ? (es ? "Apuesta reembolsable" : "Refundable stake")
+    : loss ? (es ? "Premio" : "Payout")
+    : win ? (es ? "Premio total" : "Total payout")
+    : (es ? "Apuesta devuelta" : "Stake returned");
+  const Icon = win ? Trophy : voided ? ShieldCheck : staked ? Coins : Swords;
   return (
-    <div className={`battle-result ${win ? "is-win" : loss ? "is-loss" : duel.winner === WINNER_VOID_PRICE ? "is-anomaly" : ""}`} role="status">
-      <h2>{label}</h2>
-      {duel.stake > 0n && <strong>
-        {demo && "Demo · "}
-        {win ? "+" : loss ? "−" : "±"}{fmtUsdc(win || loss ? duel.stake : 0n)} {t("live.chips")}
-      </strong>}
+    <div className={`battle-result battle-finale ${win ? "is-win" : loss ? "is-loss" : duel.winner === WINNER_VOID_PRICE ? "is-anomaly" : ""}`} role="status">
+      <div className="finale-emblem" aria-hidden="true"><Icon size={26} /></div>
+      <div className="finale-heading">
+        <small>{demo ? "Demo" : staked ? (es ? "Fichas de prueba · Devnet" : "Test tokens · Devnet")
+          : (es ? "Sin apuesta" : "No stakes")}</small>
+        <h2>{label}</h2>
+      </div>
+      {(!voided || staked) && <div className="finale-metric">
+        <small>{caption}</small>
+        <strong>{metric}</strong>
+        {staked && (win || loss) && <small>
+          {es ? "Balance neto" : "Net result"} · {net < 0n ? "−" : "+"}{amount(net < 0n ? -net : net)}
+        </small>}
+      </div>}
       <span>{explain(duel, !!watch || rival !== "NEXUS")}</span>
     </div>
   );

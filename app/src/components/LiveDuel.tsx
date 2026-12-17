@@ -267,7 +267,8 @@ function Battle({ data, final, ...props }: Props & { data: BattleReplay; final?:
         <ArenaEffects active={active} paused={practice?.paused || replay?.paused} left={left} remaining={remaining} lead={a > b ? 1 : a < b ? -1 : 0}
           boss={mode==="boss"} outcome={valid && duel.winner ? duel.winner===1 ? "win" : "lose" : undefined}
           perfect={!!(verified && me?.lines.every(line => line.damage > 0n))} comeback={comeback} done={valid} watch={watch}/>
-        {resolved && !lesson && <BattleResult duel={duel} player={player} rival={rival} watch={watch} demo={!!replay && !practice}/>}
+        {resolved && !lesson && (!shot || danger) && (!verified || finished) &&
+          <BattleResult key={id} duel={duel} player={player} rival={rival} watch={watch} demo={!!replay && !practice}/>}
         {!watch && !replay && (pending || settling) && <PendingControls {...props} />}
         {report && <RecordMatch duel={duel} lines={verified ? me?.lines : undefined} id={id} mode={mode}
             initial={practice?.initial} moves={practice?.moves} challengeDay={practice?.challengeDay} comeback={comeback} sig={sig}
