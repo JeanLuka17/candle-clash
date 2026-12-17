@@ -300,9 +300,14 @@ body:has(.tour) .cc-hud__drawer { display: grid; }
   font-size: 0.7rem;
   border-radius: 6px;
   color: var(--cc-copy);
+  /* Text and background swap at once: a crossfade would pass through low contrast. */
+  transition: transform 160ms;
 }
 .cc-direction button + button { --dir: #ff809a; }
-.cc-direction button:enabled:hover { color: var(--dir); }
+/* Never on the pressed button: its background is --dir too, and touch keeps :hover after a tap. */
+@media (hover: hover) {
+  .cc-direction button:enabled:not([aria-pressed="true"]):hover { color: var(--dir); }
+}
 .cc-direction button[aria-pressed="true"] {
   background: var(--dir);
   color: #070e21;
