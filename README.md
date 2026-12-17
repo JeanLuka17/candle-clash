@@ -10,49 +10,52 @@ Everything is paid in **cUSDC**, a devnet test SPL token: you put value on the t
 payouts and card sales move it instantly inside the Ephemeral Rollup (MagicBlock's Ephemeral SPL
 Token), and you can cash it out to your wallet at any time.
 
-> The game runs on program `3G3C…` (devnet). An earlier version with off-chain-value chips instead of
-> cUSDC lives on as program `5jyX…`; it is still deployed but no longer used by the app.
+> Program: [`3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6`](https://explorer.solana.com/address/3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6?cluster=devnet)
+> on Solana **devnet**. All addresses are under [Deployment](#deployment-devnet).
 
-Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**. Runs on **devnet**.
+Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**.
 
 ## Try it
 
-**Live demo: <https://candle-clash-two.vercel.app>**
+**Live demo: <https://candle-clash-two.vercel.app>** (free, devnet only, no real money)
 
 ![Candle Clash — Helion, Aurum and Etherion above the market](docs/home.webp)
 
 [Duel preview](docs/arena.webp) · [Mobile preview](docs/mobile.webp)
 
-**No wallet?** Choose **Watch demo** for a 15-second replay. It uses fixed decks, the game's integer
-scoring and 60 seconds of recorded oracle data at 4× speed (`analysis/data/er_samples.csv`, rows
-1281–1341). The replay never signs transactions, awards tokens or changes the ranking. On the home
-screen, Market Pulse labels its historical fallback when fresh MagicBlock quotes are unavailable.
+### No wallet: 15 seconds
 
-For a live match, choose **Play now**. Setup takes about 2 minutes, all free, on devnet:
+Choose **Watch demo**. It replays 60 seconds of recorded oracle data at 4× speed
+(`analysis/data/er_samples.csv`, rows 1281–1341) with fixed decks and the game's integer scoring. It
+never signs transactions, awards tokens or changes the ranking.
 
-1. **Switch Phantom to devnet: Settings → Developer Settings → Testnet Mode → Solana Devnet**, both in
-   the desktop extension and in the mobile app. This step matters: a wallet left on mainnet cannot
-   simulate devnet transactions, and Phantom then blocks them as "This dApp could be malicious".
-   On a phone, open the site inside the Phantom app (the site shows an **"Open in Phantom"** button
-   that does it). Phantom may also show a yellow "new domain" notice; that one is only informative.
-2. **Connect.** If the wallet has no devnet SOL, the app says so and offers a **"Get 1 devnet SOL"**
-   button (a one-click airdrop, ~2 s), with [faucet.solana.com](https://faucet.solana.com) as a
-   fallback. Entering costs about 0.02 devnet SOL.
-3. **Sign and enter.** Review the base-layer transactions in Phantom. This creates your
-   player (3 cards), delegates it to the Ephemeral Rollup, authorizes a 24 h session key, claims
-   **100 test cUSDC** from the in-app faucet and deposits them into your **game account** on the
-   table. You never approve any key to spend your tokens. No more Phantom popups while playing.
-4. **Collection → Open pack** (10 cUSDC): three cards dealt by VRF.
-5. **Duel → pick 3 cards, LONG or SHORT each → Start battle.** Watch the 60 s live; the crank settles it
-   on its own and the final table shows start and end price, move and damage of every card.
-6. **Funds → Cash out** brings the table balance back to your wallet: ~5–8 s.
+### With Phantom: about 2 minutes
+
+**First, switch Phantom to devnet: Settings → Developer Settings → Testnet Mode → Solana Devnet.**
+The desktop extension and the phone app each have their own setting. A wallet left on mainnet cannot
+simulate devnet transactions, so Phantom blocks them as "This dApp could be malicious".
+
+| On a computer | On a phone |
+|---|---|
+| 1. Install the [Phantom extension](https://phantom.app/download) and switch it to devnet. | 1. Install the Phantom app and switch it to devnet. |
+| 2. Open the [live demo](https://candle-clash-two.vercel.app) and choose **Play now → Connect Phantom**. | 2. Open the site **inside the Phantom app**: use its built-in browser, or choose **Play now → Open in Phantom** from your usual browser. |
+
+Phantom may show a yellow "new domain" notice; it is only informative. Then, on both:
+
+1. **Get devnet SOL.** Entering costs about 0.02. If the wallet has none, the app offers
+   **"Get 1 devnet SOL"** (one click, ~2 s); [faucet.solana.com](https://faucet.solana.com) is the fallback.
+2. **Sign and enter.** This creates your player with 3 cards, authorizes a 24 h session key, claims
+   **100 test cUSDC** and puts them on the table. You never approve any key to spend your tokens, and
+   there are no more popups while you play.
+3. **Collection → Open pack** (10 cUSDC): three cards dealt by VRF.
+4. **Duel:** pick 3 cards, call each LONG or SHORT and start. After 60 s the crank settles it on its own
+   and the final table shows every card's prices, move and damage.
+5. **Cash out** brings the table balance back to your wallet in a few seconds.
    **Get 100 test cUSDC** tops up again: 3 claims per wallet, 10 minutes apart.
-7. **Ranking:** every player of the program by wins, losses, ties and win rate, your row highlighted.
-   It reads the Player accounts straight from the chain (ER, plus base for the full list), no indexer.
 
-The top bar switches EN / ES, music and sound effects. The UI respects reduced motion. The original
-character illustrations live in `art-src/`; the app ships local WebP artwork, fonts and sounds.
-See `app/public/audio/LICENSE.txt`, `app/public/fx/LICENSE.txt` and `app/public/licenses/` for credits.
+**How to play** in the top bar opens a 5-step tour at any time. The app opens in English; the same bar
+switches to Spanish, music and sound effects. **Ranking** lists every player by wins, read straight from
+the chain with no indexer.
 
 ## The problem
 
@@ -75,17 +78,16 @@ and no wallet popup per click. On plain L1 that is too slow, too costly and too 
 | Feature | What Candle Clash uses it for |
 |---|---|
 | **Ephemeral Rollup** (devnet-as, ~10 ms slots, no fees) | The Player and the shared Arena are delegated to the ER. Packs, duels, scoring and settlement all run there in real time. |
-| **Pricing Oracle on the ER** | Pyth Lazer feeds for 5 assets, updated inside the ER. The program reads start prices when a duel starts and end prices when it settles, checking the feed address, owner, feed id and freshness (≤ 10 s). The UI polls the same accounts every second for the live chart. |
+| **Pricing Oracle on the ER** | Pyth Lazer feeds for 5 assets, updated inside the ER. The program reads start prices when a duel starts and end prices when it settles, checking the feed address, owner, feed id, freshness (≤ 10 s) and a plausible price range ([why](#when-the-oracle-is-wrong)). The UI polls the same accounts every second for the live chart. |
 | **VRF** | Pack contents (3 cards, rarity 70 / 22 / 7 / 1 %) and the bot's deck come from verifiable randomness, delivered by a callback bound to a request id. A late or repeated callback fails, and a missing one can be refunded after 30 s. |
 | **Hydra crank** | When a duel starts, the program creates a crank that settles it right after the 60 s, with the Arena as sponsor. Nobody has to send a settle transaction; on devnet it settled 0 s after the duel ended. |
-| **Ephemeral SPL Token** | The player's cUSDC and the table vault are delegated token accounts: the ER projects them as normal SPL accounts, so the program moves stakes and payouts with plain SPL Token CPIs in real time. Deposit and cash out use the eSPL shuttle (~2 s each way on devnet). |
+| **Ephemeral SPL Token** | The player's cUSDC and the table vault are delegated token accounts: the ER projects them as normal SPL accounts, so the program moves stakes and payouts with plain SPL Token CPIs in real time. Deposit and cash out use the eSPL shuttle (3–5 s each way on devnet). |
 | **Session keys** (`SessionTokenV2`) | During setup the player authorizes a 24 h session key. Packs, duels, sales and the cash out's ER step are then signed by the session key: no wallet popups while playing. The session key holds **no token authority**: the player's cUSDC sits in a game account owned by a program PDA, so the key can only act through the program's rules, and cash out can only pay the wallet's own account. |
 
 ## How to play
 
-1. Open the app and connect **Phantom** (enable Testnet mode → Solana Devnet). You need about
-   0.02 devnet SOL: the app airdrops 1 SOL with one click, or use [faucet.solana.com](https://faucet.solana.com).
-2. **Sign once.** You get 3 common starter cards (SOL, BTC, ETH) and 100 test cUSDC on the table.
+1. Switch Phantom to devnet and connect (see [Try it](#try-it)).
+2. **Sign and enter.** You get 3 common starter cards (SOL, BTC, ETH) and 100 test cUSDC on the table.
 3. **Collection → Open pack (10 cUSDC).** Three cards are dealt and flipped. A card's power depends on
    its asset and rarity (see below).
    The collection holds 16 cards. **Sell cards** burns a card for cUSDC by rarity (common 1, rare 3,
@@ -163,7 +165,7 @@ flowchart LR
         CR[Hydra crank]
     end
 
-    UI -- "1 signature: init_player + delegate_player + create_session" --> Phantom
+    UI -- "entry: player + delegation, session key, faucet + deposit" --> Phantom
     Phantom --> PRG
     PRG --> PB & TOK
     PB -- delegate --> DLP
@@ -201,8 +203,7 @@ flowchart LR
   Neither the wallet nor the session key has any SPL authority over it.
 - Table vault: the token account of the `[b"table_vault"]` PDA, the bot's bankroll plus the stakes in
   play. Only the program can pay out of it (PDA signature); every duel start checks that the vault
-  covers the promised payouts and refunds. Existing deployments need the
-  [refund reserve migration](programs/candle-clash/UPGRADE.md) before reopening play.
+  covers the promised payouts and refunds ([how the reserves work](programs/candle-clash/UPGRADE.md), in Spanish).
 - Faucet: the token account of the `[b"faucet"]` PDA, and a `FaucetClaim` (`[b"faucet_claim", wallet]`)
   per wallet with its claim count and last claim time.
 
@@ -221,9 +222,8 @@ flowchart LR
    arrives, `cancel_pending_duel` refunds after 30 s. A duel nobody settled within 5 minutes can be
    voided by anyone with `expire_duel`, which frees the slot and credits the stake to `owed`
    (`claim_owed` pays it), so a player whose game account left the ER cannot lock a slot.
-5. Abnormal prices: each asset has a plausible price band, and no asset may move more than 5 % in a
-   duel. If a start price is out of band the duel is voided in the callback (stake credited to `owed`,
-   claimed by the app); if an end price or a move is, the settle voids it and refunds the stake.
+5. Abnormal prices void the duel and refund the stake, at the start or at the settle. See
+   [When the oracle is wrong](#when-the-oracle-is-wrong).
 
 **Instructions**
 
@@ -250,6 +250,30 @@ account to the ER copy of the wallet's own token account (the program fixes that
 wallet then signs the eSPL withdraw on base. If that withdraw fails, the cUSDC wait on the wallet's
 ER copy: the app shows them as "on their way" and the next cash out brings them back.
 
+## When the oracle is wrong
+
+On 17 December 2026 the devnet oracle program was upgraded twice, and for a while the BONK and PEPE
+feeds on the ER held raw prices 100× too small, although Pyth had signed the right BONK price. The
+second version reached the ER 12 seconds before one of our duels settled. BONK went from a raw `191`
+([start](https://explorer.solana.com/tx/3eVZRzNZs5AHZQFKVZBKLc8XBanC8HFVHqKwMmVUgy1v4zUEX5atMV77aW4CD1q17px7U6mSpQcW2aCYax2kYgmi?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), 14:06:47 UTC) to `19129`
+([settle](https://explorer.solana.com/tx/5ERd6rt7vMKMvoy14DDGX6Xhi7fYnJwfcy6rJ29BcGYJ5Coi8CwMi8CzBcBT1saFdjPGsUfhnQgWyj9bQphXXxsg?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F), 14:07:47 UTC), a "+9915 %" move that the program scored.
+With consistent prices the same side would have won, so the payout was right, but only by luck.
+
+The program checked the feed's address, owner, id and age, not whether the price made sense. Now it
+fails closed (`oracle.rs`):
+
+- **Price bands.** Each asset has a plausible range, roughly a tenth to ten times its price that day.
+  A price whose scale shifts by 100× always leaves its band.
+- **Move limit.** No asset may move more than 5 % during a duel. The largest 60 s move in our recorded
+  ER samples is 0.42 %.
+- **Void and refund.** At the settle the stake is paid back directly. At the start the duel never runs:
+  the stake is credited to `Player.owed` and the app claims it. A voided duel does not count in the
+  record, and the app says why.
+
+All five feeds must pass, even those not in either deck. The cost of failing closed: if an asset really
+trades outside its band, every duel is voided until the band is widened with a program upgrade.
+The tests replay the incident with its real on-chain prices.
+
 ## Deployment (devnet)
 
 | | Address |
@@ -269,7 +293,7 @@ ER copy: the app shows them as "on their way" and the next cash out brings them 
 
 ER transactions are shown by the explorer with a custom cluster URL (the app's activity panel links
 each one). Example settle by the Hydra crank:
-[`pQh5b4Pz…`](https://explorer.solana.com/tx/pQh5b4PzaeWSe53dS6DkzKWZ93fRXBHjww3YupjhtDSMtL5mzweqhyw9rqGzbNEotGrVG78aUdRW7JsV9RkvqZ9?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F).
+[`3rsxmegD…`](https://explorer.solana.com/tx/3rsxmegDueXdFGiMx4XHc7L6MQMkP3mFPVnSMUaRBmNVyBy5vLUqZwQ3uiRLVnv5sMcNAiJ3nm3EaAU39LPwkau2?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F).
 
 ## Run it locally
 
@@ -293,8 +317,8 @@ same `dist/` locally.
 ```sh
 # Program
 yarn build          # IDL + SBPF v3 .so (scripts/build-sbf.sh)
-yarn test           # 41 MagicSVM integration tests (base + ER, VRF, Hydra, session keys, cUSDC)
-cargo test --lib --manifest-path programs/candle-clash/Cargo.toml   # 9 unit tests
+yarn test           # 51 MagicSVM integration tests (base + ER, VRF, Hydra, session keys, cUSDC)
+cargo test --lib --manifest-path programs/candle-clash/Cargo.toml   # 12 unit tests
 
 # Deploy the cUSDC program and set up the Arena, faucet and table vault (asks before sending)
 bash scripts/deploy-devnet.sh
@@ -311,7 +335,7 @@ node spikes/cusdc/check-espl.mjs
 ```
 
 The MagicSVM suite runs the base layer and the ER in-process with the real oracle, VRF, Hydra and
-session-keys programs. It covers scoring, payouts and ties, the settle window and void duels, spoofed
+session-keys programs. It covers scoring, payouts and ties, the settle window, void duels and abnormal oracle prices, spoofed
 and late VRF callbacks, crank authentication, pack odds and limits, selling cards, session tokens that are
 expired, belong to another wallet, or are missing, and the cUSDC rules: stake limits, vault coverage,
 the game account (no key can move it with a raw SPL transfer, nobody can spend another player's),
@@ -326,11 +350,13 @@ tests-magicsvm-rs/       MagicSVM integration tests
 app/                     Vite + React frontend (src/lib: transactions, session keys, prices)
 app/scripts/             devnet smoke test, arena setup, wallet-transaction guard, leaderboard check
 scripts/                 SBPF v3 build and devnet deploy
+analysis/                volatility study and recorded oracle samples
+art-src/                 SVG sources of the six characters
 ```
 
 ## Status and roadmap
 
-Working on devnet: onboarding with one signature, packs with VRF, duels vs the bot with live prices,
+Working on devnet: onboarding in one step, packs with VRF, duels vs the bot with live prices,
 automatic settlement by the crank, the live duel screen, cash out and a leaderboard.
 
 Next:
@@ -340,6 +366,17 @@ Next:
 - PvP duels. cUSDC won per player on the leaderboard (needs a counter in the Player account).
 - A real stablecoin instead of the test token on mainnet, with the same flow.
 - Close exhausted crank accounts to recover their rent.
+
+## Credits
+
+- **Visual redesign** (screens, cards, characters, animations and the wallet-free replay) and the
+  vault's refund reserves: **Steve Ricapa** ([@steve-ricapa](https://github.com/steve-ricapa)).
+- **Illustrations:** SVG artwork generated with AI and directed by Steve Ricapa. Tool, as reported and
+  still **to be confirmed**: GPT 6.3 Astra Max. The character sources are in `art-src/`; the app ships WebP versions.
+- **Sound effects and particles:** edited from [Kenney](https://kenney.nl)'s CC0 packs
+  ([audio](app/public/audio/LICENSE.txt), [particles](app/public/fx/LICENSE.txt)). The music is
+  synthesized in the browser (`app/src/lib/fx.ts`).
+- **Fonts:** Exo 2, Oxanium and Space Grotesk ([licenses](app/public/licenses/)).
 
 ## License
 
