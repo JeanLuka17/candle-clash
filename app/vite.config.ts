@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   optimizeDeps: {
-    include: ["@coral-xyz/anchor", "@solana/web3.js", "bn.js", "buffer"],
+    include: ["@coral-xyz/anchor", "@solana/web3.js", "@noble/curves/ed25519", "bn.js", "buffer"],
   },
   define: {
     "process.env": {},

@@ -23,10 +23,12 @@ pub mod duel;
 mod error;
 pub mod oracle;
 pub mod state;
+pub mod tactical;
 
 pub use cusdc::*;
 use error::ErrorCode;
 pub use state::*;
+pub use tactical::{PracticePick, TacticalPractice, PRACTICE_SEED};
 
 // cUSDC edition: a separate program from the chips edition (5jyX…), with its own Arena.
 declare_id!("3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6");
@@ -794,6 +796,97 @@ pub mod candle_clash {
             .vault
             .pay(&ctx.accounts.game_ata, price, ctx.bumps.vault.table_vault)
     }
+
+    /// Base layer. Opt in to practice with a dedicated account funded by its owner.
+    pub fn init_tactical_practice(ctx: Context<InitTacticalPractice>) -> Result<()> {
+        ctx.accounts.practice.authority = ctx.accounts.authority.key();
+        Ok(())
+    }
+
+    /// Base layer. Optional remaining account: the ER validator to pin.
+    pub fn delegate_tactical_practice(ctx: Context<DelegateTacticalPractice>) -> Result<()> {
+        let validator = ctx.remaining_accounts.first().map(|a| a.key());
+        ctx.accounts.delegate_practice(
+            &ctx.accounts.authority,
+            &[PRACTICE_SEED, ctx.accounts.authority.key().as_ref()],
+            DelegateConfig {
+                validator,
+                ..Default::default()
+            },
+        )?;
+        Ok(())
+    }
+
+    /// ER. Practice with three distinct virtual common cards, without a stake.
+    pub fn start_tactical_practice(
+        ctx: Context<TacticalRound>,
+        round_id: u64,
+        picks: [PracticePick; DECK_SIZE],
+    ) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let prices = ctx.accounts.feeds.read_all(now)?;
+        ctx.accounts.practice.start(round_id, picks, now, prices)
+    }
+
+    /// ER. One turn and one power per practice, each targeting a deck position.
+    pub fn play_tactical_move(
+        ctx: Context<TacticalRound>,
+        round_id: u64,
+        kind: u8,
+        index: u8,
+    ) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let prices = ctx.accounts.feeds.read_all(now)?;
+        ctx.accounts
+            .practice
+            .play(round_id, kind, index, now, prices)
+    }
+
+    /// ER. Save the result in this practice PDA only.
+    pub fn finish_tactical_practice(ctx: Context<TacticalRound>, round_id: u64) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        ctx.accounts
+            .practice
+            .finish(round_id, now, || ctx.accounts.feeds.read_all(now))
+    }
+}
+
+#[derive(Accounts)]
+pub struct InitTacticalPractice<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(
+        init,
+        payer = authority,
+        space = 8 + TacticalPractice::INIT_SPACE,
+        seeds = [PRACTICE_SEED, authority.key().as_ref()],
+        bump
+    )]
+    pub practice: Account<'info, TacticalPractice>,
+    pub system_program: Program<'info, System>,
+}
+
+#[delegate]
+#[derive(Accounts)]
+pub struct DelegateTacticalPractice<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    /// CHECK: owner and canonical practice PDA bound to the signer; SDK delegates raw data.
+    #[account(mut, del, seeds = [PRACTICE_SEED, authority.key().as_ref()], bump, owner = crate::ID)]
+    pub practice: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
+pub struct TacticalRound<'info> {
+    pub authority: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [PRACTICE_SEED, authority.key().as_ref()],
+        bump,
+        has_one = authority @ ErrorCode::Unauthorized
+    )]
+    pub practice: Account<'info, TacticalPractice>,
+    pub feeds: PriceFeeds<'info>,
 }
 
 #[derive(Accounts)]

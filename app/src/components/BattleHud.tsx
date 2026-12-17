@@ -3,21 +3,27 @@ import { DUEL_PENDING_VRF, DUEL_RESOLVED, fmtUsdc, isVoid, VRF_TIMEOUT_S } from 
 import type { Duel } from "../lib/game";
 import { numLocale, t } from "../lib/i18n";
 import { fmtPts } from "../lib/prices";
+import { avatarUrl, badges, useProfile } from "./ProfileContext";
 
-type Props = { duel: Duel; left: number; now: number; a: bigint; b: bigint; replay: boolean };
+type Props = { duel: Duel; left: number; now: number; a: bigint; b: bigint; replay: boolean;
+  player: string; rival: string; watch?: boolean; pvp?: boolean; practice?: boolean; lesson?: boolean; pulse?: boolean; boss?: number };
 
-function Fighter({ rival, score, energy }: { rival?: boolean; score: bigint; energy: number }) {
+function Fighter({ rival, score, energy, name, neutral, boss }: { rival?: boolean; score: bigint; energy: number; name: string; neutral?: boolean; boss?: number }) {
   const leading = energy > 0.5;
+  const {profile} = useProfile();
+  const custom = !neutral && !rival;
   const value = fmtPts(score);
   return (
     <div className={`battle-fighter ${rival ? "battle-rival" : ""} ${leading ? "is-ahead" : ""}`}>
-      <div className="battle-portrait" aria-hidden>
-        {rival ? <img src="/art/nexus.webp" alt="" /> : <Swords strokeWidth={1.6} />}
+      <div className={`battle-portrait ${custom && profile.glow ? "halo" : ""}`} aria-hidden>
+        {rival && !neutral ? <img className={energy < .28 ? "shocked" : leading ? "smug" : "alert"} src={avatarUrl(boss ?? 5)} alt="" />
+          : custom && profile.avatar >= 0 ? <img src={avatarUrl(profile.avatar)} alt=""/> : <Swords strokeWidth={1.6} />}
       </div>
       <div className="battle-readout">
         <div className="battle-name">
-          {rival ? "NEXUS" : t("live.you")}
+          <span>{custom && profile.alias.trim() ? profile.alias : name}</span>
           {leading && <Crown size={16} fill="currentColor" aria-hidden />}
+          {custom && profile.title >= 0 && <small>{badges[profile.title]}</small>}
         </div>
         <strong className={`battle-value ${value.length > 7 ? "is-wide" : ""}`}>{value}</strong>
         <div className="battle-energy" aria-hidden><i style={{ transform: `scaleX(${energy})` }} /></div>
@@ -26,19 +32,19 @@ function Fighter({ rival, score, energy }: { rival?: boolean; score: bigint; ene
   );
 }
 
-export function BattleHud({ duel, now, left, a, b }: Props) {
+export function BattleHud({ duel, now, left, a, b, player, rival, watch, pvp, lesson, boss }: Props) {
   const pending = duel.status === DUEL_PENDING_VRF;
   const resolved = duel.status === DUEL_RESOLVED;
-  const seconds = Math.max(0, left);
+  const seconds = Math.max(0, lesson ? Math.ceil(left / 4) : left);
   const remaining = pending
     ? 1 - (now - duel.start_ts) / VRF_TIMEOUT_S
-    : resolved ? 1 : seconds / Math.max(1, duel.duration_s);
+    : resolved ? 1 : left / Math.max(1, duel.duration_s);
   // Relative advantage stays meaningful even when both decks have negative scores.
   const energy = 0.5 + 0.45 * Number(a - b) / Math.max(500, Math.abs(Number(a)) + Math.abs(Number(b)));
   const Icon = isVoid(duel.winner) ? Shield : duel.winner === 0 ? Swords : Trophy;
   return (
     <header className="battle-hud">
-      <Fighter score={a} energy={energy} />
+      <Fighter score={a} energy={energy} name={player} neutral={watch}/>
       <div className={`battle-clock ${resolved ? "is-done" : ""}`}>
         <svg viewBox="0 0 100 100" aria-hidden>
           <circle cx="50" cy="50" r="48" strokeDasharray="1 4.027" />
@@ -48,7 +54,7 @@ export function BattleHud({ duel, now, left, a, b }: Props) {
           <span role="timer" key={seconds <= 10 ? seconds : "time"}>{seconds}<small>s</small></span>
         )}
       </div>
-      <Fighter rival score={b} energy={1 - energy} />
+      <Fighter rival score={b} energy={1 - energy} name={rival} neutral={pvp} boss={boss} />
     </header>
   );
 }
@@ -76,7 +82,8 @@ export function BattleFeed(props: Props & { estimates: boolean; delayed: boolean
   const { duel, replay, left } = props;
   const es = numLocale() === "es";
   const done = duel.status === DUEL_RESOLVED;
-  const label = replay ? (es ? "Repetición" : "Replay")
+  const label = props.pulse ? "MagicBlock" : props.practice ? (es ? "Histórico" : "Historical")
+    : replay ? (es ? "Repetición" : "Replay")
     : props.delayed ? (es ? "Precios atrasados" : "Quotes delayed")
     : props.estimates ? (es ? "Cartas · estimación" : "Cards · estimated")
     : done ? "Final"
@@ -87,12 +94,12 @@ export function BattleFeed(props: Props & { estimates: boolean; delayed: boolean
   return (
     <footer className="battle-feed">
       <span className="battle-status"><i />{label}</span>
-      <span className="battle-comms">
-        <AudioLines size={18} aria-hidden /><b>NEXUS</b><span key={line}>{line}</span>
-      </span>
-      <span className="battle-stake">
-        <Coins size={15} aria-hidden />{es ? "Apuesta" : "Stake"} <b>{fmtUsdc(duel.stake)} {t("live.chips")}</b>
-      </span>
+      {!props.watch && !props.pvp && <span className="battle-comms">
+        <AudioLines size={18} aria-hidden /><b>{props.rival}</b><span key={line}>{line}</span>
+      </span>}
+      {props.practice ? <span>{es ? "Sin apuesta" : "No stakes"}</span> : <span className="battle-stake">
+        <Coins size={15} aria-hidden />{replay ? "Demo" : es ? "Apuesta" : "Stake"} <b>{fmtUsdc(duel.stake)} {t("live.chips")}</b>
+      </span>}
     </footer>
   );
 }

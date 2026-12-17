@@ -1,0 +1,82 @@
+.stage-scenery {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  background: #070b20;
+  container-type: inline-size;
+}
+
+.stage-scenery > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.stage-scenery::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 23% 48% at 24% 59%, #03081d61, transparent),
+    radial-gradient(ellipse 23% 48% at 76% 59%, #03081d61, transparent),
+    radial-gradient(ellipse 76% 88% at 50% 48%, transparent 47%, #02051ab3),
+    repeating-linear-gradient(transparent 0 3px, #04031712 3px 4px);
+}
+
+.scenery-drift {
+  animation: scenery-rise 11s linear infinite;
+}
+.stage-scenery[data-stage="0"] .scenery-drift {
+  animation-duration: .87s;
+  animation-direction: reverse;
+}
+.stage-scenery[data-stage="1"] .scenery-drift {
+  animation-duration: 4s;
+}
+.stage-scenery[data-stage="2"] .scenery-drift {
+  animation-direction: reverse;
+}
+.stage-scenery .scenery-drift:first-child {
+  animation-duration: 17s;
+  opacity: .38;
+}
+.stage-scenery[data-stage="0"] .scenery-drift:first-child {
+  animation-duration: 1.36s;
+  opacity: .23;
+}
+.scenery-hover {
+  animation: scenery-float 4s ease-in-out infinite alternate;
+}
+.scenery-rotor {
+  animation: scenery-spin 32s linear infinite;
+}
+.scenery-pulse {
+  animation: scenery-pulse 2.4s ease-in-out infinite alternate;
+}
+.stage-scenery[data-paused="true"] * {
+  animation-play-state: paused;
+}
+@container (max-width: 520px) {
+  .stage-scenery .scenery-drift:first-child {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-scenery * {
+    animation: none;
+  }
+}
+@keyframes scenery-rise {
+  to { transform: translateY(-253px); }
+}
+@keyframes scenery-spin {
+  to { transform: rotate(1turn); }
+}
+@keyframes scenery-float {
+  to { transform: translateY(-9px); }
+}
+@keyframes scenery-pulse {
+  to { opacity: .52; }
+}

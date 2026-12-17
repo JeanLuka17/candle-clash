@@ -3,6 +3,9 @@ import {
   Bot, Coins, Layers, LoaderCircle, Plus, RotateCcw, Swords, Timer, TrendingDown, TrendingUp, Trophy,
 } from "lucide-react";
 import { CardView } from "./CardView";
+import { useProfile } from "./ProfileContext";
+import { MarketIntel } from "./MarketIntel";
+import { restoreDeck, snapshotDeck, type SavedCard } from "../lib/progress";
 import {
   ASSETS,
   CUSDC,
@@ -28,13 +31,16 @@ type Props = {
   vaultFree: bigint | null;
   busy: string | null;
   onStart: (picks: Pick[], stake: bigint) => void;
+  rematch?: SavedCard[];
+  rematchStake?: bigint;
 };
 
-export function DuelBuilder({ player, table, vaultFree, busy, onStart }: Props) {
+export function DuelBuilder({ player, table, vaultFree, busy, onStart, rematch, rematchStake }: Props) {
   const es = numLocale() === "es";
   const starting = busy === "duel";
-  const [picks, setPicks] = useState<Pick[]>([]);
-  const [stakeText, setStakeText] = useState("5");
+  const { profile, update } = useProfile();
+  const [picks, setPicks] = useState<Pick[]>(() => rematch ? restoreDeck(rematch, player.cards) : []);
+  const [stakeText, setStakeText] = useState(rematchStake ? fmtUsdc(rematchStake) : "5");
   const hand = useRef<HTMLDivElement>(null);
   const deck = useRef<HTMLDivElement>(null);
   const origin = useRef<DOMRect | null>(null);
@@ -88,6 +94,8 @@ export function DuelBuilder({ player, table, vaultFree, busy, onStart }: Props) 
           ? t("duel.errReserve")
           : null;
   const ready = picks.length === DECK_SIZE && picks.every((p) => player.cards[p.card_idx]) && !stakeError;
+  const saved = snapshotDeck(picks.map(p => player.cards[p.card_idx]), picks);
+  const already = profile.decks.some(d => JSON.stringify(d) === JSON.stringify(saved));
 
   return (
     <section className="cc-lobby cc-forge" aria-labelledby="deck-title">
@@ -105,6 +113,23 @@ export function DuelBuilder({ player, table, vaultFree, busy, onStart }: Props) 
           {es ? `Elige ${DECK_SIZE} cartas.` : `Pick ${DECK_SIZE} cards.`}{" "}
           <b>{es ? "LONG si sube" : "LONG for up"}</b> · <b>{es ? "SHORT si baja" : "SHORT for down"}</b>
         </p>
+        <MarketIntel/>
+        <div className="deck-saves">
+          <button className="cc-text" disabled={starting || already || saved.length !== 3}
+            onClick={() => update(p => ({...p, decks:[saved, ...p.decks].slice(0, 3)}))}>
+            {already ? (es ? "★ Guardado" : "★ Saved") : (es ? "☆ Guardar mazo" : "☆ Save deck")}
+          </button>
+          {profile.decks.map((d,i) => {
+            const match = restoreDeck(d, player.cards);
+            return <span key={i}>
+              <button className="cc-text" disabled={starting || match.length !== 3} onClick={() => setPicks(match)}>
+                {d.map(c => ASSETS[c.asset] + (c.direction > 0 ? "↑" : "↓")).join(" ")}
+              </button>
+              <button className="cc-text" disabled={starting} aria-label={`${es ? "Borrar" : "Delete"} ${i+1}`}
+                onClick={() => update(p => ({...p, decks:p.decks.filter((_,k) => k !== i)}))}>×</button>
+            </span>;
+          })}
+        </div>
 
         <div className="cc-deck" ref={deck}>
           {Array.from({ length: DECK_SIZE }, (_, i) => {

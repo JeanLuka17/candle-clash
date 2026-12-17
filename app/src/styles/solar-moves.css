@@ -1,0 +1,459 @@
+/* A common camera: pin the eyes, let trails leave the portrait, feather into
+   the scoreboard and caption gutters. The host owns the background and clock. */
+.smv-scene {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+  color: var(--tone, var(--smv-hot));
+  user-select: none;
+  -webkit-mask-image: linear-gradient(transparent 8%, #000 17%, #000 61%, transparent 77%);
+  mask-image: linear-gradient(transparent 8%, #000 17%, #000 61%, transparent 77%);
+  animation: smv-film var(--dur) linear both;
+}
+.smv-sol { --smv-light: #fff5bc; --smv-hot: #ffad39; --smv-deep: #dc3968; }
+.smv-btc { --smv-light: #fff9cc; --smv-hot: #ffc039; --smv-deep: #b14c0a; }
+.smv-eth { --smv-light: #e1ffff; --smv-hot: #5aeaff; --smv-deep: #4940df; }
+.smv-stage {
+  display: block;
+  position: absolute;
+  top: 37%;
+  left: 50%;
+  width: min(91vw, 56vh);
+  width: min(91cqw, 56cqh);
+  height: auto;
+  aspect-ratio: 5 / 7;
+  transform: translate(-50%, -32.14%);
+  overflow: visible;
+}
+@keyframes smv-film {
+  0%, 100% { opacity: 0; }
+  8%, 91% { opacity: 1; }
+}
+
+/* Nested groups supply local pivots. cue() overrides the clock only for
+   staggered elements; the poses use percentages of the full shot. */
+.smv-stage :where([class]) {
+  animation-duration: var(--dur);
+  animation-timing-function: cubic-bezier(.25, .62, .32, 1);
+  animation-fill-mode: both;
+  transform-origin: 0 0;
+  transform-box: view-box;
+}
+.smv-slash, .smv-rain, .smv-dive, .smv-nova, .smv-rebirth,
+.smv-rush, .smv-quake, .smv-brace, .smv-leader, .smv-king,
+.smv-breath, .smv-storm, .smv-gate, .smv-slice-l, .smv-slice-r, .smv-freeze, .smv-ascend {
+  transform-origin: 300px 270px;
+}
+.smv-gleam { animation-name: smv-gleam; fill: var(--smv-light); }
+@keyframes smv-gleam {
+  0% { transform: rotate(-32deg) scale(.05); opacity: 0; }
+  38% { transform: rotate(0) scale(1); opacity: .96; }
+  100% { transform: rotate(47deg) scale(.2); opacity: 0; }
+}
+.smv-wake { animation-name: smv-wake; animation-timing-function: cubic-bezier(.12, .56, .46, .99); }
+@keyframes smv-wake {
+  0% { transform: scale(.04); opacity: 0; }
+  16% { opacity: .84; }
+  100% { transform: scale(1.13); opacity: 0; }
+}
+.smv-spark { animation-name: smv-spark; }
+@keyframes smv-spark {
+  0% { transform: translateY(12px) scale(.3); opacity: 0; }
+  14% { opacity: .97; }
+  55% { transform: translateY(-235px) scale(1); opacity: .81; }
+  100% { transform: translateY(-355px) scale(.15); opacity: 0; }
+}
+
+/* Helion · Solar Slash */
+.smv-vane { animation-name: smv-vane; }
+@keyframes smv-vane {
+  0% { transform: rotate(61deg) scale(.21, .3); opacity: 0; }
+  35% { transform: rotate(-6deg) scale(1.06, 1); opacity: 1; }
+  67% { transform: rotate(4deg) scale(.95, .96); }
+  100% { transform: rotate(-3deg) scale(1); opacity: .93; }
+}
+.smv-slash { animation-name: smv-slash; }
+@keyframes smv-slash {
+  0% { transform: translate(-74px, 61px) rotate(-15deg) scale(.7); }
+  18% { transform: translate(-36px, -19px) rotate(-9deg) scale(.94); }
+  34% { transform: translate(42px, 25px) rotate(9deg) scale(1.07); }
+  55% { transform: translate(-22px, -8px) rotate(-5deg) scale(1.14); }
+  77%, 100% { transform: translateY(-10px) scale(1.02); }
+}
+.smv-cut { animation-name: smv-cut; animation-timing-function: cubic-bezier(.22, .56, .28, 1); }
+@keyframes smv-cut {
+  0% { transform: translateX(-723px) scale(.05, .16); opacity: 0; }
+  28% { transform: translateX(-21px) scale(.92, 1.06); opacity: 1; }
+  50% { transform: translateX(70px) scale(1.18, .73); opacity: .95; }
+  100% { transform: translateX(458px) scale(1.42, .01); opacity: 0; }
+}
+
+/* Meteor Rain */
+.smv-rain { animation-name: smv-rain; }
+@keyframes smv-rain {
+  0% { transform: translateY(99px) rotate(-12deg) scale(.77); }
+  27% { transform: translateY(-66px) rotate(6deg) scale(.92); }
+  47% { transform: translateY(-22px) rotate(1deg) scale(.96); }
+  70% { transform: translateY(16px) rotate(-4deg) scale(1.06); }
+  100% { transform: translateY(-15px) scale(1); }
+}
+.smv-meteor { animation-name: smv-meteor; animation-timing-function: cubic-bezier(.46, .06, .83, .59); }
+@keyframes smv-meteor {
+  0% { transform: translateY(-1160px) scale(.54, .7); opacity: 0; }
+  26%, 85% { opacity: 1; }
+  86% { transform: translateY(0) scale(1); }
+  100% { transform: translateY(14px) scale(1.53, .12); opacity: 0; }
+}
+
+/* Phoenix Dive */
+.smv-dive { animation-name: smv-dive; }
+@keyframes smv-dive {
+  0% { transform: translate(-257px, 31px) rotate(-29deg) scale(.45); }
+  26% { transform: translate(-131px, -115px) rotate(24deg) scale(.68); animation-timing-function: cubic-bezier(.59, .02, .94, .62); }
+  50% { transform: translate(50px, 104px) rotate(13deg) scale(1.19); }
+  63% { transform: translate(29px, 50px) rotate(-3deg) scale(1.1); }
+  100% { transform: translateY(-9px) scale(.98); }
+}
+.smv-plume { animation-name: smv-plume; }
+@keyframes smv-plume {
+  0%, 20% { transform: scaleY(.03); opacity: 0; }
+  40% { transform: scaleY(1); opacity: .98; }
+  54% { opacity: .87; }
+  74%, 100% { transform: scaleY(.15); opacity: 0; }
+}
+.smv-echo { animation-name: smv-echo; }
+@keyframes smv-echo {
+  0%, 100% { opacity: 0; }
+  47% { opacity: .36; }
+}
+.smv-swoop { animation-name: smv-swoop; transform-origin: 350px 550px; }
+@keyframes smv-swoop {
+  0%, 36% { transform: rotate(49deg) scale(.54, .77); opacity: 0; }
+  52% { transform: rotate(1deg) scale(1, .94); opacity: 1; }
+  77%, 100% { transform: rotate(-18deg) scale(1.34, .48); opacity: 0; }
+}
+
+/* Supernova */
+.smv-nova { animation-name: smv-nova; }
+@keyframes smv-nova {
+  0% { transform: scale(1.16); }
+  44% { transform: translateY(35px) scale(.8); animation-timing-function: cubic-bezier(.66, .01, .4, .99); }
+  59% { transform: translateY(-19px) scale(1.21); }
+  100% { transform: scale(1.03); }
+}
+.smv-core { animation-name: smv-core; animation-timing-function: ease-in-out; }
+@keyframes smv-core {
+  0% { transform: rotate(0) scale(1.4); opacity: 0; }
+  21% { opacity: .93; }
+  44% { transform: rotate(192deg) scale(.53); opacity: 1; }
+  60%, 100% { transform: rotate(275deg) scale(2.5); opacity: 0; }
+}
+.smv-corona { animation-name: smv-corona; }
+@keyframes smv-corona {
+  0%, 44% { transform: scale(.14) rotate(-18deg); opacity: 0; }
+  57% { transform: scale(.85) rotate(-8deg); opacity: .95; }
+  100% { transform: scale(1.47) rotate(8deg); opacity: 0; }
+}
+
+/* Renacimiento */
+.smv-rebirth { animation-name: smv-rebirth; }
+@keyframes smv-rebirth {
+  0% { transform: translateY(132px) scale(.48, .22); opacity: 0; }
+  20% { transform: translateY(101px) scale(.68, .61); opacity: .67; }
+  53% { transform: translateY(-29px) scale(1.08); opacity: 1; }
+  78% { transform: translateY(7px) scale(1); }
+  100% { transform: translateY(-12px) scale(1.02); }
+}
+.smv-sun { animation-name: smv-sun; }
+@keyframes smv-sun {
+  0% { transform: translateY(292px) rotate(-54deg) scale(.26); opacity: 0; }
+  56% { transform: translateY(0) rotate(-13deg) scale(1.08); opacity: 1; }
+  100% { transform: rotate(4deg) scale(1); opacity: .9; }
+}
+.smv-ember { animation-name: smv-ember; }
+@keyframes smv-ember {
+  0% { transform: translateY(32px) scale(.24); opacity: 0; }
+  33% { transform: translateY(-42px) scale(1); opacity: .97; }
+  100% { transform: translate(173px, -502px) rotate(34deg) scale(.19, .6); opacity: 0; }
+}
+
+/* Aurum · Golden Rush */
+.smv-rush { animation-name: smv-rush; }
+@keyframes smv-rush {
+  0% { transform: translateY(-33px) scale(.3); }
+  22% { transform: translateY(31px) scale(.77); animation-timing-function: ease-in; }
+  44% { transform: translateY(67px) scale(1.04); }
+  55% { transform: translateY(-10px) scale(1.36); }
+  81% { transform: translateY(9px) scale(1.06); }
+  100% { transform: scale(1.1); }
+}
+.smv-glare { animation-name: smv-glare; }
+@keyframes smv-glare {
+  0%, 15% { transform: scaleX(.01); opacity: 0; }
+  37% { transform: scaleX(1); opacity: .88; }
+  59%, 100% { transform: scaleX(1.54); opacity: 0; }
+}
+.smv-speed { animation-name: smv-speed; animation-timing-function: ease-in; }
+@keyframes smv-speed {
+  0% { transform: translateY(0) scale(.19); opacity: 0; }
+  46% { opacity: 1; }
+  100% { transform: translateY(-981px) scale(1.56); opacity: 0; }
+}
+.smv-tusk { animation-name: smv-tusk; }
+@keyframes smv-tusk {
+  0%, 25% { transform: translateY(57px) scale(.39); opacity: 0; }
+  44% { transform: translateY(86px) scale(.91); opacity: .97; }
+  71%, 100% { transform: translateY(-115px) scale(2.37); opacity: 0; }
+}
+
+/* Earthquake */
+.smv-quake { animation-name: smv-quake; }
+@keyframes smv-quake {
+  0% { transform: translateY(44px) scale(.86); }
+  22% { transform: translateY(-103px) scale(.87, .94); animation-timing-function: ease-in; }
+  35% { transform: translateY(86px) scale(1.17, .92); }
+  41% { transform: translate(-11px, 30px) scale(1.08); }
+  47% { transform: translate(8px, 51px) scale(1.12, 1.01); }
+  55% { transform: translate(-5px, 27px) scale(1.08); }
+  63% { transform: translate(3px, 33px) scale(1.06); }
+  100% { transform: translateY(-4px) scale(1); }
+}
+.smv-fault { animation-name: smv-fault; stroke-dasharray: 1; }
+@keyframes smv-fault {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  10% { opacity: 1; }
+  51%, 74% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+.smv-rock { animation-name: smv-rock; }
+@keyframes smv-rock {
+  0% { transform: translateY(0) rotate(-22deg) scale(.32); opacity: 0; }
+  16% { opacity: 1; }
+  44% { transform: translateY(-177px) rotate(59deg) scale(1); animation-timing-function: ease-in; }
+  100% { transform: translateY(58px) rotate(149deg) scale(.78); opacity: 0; }
+}
+
+/* Iron Horns */
+.smv-brace { animation-name: smv-brace; }
+@keyframes smv-brace {
+  0% { transform: translateY(39px) scale(1.12); }
+  26% { transform: translateY(-20px) scale(.91); }
+  47% { transform: translateY(45px) scale(.84, .8); }
+  60% { transform: translateY(12px) scale(.96); }
+  100% { transform: translateY(6px) scale(.91); }
+}
+.smv-temper { animation-name: smv-temper; stroke-dasharray: 1; }
+@keyframes smv-temper {
+  0% { stroke-dashoffset: 1; }
+  27%, 58% { stroke-dashoffset: 0; opacity: .89; }
+  84%, 100% { stroke-dashoffset: -1; opacity: 0; }
+}
+.smv-guard { animation-name: smv-guard; transform-origin: 0 329px; }
+@keyframes smv-guard {
+  0%, 13% { transform: translateX(448px) scaleX(.15); opacity: 0; }
+  32% { transform: translateX(65px) scaleX(.85); opacity: .84; animation-timing-function: ease-in; }
+  43% { transform: scale(1.06); opacity: 1; }
+  52% { transform: scale(.91); }
+  66%, 85% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+.smv-deflect { animation-name: smv-deflect; }
+@keyframes smv-deflect {
+  0%, 43% { transform: translateX(-85px); opacity: 0; }
+  53% { opacity: .9; }
+  83%, 100% { transform: translateX(355px); opacity: 0; }
+}
+
+/* Bull Market */
+.smv-herd { animation-name: smv-herd; animation-timing-function: ease-in-out; }
+@keyframes smv-herd {
+  0% { transform: translate(4px, -20px) scale(.2); opacity: 0; }
+  24% { transform: translate(297px, 24px) scale(.44); opacity: .72; }
+  42% { transform: translate(439px, -69px) scale(.63); opacity: .98; }
+  64% { transform: translate(571px, 0) scale(.8); opacity: .88; }
+  83% { transform: translate(738px, -69px) scale(.93); opacity: .81; }
+  100% { transform: translate(1022px, 55px) scale(1.17); opacity: 0; }
+}
+.smv-leader { animation-name: smv-leader; animation-timing-function: ease-in-out; }
+@keyframes smv-leader {
+  0% { transform: translateY(-36px) scale(.58); }
+  20% { transform: translateY(25px) scale(.74, .69); }
+  31% { transform: translateY(-38px) scale(.76); }
+  40% { transform: translateY(37px) scale(.89, .79); }
+  51% { transform: translateY(-29px) scale(.92); }
+  59% { transform: translateY(47px) scale(1.05, .93); }
+  76% { transform: translateY(-13px) scale(1.13); }
+  100% { transform: translateY(14px) scale(1.08); }
+}
+
+/* Golden King */
+.smv-king { animation-name: smv-king; }
+@keyframes smv-king {
+  0% { transform: translateY(82px) scale(.69); }
+  22% { transform: translateY(17px) scale(.85); }
+  44% { transform: translateY(82px) scale(.9, .86); }
+  69%, 100% { transform: translateY(56px) scale(.94); }
+}
+.smv-crown { animation-name: smv-crown; transform-origin: 300px 195px; }
+@keyframes smv-crown {
+  0%, 11% { transform: translateY(-162px) scale(.54); opacity: 0; }
+  37% { opacity: 1; }
+  45% { transform: translateY(31px) scale(.97); }
+  69%, 100% { transform: scale(1); }
+}
+.smv-laurel { animation-name: smv-laurel; stroke-dasharray: 1; }
+@container (max-aspect-ratio: 4/5) {
+  .smv-wreath { transform-origin: 300px 324px; transform: scale(.82, .9); }
+}
+@keyframes smv-laurel {
+  0% { stroke-dashoffset: 1; }
+  63%, 100% { stroke-dashoffset: 0; }
+}
+.smv-leaf { animation-name: smv-leaf; }
+@keyframes smv-leaf {
+  0% { transform: rotate(-40deg) scale(.03); opacity: 0; }
+  64% { transform: rotate(6deg) scale(1.08); opacity: 1; }
+  100% { transform: rotate(0) scale(1); opacity: .91; }
+}
+
+/* Etherion · Thunder Breath */
+.smv-breath { animation-name: smv-breath; }
+@keyframes smv-breath {
+  0% { transform: translate(-47px, 73px) rotate(-9deg) scale(.89); }
+  23% { transform: translate(103px, -43px) rotate(11deg) scale(.97); }
+  33% { transform: translate(54px, 27px) rotate(-6deg) scale(1.06); }
+  55% { transform: translate(114px, 5px) rotate(-4deg) scale(1.1); }
+  74% { transform: translate(91px, -9px) rotate(-2deg) scale(1.03); }
+  100% { transform: translateY(-12px) scale(1); }
+}
+.smv-plasma { animation-name: smv-plasma; }
+@keyframes smv-plasma {
+  0% { transform: rotate(-88deg) scale(.04); opacity: 0; }
+  25% { transform: rotate(0) scale(.95); opacity: .93; }
+  66% { transform: rotate(123deg) scale(.65); opacity: 1; }
+  83%, 100% { transform: rotate(172deg) scale(.23); opacity: 0; }
+}
+.smv-beam { animation-name: smv-beam; }
+@keyframes smv-beam {
+  0%, 25% { transform: scale(.04); opacity: 0; }
+  42% { transform: scale(1.1); opacity: .65; }
+  62% { transform: scale(1, .91); opacity: .54; }
+  84%, 100% { transform: translateY(63px) scale(1.25, .3); opacity: 0; }
+}
+.smv-bolt { animation-name: smv-bolt; stroke-dasharray: 1; }
+@keyframes smv-bolt {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  14% { opacity: 1; }
+  50% { stroke-dashoffset: 0; opacity: .97; }
+  100% { stroke-dashoffset: -1; opacity: 0; }
+}
+
+/* Crystal Storm */
+.smv-storm { animation-name: smv-storm; }
+@keyframes smv-storm {
+  0% { transform: rotate(16deg) scale(.57); }
+  30% { transform: translateY(-31px) rotate(-7deg) scale(.97); }
+  52% { transform: translateY(23px) rotate(-10deg) scale(.86); }
+  71% { transform: translateY(-11px) rotate(5deg) scale(1.13); }
+  100% { transform: rotate(0) scale(1); }
+}
+.smv-spiral { animation-name: smv-spiral; animation-timing-function: cubic-bezier(.38, .19, .44, 1); }
+@keyframes smv-spiral {
+  from { transform: rotate(-97deg); }
+  to { transform: rotate(123deg); }
+}
+.smv-orbit { animation-name: smv-orbit; }
+@keyframes smv-orbit {
+  0% { transform: translateY(-133px) scale(.08); opacity: 0; }
+  31% { transform: translateY(-298px) scale(.91); opacity: 1; }
+  55% { transform: translateY(-233px) scale(.75); animation-timing-function: ease-in; }
+  78% { opacity: 1; }
+  100% { transform: translateY(-826px) scale(2.25); opacity: 0; }
+}
+
+/* Dimensional Rift */
+.smv-gate { animation-name: smv-gate; }
+@keyframes smv-gate {
+  0% { transform: scaleX(.01); opacity: 0; }
+  23% { transform: scaleX(1.13); opacity: 1; }
+  49% { transform: scaleX(.78); }
+  65% { transform: scaleX(1.27); opacity: .94; }
+  100% { transform: scaleX(1.59); opacity: 0; }
+}
+.smv-slice-l { --smv-side: -1; animation-name: smv-split; }
+.smv-slice-r { --smv-side: 1; animation-name: smv-split; }
+@keyframes smv-split {
+  0% { transform: translateY(calc(-196px * var(--smv-side))) scale(.66); opacity: 0; }
+  18% { transform: translate(calc(46px * var(--smv-side)), calc(-89px * var(--smv-side))) scale(.9); opacity: 1; }
+  36% { transform: translate(calc(105px * var(--smv-side)), calc(27px * var(--smv-side))) scale(.97); animation-timing-function: ease-in; }
+  51% { transform: scale(1); }
+  61% { transform: scale(1.17); }
+  100% { transform: scale(1.01); }
+}
+.smv-phase { animation-name: smv-phase; }
+@keyframes smv-phase {
+  0% { opacity: .8; }
+  28% { opacity: .36; }
+  55%, 100% { opacity: 0; }
+}
+.smv-seam { animation-name: smv-seam; }
+@keyframes smv-seam {
+  0%, 48% { opacity: 1; }
+  61%, 100% { opacity: 0; }
+}
+
+/* Absolute Zero */
+.smv-snow { animation-name: smv-snow; stroke-dasharray: 1; }
+@keyframes smv-snow {
+  0% { transform: rotate(-46deg) scale(.65); stroke-dashoffset: 1; opacity: 0; }
+  41% { transform: rotate(-6deg) scale(1); stroke-dashoffset: 0; opacity: .86; }
+  65%, 100% { transform: rotate(0) scale(1.07); stroke-dashoffset: 0; opacity: .62; }
+}
+.smv-freeze { animation-name: smv-freeze; }
+@keyframes smv-freeze {
+  0% { transform: translateY(-34px) scale(1.13); }
+  27% { transform: translateY(44px) scale(.82); }
+  56%, 100% { transform: translateY(-18px) scale(1); }
+}
+.smv-frost { animation-name: smv-frost; }
+@keyframes smv-frost {
+  0%, 22% { opacity: 0; }
+  62% { opacity: .72; }
+  100% { opacity: .33; }
+}
+.smv-ice { animation-name: smv-ice; }
+@keyframes smv-ice {
+  0% { transform: scale(.16, .02); opacity: 0; }
+  54% { transform: scale(.93, 1.04); opacity: 1; }
+  100% { transform: scale(1); opacity: .93; }
+}
+
+/* Dragon Ascension */
+.smv-ascend { animation-name: smv-ascend; }
+@keyframes smv-ascend {
+  0% { transform: translateY(137px) rotate(-12deg) scale(.57); }
+  31% { transform: translateY(38px) rotate(5deg) scale(.84); }
+  59% { transform: translateY(-48px) rotate(2deg) scale(1.02); }
+  80% { transform: translateY(-26px) scale(1); }
+  100% { transform: translateY(-38px) scale(1.03); }
+}
+.smv-lift { animation-name: smv-lift; animation-timing-function: ease-in; }
+@keyframes smv-lift {
+  0% { transform: translateY(43px) scale(.4); opacity: 0; }
+  42% { opacity: .91; }
+  100% { transform: translateY(-892px) scale(1.29); opacity: 0; }
+}
+.smv-diadem { animation-name: smv-diadem; }
+@keyframes smv-diadem {
+  0%, 15% { transform: translateY(168px) rotate(-63deg) scale(.24); opacity: 0; }
+  61% { transform: translateY(-16px) rotate(-8deg) scale(1.11); opacity: 1; }
+  100% { transform: rotate(0) scale(1); opacity: 1; }
+}
+.smv-ribbon { animation-name: smv-ribbon; animation-timing-function: ease-in-out; }
+@keyframes smv-ribbon {
+  0% { transform: translateY(92px) scale(.4); opacity: 0; }
+  37% { transform: translateY(-33px) scale(.92); opacity: .96; }
+  68% { opacity: .82; }
+  100% { transform: translateY(-399px) scale(1.36); opacity: 0; }
+}

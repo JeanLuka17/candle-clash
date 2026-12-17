@@ -8,6 +8,7 @@ type PhantomProvider = {
   connect: (opts?: { onlyIfTrusted?: boolean }) => Promise<{ publicKey: PublicKey }>;
   disconnect: () => Promise<void>;
   signTransaction: (tx: Transaction) => Promise<Transaction>;
+  signMessage?: (message: Uint8Array, display?: "utf8") => Promise<{ signature: Uint8Array }>;
   signAllTransactions?: (txs: Transaction[]) => Promise<Transaction[]>;
   on: (event: "accountChanged" | "disconnect", cb: (pk?: PublicKey | null) => void) => void;
   removeListener?: (event: "accountChanged" | "disconnect", cb: (pk?: PublicKey | null) => void) => void;

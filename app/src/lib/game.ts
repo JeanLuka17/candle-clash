@@ -155,6 +155,12 @@ export async function fetchGameEr(wallet: PublicKey) {
   return { p, a, slot: context.slot };
 }
 
+export async function fetchArena() {
+  const info = await er.getAccountInfo(ARENA, "confirmed");
+  if (!info?.owner.equals(PROGRAM_ID)) throw new Error("Arena unavailable");
+  return coder.accounts.decode("Arena", info.data).duels.map(toDuel) as Duel[];
+}
+
 /** Where the Player PDA is on base: missing, created but not delegated, or delegated. */
 export type BaseState = "missing" | "created" | "delegated";
 

@@ -4,13 +4,16 @@ import { ASSETS, fmtPower } from "../lib/config";
 import { reducedMotion } from "../lib/fx";
 import { numLocale, rarityName, t } from "../lib/i18n";
 import type { Card } from "../lib/game";
+import { GuardianSkin } from "./GuardianSkin";
 import "../styles/cards.css";
+import "../styles/guardian-skins.css";
 
 export const guardians = ["Helion", "Aurum", "Etherion", "Blitz", "Virox"] as const;
 export const local = (en: string, es: string) => (numLocale() === "es" ? es : en);
 
 type Props = {
   card: Card;
+  skinRank?: number;
   selected?: boolean;
   disabled?: boolean;
   faceDown?: boolean;
@@ -60,14 +63,17 @@ function resetTilt({ currentTarget: el }: SyntheticEvent<HTMLButtonElement>) {
   for (const name of ["--cc-x", "--cc-y", "--cc-tilt"]) el.style.removeProperty(name);
 }
 
-export function CardView({ card, selected, disabled, faceDown, badge, onClick, size = "md" }: Props) {
+export function CardView({ card, skinRank = card.rarity, selected, disabled, faceDown, badge, onClick, size = "md" }: Props) {
   const asset = ASSETS[card.asset] ?? "?";
   const name = guardians[card.asset];
+  const rank = Number.isInteger(skinRank) && skinRank >= 0 && skinRank <= 4 ? skinRank : card.rarity;
+  const skinName = rank === 4 ? local("Mythic", "Mítica") : rarityName(rank);
+  const appearance = rank === card.rarity ? "" : ` · ${local("Skin", "Apariencia")}: ${skinName}`;
   const rarity = rarityName(card.rarity);
   const power = fmtPower(card);
   const label = faceDown
     ? local("Face-down card", "Carta boca abajo")
-    : `${asset} · ${name} · ${rarity} · ${t("card.power")} ${power}`;
+    : `${asset} · ${name} · ${rarity} · ${t("card.power")} ${power}${appearance}`;
   const interactive = !!onClick && !disabled;
   const classes = [
     "card", "cc-card", `card--${size}`,
@@ -97,7 +103,9 @@ export function CardView({ card, selected, disabled, faceDown, badge, onClick, s
             <CardSeal />
           </span>
           <span className="cc-face">
-            <span className="cc-art" style={{ backgroundImage: `url(/art/${asset.toLowerCase()}.webp)` }} />
+            <span className="cc-art" data-rank={rank} style={{ backgroundImage: `url(/art/${asset.toLowerCase()}.webp)` }}>
+              {rank > 0 && <GuardianSkin asset={card.asset} rank={rank} />}
+            </span>
             <span className="cc-foil" />
             <svg className="cc-circuit" viewBox="0 0 200 280" fill="none" stroke="currentColor">
               <path d="M5 104V18L18 5h64l6 5h24l6-5h64l13 13v86M5 170v92l13 13h64l6-5h24l6 5h64l13-13v-92" />
