@@ -287,6 +287,13 @@ They are public (Vite inlines every `VITE_*` value into the bundle): never put a
 pins install, build and output), no environment variables needed. `yarn build` in `app/` produces the
 same `dist/` locally.
 
+If GitHub reports **Deployment was blocked** for this private repository, check the commit author's
+[Vercel project access](https://vercel.com/docs/deployments/troubleshoot-project-collaboration).
+For a Hobby project, the automatic production deployment must come from a commit authored by
+the Vercel team owner. Approving a PR alone does not trigger a production deployment. If the
+changes are already on `main`, the owner can deploy that Git ref from Vercel or push an empty
+commit with their linked GitHub identity to trigger a fresh deployment.
+
 ```sh
 # Program
 yarn build          # IDL + SBPF v3 .so (scripts/build-sbf.sh)
