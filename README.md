@@ -19,7 +19,16 @@ Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**. Runs on *
 
 **Live demo: <https://candle-clash-two.vercel.app>**
 
-About 2 minutes, all free, on devnet:
+![Candle Clash — Helion, Aurum and Etherion above the market](docs/home.webp)
+
+[Duel preview](docs/arena.webp) · [Mobile preview](docs/mobile.webp)
+
+**No wallet?** Choose **Watch demo** for a 15-second replay. It uses fixed decks, the game's integer
+scoring and 60 seconds of recorded oracle data at 4× speed (`analysis/data/er_samples.csv`, rows
+1281–1341). The replay never signs transactions, awards tokens or changes the ranking. On the home
+screen, Market Pulse labels its historical fallback when fresh MagicBlock quotes are unavailable.
+
+For a live match, choose **Play now**. Setup takes about 2 minutes, all free, on devnet:
 
 1. **Switch Phantom to devnet: Settings → Developer Settings → Testnet Mode → Solana Devnet**, both in
    the desktop extension and in the mobile app. This step matters: a wallet left on mainnet cannot
@@ -29,19 +38,21 @@ About 2 minutes, all free, on devnet:
 2. **Connect.** If the wallet has no devnet SOL, the app says so and offers a **"Get 1 devnet SOL"**
    button (a one-click airdrop, ~2 s), with [faucet.solana.com](https://faucet.solana.com) as a
    fallback. Entering costs about 0.02 devnet SOL.
-3. **Sign once** ("Sign and enter", one Phantom popup for 2 base-layer transactions): creates your
+3. **Sign and enter.** Review the base-layer transactions in Phantom. This creates your
    player (3 cards), delegates it to the Ephemeral Rollup, authorizes a 24 h session key, claims
    **100 test cUSDC** from the in-app faucet and deposits them into your **game account** on the
    table. You never approve any key to spend your tokens. No more Phantom popups while playing.
 4. **Collection → Open pack** (10 cUSDC): three cards dealt by VRF.
-5. **Duel → pick 3 cards, LONG or SHORT each → Duel!** Watch the 60 s live; the crank settles it
+5. **Duel → pick 3 cards, LONG or SHORT each → Start battle.** Watch the 60 s live; the crank settles it
    on its own and the final table shows start and end price, move and damage of every card.
-6. **Your cUSDC → Cash out** brings the table balance back to your wallet: one popup, ~5–8 s.
+6. **Funds → Cash out** brings the table balance back to your wallet: ~5–8 s.
    **Get 100 test cUSDC** tops up again: 3 claims per wallet, 10 minutes apart.
 7. **Ranking:** every player of the program by wins, losses, ties and win rate, your row highlighted.
    It reads the Player accounts straight from the chain (ER, plus base for the full list), no indexer.
 
-The UI is in English by default, with an EN / ES switch in the top bar, and the layout works on phones (375–430 px) inside the Phantom app.
+The top bar switches EN / ES, music and sound effects. The UI respects reduced motion. The original
+character illustrations live in `art-src/`; the app ships local WebP artwork, fonts and sounds.
+See `app/public/audio/LICENSE.txt`, `app/public/fx/LICENSE.txt` and `app/public/licenses/` for credits.
 
 ## The problem
 
@@ -68,7 +79,7 @@ and no wallet popup per click. On plain L1 that is too slow, too costly and too 
 | **VRF** | Pack contents (3 cards, rarity 70 / 22 / 7 / 1 %) and the bot's deck come from verifiable randomness, delivered by a callback bound to a request id. A late or repeated callback fails, and a missing one can be refunded after 30 s. |
 | **Hydra crank** | When a duel starts, the program creates a crank that settles it right after the 60 s, with the Arena as sponsor. Nobody has to send a settle transaction; on devnet it settled 0 s after the duel ended. |
 | **Ephemeral SPL Token** | The player's cUSDC and the table vault are delegated token accounts: the ER projects them as normal SPL accounts, so the program moves stakes and payouts with plain SPL Token CPIs in real time. Deposit and cash out use the eSPL shuttle (~2 s each way on devnet). |
-| **Session keys** (`SessionTokenV2`) | The player signs **once** (create player + delegate + authorize a 24 h session key + faucet and deposit, in one popup). Packs, duels, sales and the cash out's ER step are then signed by the session key: no wallet popups while playing. The session key holds **no token authority**: the player's cUSDC sits in a game account owned by a program PDA, so the key can only act through the program's rules, and cash out can only pay the wallet's own account. |
+| **Session keys** (`SessionTokenV2`) | During setup the player authorizes a 24 h session key. Packs, duels, sales and the cash out's ER step are then signed by the session key: no wallet popups while playing. The session key holds **no token authority**: the player's cUSDC sits in a game account owned by a program PDA, so the key can only act through the program's rules, and cash out can only pay the wallet's own account. |
 
 ## How to play
 
@@ -180,7 +191,8 @@ flowchart LR
 
 - `Player` (`[b"player", wallet]`): up to 16 cards, stats, pending pack, active duel slot, and `owed`
   (cUSDC the vault owes after an expired duel).
-- `Arena` (`[b"arena"]`): `committed` (cUSDC locked by running duels, 2 × stake each) and 8 duel
+- `Arena` (`[b"arena"]`): `committed` (2 × stake per pending/running duel, plus all outstanding
+  `Player.owed` balances and one pack price per pending pack) and 8 duel
   slots. Each slot keeps a snapshot of both decks, the stake, the start prices, the scores and the
   crank allowed to settle it.
 - Player money on the table: the **game account**, the cUSDC token account (ATA) of the
@@ -189,7 +201,8 @@ flowchart LR
   Neither the wallet nor the session key has any SPL authority over it.
 - Table vault: the token account of the `[b"table_vault"]` PDA, the bot's bankroll plus the stakes in
   play. Only the program can pay out of it (PDA signature); every duel start checks that the vault
-  covers all running duels.
+  covers the promised payouts and refunds. Existing deployments need the
+  [refund reserve migration](programs/candle-clash/UPGRADE.md) before reopening play.
 - Faucet: the token account of the `[b"faucet"]` PDA, and a `FaucetClaim` (`[b"faucet_claim", wallet]`)
   per wallet with its claim count and last claim time.
 
@@ -214,7 +227,7 @@ flowchart LR
 | Layer | Instructions |
 |---|---|
 | Base | `init_player`, `delegate_player`, `init_arena`, `delegate_arena`, `claim_faucet` (100 cUSDC, 3 per wallet, 10 min apart) |
-| ER | `open_pack`, `open_pack_callback`, `cancel_pack`, `sell_card`, `start_duel_vs_bot`, `bot_deck_callback`, `crank_settle_duel`, `settle_duel`, `cancel_pending_duel`, `expire_duel`, `claim_owed`, `cash_out`, `read_prices` |
+| ER | `open_pack`, `open_pack_callback`, `cancel_pack`, `sell_card`, `start_duel_vs_bot`, `bot_deck_callback`, `crank_settle_duel`, `settle_duel`, `cancel_pending_duel`, `expire_duel`, `claim_owed`, `reserve_legacy_refunds`, `cash_out`, `read_prices` |
 | Client (eSPL, base) | deposit into the game account (shuttle), open the wallet's own account on the ER (init + delegate its eATA, first cash out only), withdraw (shuttle) |
 
 `open_pack`, `start_duel_vs_bot`, `cancel_pack`, `cancel_pending_duel`, `sell_card`, `claim_owed` and

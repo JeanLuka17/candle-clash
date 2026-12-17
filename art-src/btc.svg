@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="500" height="700" viewBox="0 0 500 700">
+  <defs>
+    <radialGradient id="sky" cx=".51" cy=".415" r=".58">
+      <stop stop-color="#ecffff"/><stop offset=".4" stop-color="#54ddff"/><stop offset=".62" stop-color="#1055a6"/><stop offset=".84" stop-color="#0a1c45"/><stop offset="1" stop-color="#030819"/>
+    </radialGradient>
+    <radialGradient id="fire">
+      <stop stop-color="#fffac3"/><stop offset=".19" stop-color="#ffb000"/><stop offset=".48" stop-color="#ff6500" stop-opacity=".52"/><stop offset="1" stop-color="#ff4000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1=".14" y1="0" x2=".56" y2="1">
+      <stop stop-color="#ffffd1"/><stop offset=".24" stop-color="#ffc23e"/><stop offset=".51" stop-color="#ae4b08"/><stop offset=".53" stop-color="#f78b0b"/><stop offset=".76" stop-color="#ffdf4b"/><stop offset="1" stop-color="#ff8500"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".86" y2=".45">
+      <stop stop-color="#ff9000"/><stop offset=".28" stop-color="#ffda4a"/><stop offset=".48" stop-color="#fffed1"/><stop offset=".73" stop-color="#ffb515"/><stop offset="1" stop-color="#ed6510"/>
+    </linearGradient>
+    <linearGradient id="bronze" x2=".36" y2="1">
+      <stop stop-color="#e68d17"/><stop offset=".35" stop-color="#8b370a"/><stop offset=".68" stop-color="#391521"/><stop offset="1" stop-color="#b54708"/>
+    </linearGradient>
+    <linearGradient id="steel" x1=".2" y1="0" x2=".65" y2=".91">
+      <stop stop-color="#8ca9d9"/><stop offset=".1" stop-color="#405581"/><stop offset=".33" stop-color="#202c4d"/><stop offset=".7" stop-color="#10152c"/><stop offset="1" stop-color="#050918"/>
+    </linearGradient>
+    <linearGradient id="carbon" x1="0" y1="0" x2=".85" y2=".38">
+      <stop stop-color="#36426a"/><stop offset=".38" stop-color="#141d39"/><stop offset=".8" stop-color="#080c1f"/><stop offset="1" stop-color="#191d34"/>
+    </linearGradient>
+    <linearGradient id="cold" x2=".27" y2="1">
+      <stop stop-color="#e3ffff"/><stop offset=".25" stop-color="#51c5ff"/><stop offset=".51" stop-color="#2355ae"/><stop offset="1" stop-color="#142350"/>
+    </linearGradient>
+    <linearGradient id="hot" x2="0" y2="1">
+      <stop stop-color="#fffed0"/><stop offset=".45" stop-color="#ffe319"/><stop offset="1" stop-color="#ff5b00"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1=".24" x2="1" y2=".66">
+      <stop stop-color="#a74200"/><stop offset=".1" stop-color="#fff76c"/><stop offset=".21" stop-color="#ffbc08"/><stop offset=".4" stop-color="#ea6b00"/><stop offset=".57" stop-color="#ffca13"/><stop offset=".73" stop-color="#fffab0"/><stop offset=".83" stop-color="#ffd124"/><stop offset="1" stop-color="#b94900"/>
+    </linearGradient>
+    <linearGradient id="fade" x2="0" y2="1">
+      <stop stop-color="#030617" stop-opacity="0"/><stop offset="1" stop-color="#030617" stop-opacity=".92"/>
+    </linearGradient>
+    <path id="star" fill="#fffed5" d="M-34 0l30-2-4-7 6 5 2-22 2 22 8-5-6 7 34 2-34 2 5 8-7-6-2 22-2-22-9 6 7-8Z"/>
+    <g id="bolt">
+      <path fill="#030514" stroke="#bf792c" stroke-width="1.5" d="M-8 0l4-7h8l4 7-4 7h-8Z"/>
+      <path fill="url(#gold)" d="M-5 0l3-5h5l2 5-3 4h-5Z"/>
+      <path stroke="#44161a" stroke-width="2" d="M-3 2l6-5"/>
+    </g>
+    <g id="half">
+      <!-- Clavícula, actuadores y peto -->
+      <path fill="#030616" stroke="#020517" stroke-width="9" d="M-12 425L19 370 59 334 110 311 126 267 251 283V710H-12Z"/>
+      <path fill="url(#cold)" d="M14 404L61 317 97 301 119 277 137 310 68 388Z"/>
+      <path fill="url(#steel)" d="M42 375L69 320 105 305 66 354 147 347 183 428 158 445Z"/>
+      <path fill="url(#gold)" d="M64 342L112 297 108 315 89 338 76 355 61 362Z"/>
+      <path fill="url(#bronze)" d="M87 349L123 317 170 419 149 414Z"/>
+      <path fill="#ffb929" d="M101 340L112 333 138 390Z"/>
+      <path fill="url(#carbon)" d="M-9 415L26 370 71 357 151 428 126 445 53 431-9 469Z"/>
+      <path fill="url(#gold)" d="M-7 410L25 372 71 357 151 428 82 386 33 397-8 441Z"/>
+      <path fill="#fffca6" d="M-6 411L25 371 71 357 31 378Z"/>
+      <path fill="#612821" d="M32 397L68 372 82 386 50 394 4 454-9 460Z"/>
+      <path fill="url(#steel)" d="M-10 485L48 401 78 395 125 433 63 414 13 510-10 541Z"/>
+      <path fill="url(#cold)" d="M-10 481L47 402 76 396 49 411-7 498Z"/>
+      <path fill="#060a1a" d="M1 561L60 426 133 452 201 517 251 538V706H-6Z"/>
+      <path fill="url(#steel)" d="M-8 573L31 479 66 432 124 455 193 519 250 546 210 598 91 566Z"/>
+      <path fill="#101631" d="M-6 578L38 501 81 472 208 570 210 598 91 566Z"/>
+      <path fill="#43557b" d="M32 479L66 432 124 455 82 452Z"/>
+      <path fill="url(#carbon)" d="M73 446L125 458 195 524 243 546 205 566 107 500Z"/>
+      <path fill="#030516" d="M61 459L79 456 108 491 211 555 189 554 98 505Z"/>
+      <path fill="url(#gold)" d="M70 460L78 459 105 494 191 549 102 500Z"/>
+      <path fill="url(#gold)" d="M-9 546L30 493 63 478 99 522 226 598 250 594 250 645 186 598 83 537 47 512 11 526Z"/>
+      <path fill="#fff7a4" d="M58 487L98 522 213 591 98 532Z"/>
+      <path fill="url(#bronze)" d="M0 539L47 512 83 537 186 598 250 645 250 658 131 594 47 546Z"/>
+      <path fill="url(#steel)" d="M-11 555L44 557 157 618 245 673 245 704H-8Z"/>
+      <path fill="#05081b" d="M-8 582L45 569 114 607 35 585-9 609ZM83 607L219 675 162 661Z"/>
+      <path fill="#7180a4" d="M-6 554L44 557 94 585 43 563Z"/>
+      <use xlink:href="#bolt" x="45" y="536"/>
+      <path fill="url(#steel)" d="M128 421L160 395 250 466V533L203 511Z"/>
+      <path fill="#020617" d="M143 424L168 417 206 461 250 480V525L209 503Z"/>
+      <path fill="url(#edge)" d="M160 437L188 453 219 493 250 505V518L210 497Z"/>
+      <path fill="#ff7400" d="M133 444L151 452 178 482 156 471ZM174 486L187 493 203 509 192 505Z"/>
+      <!-- Oreja articulada -->
+      <path fill="url(#steel)" stroke="#04071b" stroke-width="7" d="M146 218L96 207 48 205 5 217 33 264 69 286 114 273Z"/>
+      <path fill="url(#gold)" d="M14 218L51 209 97 213 122 226 69 220 37 223 60 257 88 274 68 278 37 259Z"/>
+      <path fill="#04071b" d="M34 223L72 217 131 231 97 260 69 263Z"/>
+      <path fill="url(#bronze)" d="M39 225L79 231 105 251 72 254Z"/>
+      <path fill="#ffa81d" d="M50 228L84 236 92 244 67 237Z"/>
+      <path fill="#b5efff" d="M6 217L46 202 84 205 45 209Z"/>
+      <!-- Gran asta laminada -->
+      <path fill="url(#gold)" stroke="#050719" stroke-width="8" stroke-linejoin="round" d="M50 20C-11 102-3 198 123 217L166 175 145 125C70 131 33 97 50 20Z"/>
+      <path fill="url(#bronze)" d="M19 123C31 171 90 177 143 173L124 215Q23 200 19 123Z"/>
+      <path fill="#ff9907" d="M27 154Q50 190 122 193L117 210Q53 198 27 154Z"/>
+      <path fill="url(#edge)" d="M50 20Q-1 143 116 145L130 159Q-19 164 50 20Z"/>
+      <path fill="#fffebb" d="M50 20Q26 95 65 122Q19 102 50 20ZM45 116Q75 145 128 139L120 148Q68 146 45 116Z"/>
+      <path fill="#fff79e" d="M48 24Q16 79 19 122Q10 85 48 24ZM23 140L35 161 59 177 36 155Z"/>
+      <path fill="#8d340b" d="M41 68Q50 114 102 124L91 131Q47 117 41 68Z"/>
+      <path fill="#ffe782" d="M51 18C34 101 77 126 131 123L123 128C70 128 29 97 51 18Z"/>
+      <path fill="#301424" d="M71 118Q51 137 53 174L49 169Q48 137 71 118ZM86 123Q63 154 71 195L65 191Q58 153 86 123Z"/>
+      <path fill="#fffacd" d="M73 120Q54 139 54 163Q57 136 73 120ZM86 124Q63 154 73 194Q67 150 86 124Z"/>
+      <path fill="url(#carbon)" stroke="#060719" stroke-width="5" d="M106 119L131 124 143 206 106 222 82 205 78 166 90 134Z"/>
+      <path fill="url(#edge)" d="M103 119L114 122 98 147 93 183 105 219 86 206 81 168 92 135Z"/>
+      <path fill="#fffba7" d="M103 119L112 121 96 142 85 158 92 135Z"/>
+      <path fill="#69302a" d="M83 180L94 186 106 219 87 205Z"/>
+      <path fill="url(#gold)" d="M126 124L137 126 123 202 113 210 106 174 111 145Z"/>
+      <path fill="#040617" d="M110 147L123 127 119 151 108 163Z"/>
+      <!-- Mandíbula y mecanismos malares -->
+      <path fill="#040616" stroke="#030616" stroke-width="7" d="M251 85L192 97 144 119 111 158 97 222 107 269 128 282 135 326 161 358 163 399 202 438 251 447Z"/>
+      <path fill="url(#carbon)" d="M104 228L132 239 185 273 194 324 162 358 138 324 131 276 109 265Z"/>
+      <path fill="url(#cold)" d="M102 217L113 239 120 259 140 277 149 318 163 351 136 323 128 282 106 268Z"/>
+      <path fill="url(#edge)" d="M114 244L154 274 178 282 145 283 161 319 154 328 135 277 119 269Z"/>
+      <path fill="url(#steel)" d="M144 250L176 261 198 255 183 277 156 267Z"/>
+      <path fill="#8ba2ce" d="M142 250L176 261 193 257 176 265Z"/>
+      <path fill="url(#bronze)" d="M151 289L178 289 198 268 181 310 163 316Z"/>
+      <path fill="#ffb31b" d="M154 288L177 283 199 260 180 290 160 296Z"/>
+      <path fill="url(#steel)" d="M165 362L191 338 251 402V440L209 435 170 404Z"/>
+      <path fill="#020513" d="M174 389L251 397V425L213 423 178 407Z"/>
+      <path fill="url(#gold)" d="M172 384L184 394 194 414 225 436 209 432 171 401Z"/>
+      <path fill="#637598" d="M183 407L210 419 249 422 218 428Z"/>
+      <!-- Ceño y órbita -->
+      <path fill="#020311" d="M111 204L141 180 216 217 217 257 176 256 124 236Z"/>
+      <path fill="#b34404" d="M126 203L202 224 215 245 175 251 145 240Z"/>
+      <ellipse fill="url(#fire)" opacity=".72" cx="173" cy="229" rx="71" ry="42" transform="rotate(21 173 229)"/>
+      <path fill="url(#hot)" d="M130 209L164 214 209 240 183 245 154 237 140 225Z"/>
+      <path fill="#fffed2" d="M140 214L163 217 204 239 177 239 153 230Z"/>
+      <path fill="#fff" d="M156 219L177 227 180 237 165 233Z"/>
+      <path fill="url(#steel)" stroke="#030416" stroke-width="4" d="M107 203L113 160 153 119 198 109 244 181 219 239 195 220 152 203 129 202 112 215Z"/>
+      <path fill="url(#cold)" d="M107 199L113 157 153 118 191 107 150 137 124 163Z"/>
+      <path fill="url(#gold)" d="M114 192L135 155 161 145 209 192 217 229 189 208 148 194Z"/>
+      <path fill="#140f1e" d="M123 181L146 156 177 176 196 202 152 185Z"/>
+      <path fill="url(#steel)" d="M122 177L145 158 170 171 189 193 150 181Z"/>
+      <path fill="#fffab0" d="M116 192L146 189 188 204 215 226 187 210 148 196Z"/>
+      <path fill="url(#bronze)" d="M157 148L174 130 213 170 216 216 201 187Z"/>
+      <path fill="#030717" d="M158 134L170 124 197 145 188 158Z"/>
+      <use xlink:href="#bolt" x="173" y="139"/>
+      <path fill="#050818" d="M112 199L147 196 189 211 212 229 174 211 136 204 115 210Z"/>
+      <path fill="#ff9500" d="M108 201L115 193 131 194 122 197Z"/>
+    </g>
+  </defs>
+  <!-- Corona de plasma -->
+  <path fill="url(#sky)" d="M0 0H500V700H0Z"/>
+  <g fill="#257af0" opacity=".38">
+    <path d="M0 22L192 234 0 91ZM53 0L223 249 132 0ZM337 0L294 212 441 0ZM500 103L367 241 500 163ZM0 265L128 308 0 303ZM500 371L402 339 500 434Z"/>
+  </g>
+  <circle cx="250" cy="276" r="238" fill="none" stroke="#428cfc" stroke-width="1.5" stroke-dasharray="113 10 4 6 47 14"/>
+  <circle cx="250" cy="276" r="220" fill="none" stroke="#63ceff" stroke-width="4" stroke-dasharray="52 14 149 45 5 7" opacity=".58"/>
+  <path fill="#45bcff" d="M0 127L171 275 0 172ZM96 0L213 180 133 91ZM365 0L321 128 340 51 316 91ZM500 206L422 239 500 182ZM0 393L109 251 0 344ZM500 274L443 298 500 258Z"/>
+  <path fill="#ceffff" d="M0 191L128 231 0 203ZM116 0L166 78 150 64 177 113 128 48 144 58ZM500 196L419 244 500 206ZM500 358L407 296 500 340ZM0 396L55 317 37 324 69 273 46 318 65 308Z"/>
+  <path fill="#ff9916" d="M87 94L70 43 84 61ZM101 85L112 81 144 119ZM209 74L194 10 211 52 210 23 218 74ZM274 66L285 12 288 32ZM410 73L433 17 419 65ZM16 299L0 282 9 284ZM473 306L488 269 485 291ZM441 308L462 295 455 308ZM21 370L9 377 40 334Z"/>
+  <path fill="#fff4aa" d="M17 62L8 49 17 52ZM105 30l-7-11 8 4ZM181 89L169 38 182 73ZM236 55l-2-12 5 6ZM329 51l9-22-3 19ZM397 117l7-18 3 7ZM486 40l6-14v10ZM23 315L8 301l10 3ZM464 323l18-18-5 11Z"/>
+  <path fill="#090d24" d="M0 334L19 341 14 355 0 369ZM461 315L476 310 465 334ZM119 55L120 41 137 65ZM372 70L382 41 389 49Z"/>
+  <path fill="#679cef" d="M0 334L19 341 14 345ZM461 315L476 310 466 318ZM372 70L382 41 383 54Z"/>
+  <use xlink:href="#half"/>
+  <use xlink:href="#half" transform="translate(500) scale(-1 1)"/>
+  <!-- Yelmo de obsidiana -->
+  <path fill="url(#carbon)" stroke="#040619" stroke-width="6" d="M250 72L306 84 343 119 317 171 287 205 284 249 309 324 250 351 191 324 216 249 213 205 183 171 157 119 194 84Z"/>
+  <path fill="url(#gold)" d="M160 119L195 83 250 71 305 83 340 119 319 160 302 175 325 123 294 100 250 91 206 100 175 123 198 175 181 160Z"/>
+  <path fill="#fffee3" d="M160 119L195 83 250 71 303 83 248 77 199 88Z"/>
+  <path fill="url(#steel)" d="M179 120L207 101 250 89 293 101 321 120 298 161 273 183 250 238 227 183 202 161Z"/>
+  <path fill="#0a0e20" d="M250 90L293 101 321 120 298 161 273 183 250 238Z"/>
+  <path fill="#29375a" d="M250 90L293 101 321 120 286 113 250 133Z"/>
+  <path fill="#5d769b" d="M179 120L207 101 250 90 217 112 203 149Z"/>
+  <path fill="#090d20" d="M193 121L219 118 250 141 281 118 307 121 269 160 250 207 231 160Z"/>
+  <path fill="url(#gold)" d="M195 123L219 128 250 150 281 128 305 123 271 153 250 198 229 153Z"/>
+  <path fill="#fff7ad" d="M195 123L219 128 250 150 281 128 305 123 276 138 250 157 220 135Z"/>
+  <path fill="url(#bronze)" d="M250 157L276 138 266 151 250 198Z"/>
+  <path fill="#10162c" d="M213 102L250 91 287 102 250 131Z"/>
+  <path fill="url(#edge)" d="M235 105L250 96 265 105 250 122Z"/>
+  <path fill="#fffbbc" d="M235 105L250 96 246 106 250 122Z"/>
+  <path fill="#06091a" d="M193 171L224 195 250 245 276 195 307 171 287 211 275 253 308 325 250 345 192 325 225 253 213 211Z"/>
+  <path fill="url(#steel)" d="M212 206L236 234 250 250 264 234 288 206 273 258 303 321 250 330 197 321 227 258Z"/>
+  <path fill="url(#carbon)" d="M250 250L288 206 273 258 303 321 250 330Z"/>
+  <path fill="#46577b" d="M212 206L236 234 250 250 228 240 227 258Z"/>
+  <path fill="#030516" d="M230 252L250 264 270 252 263 269 250 275 237 269ZM229 277L250 285 271 277 250 292Z"/>
+  <path fill="#f9900a" d="M214 217L226 247 223 266 205 297 219 256ZM286 217L274 247 277 266 295 297 281 256Z"/>
+  <path fill="url(#gold)" d="M196 300L217 277 198 318 175 335ZM304 300L283 277 302 318 325 335Z"/>
+  <!-- Testuz, ollares y morro -->
+  <path fill="url(#steel)" stroke="#030516" stroke-width="7" d="M250 313L291 304 320 316 344 354 336 387 310 405 250 410 190 405 164 387 156 354 180 316 209 304Z"/>
+  <path fill="url(#carbon)" d="M250 315L292 307 320 317 340 354 334 384 309 401 250 406Z"/>
+  <path fill="#050719" d="M165 370L190 383 217 377 250 386 283 377 310 383 335 370 329 388 309 401 250 406 191 401 171 388Z"/>
+  <path fill="#465477" d="M181 318L211 306 250 315 289 306 319 318 281 317 250 328 216 317Z"/>
+  <path fill="#131a33" d="M219 322L250 333 281 322 266 363 250 376 234 363Z"/>
+  <path fill="#060a18" d="M220 324L250 337 280 324 270 341 250 349 230 341Z"/>
+  <path fill="url(#edge)" d="M158 351L181 317 208 306 191 322 171 354 177 381 201 397 169 385ZM342 351L319 317 292 306 309 322 329 354 323 381 299 397 331 385Z"/>
+  <path fill="#000210" stroke="#020415" stroke-width="4" d="M178 353Q190 321 212 331L232 358 227 374 207 374 183 364ZM322 353Q310 321 288 331L268 358 273 374 293 374 317 364Z"/>
+  <path fill="url(#bronze)" d="M180 354L192 335 206 333 222 354 205 344 194 346 186 359ZM320 354L308 335 294 333 278 354 295 344 306 346 314 359Z"/>
+  <path fill="#ffaf16" d="M182 351L189 335 204 328 214 333 202 332 191 340ZM318 351L311 335 296 328 286 333 298 332 309 340Z"/>
+  <path fill="#e88013" d="M236 363L250 368 264 363 258 374 250 377 242 374Z"/>
+  <!-- Aro de oro macizo -->
+  <g fill="none" stroke-linecap="round">
+    <path stroke="#020412" stroke-width="31" d="M215 362A57 57 0 1 0 285 362"/>
+    <path stroke="url(#bronze)" stroke-width="25" d="M215 362A57 57 0 1 0 285 362"/>
+    <path stroke="url(#ring)" stroke-width="19" d="M215 360A57 57 0 1 0 285 360"/>
+    <path stroke="#ffda39" stroke-width="3" d="M214 357A62 62 0 1 0 286 357"/>
+    <path stroke="#fffabd" stroke-width="4" d="M192 410Q192 382 214 365M220 454Q247 470 275 456M291 370Q308 386 308 402"/>
+    <path stroke="#fff" stroke-width="2" d="M195 430Q202 448 220 459M267 468Q297 462 308 431"/>
+  </g>
+  <path fill="#fff6ad" d="M105 211L154 222 163 229 129 218ZM396 211L346 222 337 229 371 218Z"/>
+  <use xlink:href="#star" transform="translate(69 133) rotate(18) scale(.86)"/>
+  <use xlink:href="#star" transform="translate(422 126) rotate(-12) scale(.53)"/>
+  <use xlink:href="#star" transform="translate(196 394) rotate(-28) scale(.67)"/>
+  <use xlink:href="#star" transform="translate(280 459) rotate(-20)"/>
+  <use xlink:href="#star" transform="translate(151 220) rotate(17) scale(.52)"/>
+  <use xlink:href="#star" transform="translate(339 225) rotate(-17) scale(.5)"/>
+  <use xlink:href="#star" transform="translate(428 363) rotate(-29) scale(.72)"/>
+  <!-- Ascua y cascotes a contraluz -->
+  <path fill="#ff7900" d="M0 454L55 366 10 452ZM81 412L99 355 89 402ZM398 403L387 348 405 391ZM500 445L474 414 495 450ZM397 551L385 492 401 540ZM102 569L139 500 111 565ZM316 616L300 555 324 605Z"/>
+  <path fill="#ffdb53" d="M14 432L55 366 26 422ZM81 411L99 355 90 397ZM399 397L387 348 400 389ZM468 462l-8-24 11 15ZM19 516l6-21 3 8ZM118 469l5-14 3 6ZM367 430l-8-22 10 13ZM344 516l-6-15 8 10ZM82 534l18-31-9 25ZM401 536L385 492 398 514ZM481 513l-5-13 9 9Z"/>
+  <path fill="#040719" d="M-2 593L46 514 32 566ZM391 487L403 454 421 510ZM452 590L438 535 500 563 500 589ZM80 485L91 459 96 481Z"/>
+  <path fill="#b36b24" d="M-2 591L46 514 17 575ZM391 487L403 454 400 480ZM438 535L500 563 488 571ZM80 485L91 459 88 479Z"/>
+  <path fill="url(#fade)" d="M0 494H500V700H0Z"/>
+</svg>

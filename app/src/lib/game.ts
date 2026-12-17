@@ -143,11 +143,16 @@ export async function fetchPlayerEr(wallet: PublicKey): Promise<Player | null> {
   return toPlayer(coder.accounts.decode("Player", info.data));
 }
 
-export async function fetchArena(): Promise<Arena> {
-  const info = await er.getAccountInfo(ARENA, "confirmed");
+/** One snapshot: a resolved slot can be reused between separate RPC reads. */
+export async function fetchGameEr(wallet: PublicKey) {
+  const { context, value: [account, info] } = await er.getMultipleAccountsInfoAndContext(
+    [playerAddress(wallet), ARENA], "confirmed",
+  );
   if (!info) throw new Error("Arena not found on the ER");
   const d = coder.accounts.decode("Arena", info.data);
-  return { committed: big(d.committed), duels: d.duels.map(toDuel) };
+  const a: Arena = { committed: big(d.committed), duels: d.duels.map(toDuel) };
+  const p = account?.owner.equals(PROGRAM_ID) ? toPlayer(coder.accounts.decode("Player", account.data)) : null;
+  return { p, a, slot: context.slot };
 }
 
 /** Where the Player PDA is on base: missing, created but not delegated, or delegated. */
@@ -447,7 +452,7 @@ export const openPack = (wallet: PublicKey, s: StoredSession) =>
   send(
     "er",
     [keypairSigner(s.keypair)],
-    [ix("open_pack", { ...asSession(wallet, s), program_identity: PROGRAM_IDENTITY })],
+    [ix("open_pack", { ...asSession(wallet, s), program_identity: PROGRAM_IDENTITY, arena: ARENA })],
     t("tx.openPack"),
   );
 
@@ -513,7 +518,7 @@ export const sellCard = (wallet: PublicKey, s: StoredSession, cardIdx: number) =
 
 /** Pays the cUSDC the vault owes this player (a duel that expired unsettled). */
 export const claimOwed = (wallet: PublicKey, s: StoredSession) =>
-  send("er", [keypairSigner(s.keypair)], [ix("claim_owed", asSession(wallet, s))], t("tx.claimOwed"));
+  send("er", [keypairSigner(s.keypair)], [ix("claim_owed", { ...asSession(wallet, s), arena: ARENA })], t("tx.claimOwed"));
 
 /**
  * Voids a duel left unsettled STALE_DUEL_S after its end (or stuck waiting for

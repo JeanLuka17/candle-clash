@@ -1,19 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { CardView } from "./CardView";
-import {
-  ASSETS,
-  DECK_SIZE,
-  MAX_CARDS,
-  NO_DUEL,
-  PACK_PRICE,
-  PACK_SIZE,
-  SELL_PRICE_BY_RARITY,
-  VRF_TIMEOUT_S,
-  fmtUsdc,
-} from "../lib/config";
-import { reducedMotion, sfx } from "../lib/fx";
-import { rarityName, t } from "../lib/i18n";
+import { useState } from "react";
+import { ArrowDownWideNarrow, Check, ChevronDown, Coins, Layers, Search, SlidersHorizontal } from "lucide-react";
+import { ASSETS, DECK_SIZE, MAX_CARDS, NO_DUEL, PACK_SIZE, SELL_PRICE_BY_RARITY, fmtUsdc, powerBps } from "../lib/config";
+import { sfx } from "../lib/fx";
+import { numLocale, rarityName, t } from "../lib/i18n";
 import type { Card, Player } from "../lib/game";
+import { CardInspector } from "./CardInspector";
+import { CardView, local } from "./CardView";
+import { PackShop } from "./PackShop";
 
 type Props = {
   player: Player;
@@ -26,199 +19,153 @@ type Props = {
   onSellCard: (idx: number) => Promise<unknown>;
 };
 
-const sellPrice = (c: Card) => fmtUsdc(SELL_PRICE_BY_RARITY[c.rarity] ?? 0n);
-const cardName = (c: Card) => `${ASSETS[c.asset]} ${rarityName(c.rarity)}`;
+type Selection = { index: number; card: Card; total: number; confirm: boolean };
 
 export function Collection({ player, table, busy, now, onOpenPack, onCancelPack, onSellCard }: Props) {
-  const [reveal, setReveal] = useState<Card[] | null>(null);
-  const [flipped, setFlipped] = useState(0);
-  /** waiting: the pack shakes while the VRF callback is on its way; burst: it opens. */
-  const [stage, setStage] = useState<"idle" | "waiting" | "burst" | "cards">("idle");
-  const flippedRef = useRef(0);
-  const timers = useRef<number[]>([]);
-  const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
-  const clearTimers = () => {
-    timers.current.forEach(clearTimeout);
-    timers.current = [];
-  };
-  useEffect(() => clearTimers, []);
   const [selling, setSelling] = useState(false);
-  const [confirm, setConfirm] = useState<number | null>(null);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [rank, setRank] = useState(-1);
+  const [sort, setSort] = useState("order");
+  const { cards, card_count: total } = player;
+  const full = total + PACK_SIZE > MAX_CARDS;
+  const sellBlocked = player.active_slot !== NO_DUEL
+    ? t("col.sellDuel")
+    : total <= DECK_SIZE ? t("col.sellMin", { n: DECK_SIZE }) : null;
 
-  const full = player.card_count + PACK_SIZE > MAX_CARDS;
-  const poor = table < PACK_PRICE;
-  const packWaitS = now - player.pack_requested_at;
-  const opening = busy === "pack";
-  const inDuel = player.active_slot !== NO_DUEL;
-  const tooFew = player.card_count <= DECK_SIZE;
-  const canSell = !inDuel && !tooFew;
-
-  /** Turns cards up to `n`, with one sound for the rarest newly shown card. */
-  const flipTo = (cards: Card[], n: number) => {
-    if (n <= flippedRef.current) return;
-    const rarest = Math.max(...cards.slice(flippedRef.current, n).map((c) => c.rarity));
-    flippedRef.current = n;
-    setFlipped(n);
-    sfx.reveal(rarest);
+  // sell_card takes the original on-chain index, never the position in the filtered view.
+  const visible = cards.map((card, index) => ({ card, index })).filter(({ card }) => rank < 0 || card.rarity === rank);
+  if (sort === "power") visible.sort((a, b) => powerBps(b.card) - powerBps(a.card));
+  if (sort === "rarity") visible.sort((a, b) => b.card.rarity - a.card.rarity);
+  if (sort === "asset") visible.sort((a, b) => ASSETS[a.card.asset].localeCompare(ASSETS[b.card.asset], numLocale()));
+  const position = visible.findIndex(({ index }) => index === selection?.index);
+  const active = visible[position];
+  // Polling replaces the player object. Invalidate a selection if a sale shifted the indices.
+  const unchanged = selection && selection.total === total && active &&
+    active.card.asset === selection.card.asset && active.card.rarity === selection.card.rarity;
+  const inspect = (index: number, confirm = false) => {
+    if (!cards[index]) return;
+    sfx.tap();
+    setSelection({ index, card: cards[index], total, confirm });
   };
-
-  // The animation starts once the cards are known: it never delays the transaction.
-  const open = async () => {
-    clearTimers();
-    flippedRef.current = 0;
-    setFlipped(0);
-    setReveal(null);
-    setStage("waiting");
-    const cards = await onOpenPack();
-    if (!cards) return setStage("idle");
-    const burst = reducedMotion() ? 0 : 450;
-    sfx.pack();
-    setStage("burst");
-    later(() => {
-      setReveal(cards);
-      setStage("cards");
-    }, burst);
-    cards.forEach((_, i) => later(() => flipTo(cards, i + 1), burst + 550 + i * 650));
+  const resetGallery = () => {
+    setSelection(null);
+    setSelling(false);
+    setRank(-1);
+    setSort("order");
   };
-
-  const closeReveal = () => {
-    clearTimers();
-    setReveal(null);
-    setStage("idle");
-  };
-
-  const sell = async (idx: number) => {
-    await onSellCard(idx);
-    setConfirm(null);
-  };
-
-  const prices = SELL_PRICE_BY_RARITY.map((p, r) => `${rarityName(r)} ${fmtUsdc(p)}`).join(" · ");
+  const prices = SELL_PRICE_BY_RARITY.map((value, r) => `${rarityName(r)} ${fmtUsdc(value)}`).join(" · ");
 
   return (
-    <section className="panel">
-      <div className="panel__head">
-        <div>
+    <section className="cc-vault">
+      <div className="cc-heading">
+        <div className="cc-title">
+          <Layers size={23} aria-hidden />
           <h2>{t("col.title")}</h2>
-          <p className="muted">{t("col.sub", { n: player.card_count, max: MAX_CARDS })}</p>
+          <span className="cc-capacity" aria-label={local("Cards", "Cartas")}>
+            <b>{total.toLocaleString(numLocale())}</b> / {MAX_CARDS.toLocaleString(numLocale())}
+          </span>
         </div>
-        <div className="pack-actions">
+        <div className="cc-tools">
+          <label className="cc-filter">
+            <SlidersHorizontal size={15} aria-hidden />
+            <select aria-label={local("Filter by rarity", "Filtrar por rareza")} value={rank} onChange={(e) => setRank(Number(e.target.value))}>
+              <option value={-1}>{local("All rarities", "Todas")}</option>
+              {SELL_PRICE_BY_RARITY.map((_, r) => (
+                <option value={r} key={r}>
+                  {rarityName(r)} ({cards.filter((c) => c.rarity === r).length.toLocaleString(numLocale())})
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} aria-hidden />
+          </label>
+          <label className="cc-filter">
+            <ArrowDownWideNarrow size={17} aria-hidden />
+            <select aria-label={local("Sort by", "Ordenar por")} value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="order">{local("Default", "Original")}</option>
+              <option value="power">{t("card.power")} ↓</option>
+              <option value="rarity">{local("Rarity", "Rareza")} ↓</option>
+              <option value="asset">{local("Asset", "Activo")}</option>
+            </select>
+            <ChevronDown size={14} aria-hidden />
+          </label>
           <button
-            className="btn btn--primary"
-            onClick={open}
-            disabled={!!busy || full || poor || player.pending_pack}
-            data-tour="pack"
-          >
-            {opening ? t("col.opening") : t("col.open", { price: fmtUsdc(PACK_PRICE) })}
-          </button>
-          <button
-            className={`btn ${selling ? "btn--primary" : "btn--ghost"} ${full && !selling ? "is-attention" : ""}`}
-            onClick={() => setSelling((v) => !v)}
+            type="button"
+            className={`cc-button${full || selling ? " cc-emphasis" : ""}`}
+            aria-pressed={selling}
             disabled={!!busy && !selling}
+            onClick={() => {
+              sfx.tap();
+              setSelling(!selling);
+            }}
           >
-            {selling ? t("col.sellDone") : t("col.sellMode")}
+            {selling ? <Check size={16} aria-hidden /> : <Coins size={16} aria-hidden />}
+            {selling ? t("col.sellDone") : (
+              <>
+                <span className="cc-sale-long">{t("col.sellMode")}</span>
+                <span className="cc-sale-short">{t("col.sellYes")}</span>
+              </>
+            )}
           </button>
-          {full && <span className="hint">{t("col.full")}</span>}
-          {!full && poor && <span className="hint">{t("col.poor")}</span>}
         </div>
       </div>
-
-      {selling && (
-        <div className="notice sell-notice">
-          {inDuel ? t("col.sellDuel") : tooFew ? t("col.sellMin", { n: DECK_SIZE }) : t("col.sellHint", { prices })}
-        </div>
-      )}
-
-      {player.pending_pack && !opening && (
-        <div className="notice">
-          {t("col.pending", { s: Math.max(0, packWaitS) })}
-          {packWaitS >= VRF_TIMEOUT_S ? (
-            <button className="btn btn--ghost" onClick={onCancelPack} disabled={!!busy}>
-              {t("col.refund", { price: fmtUsdc(PACK_PRICE) })}
-            </button>
+      <div className="cc-layout">
+        <PackShop
+          player={player}
+          table={table}
+          busy={busy}
+          now={now}
+          onOpenPack={onOpenPack}
+          onCancelPack={onCancelPack}
+          onReady={resetGallery}
+          onInspect={inspect}
+        />
+        <div className="cc-inventory">
+          {selling && <p className="cc-sales" role="status">{sellBlocked ?? t("col.sellHint", { prices })}</p>}
+          {visible.length ? (
+            <>
+              <div className={`cc-grid${total <= DECK_SIZE ? " cc-starters" : ""}`}>
+                {visible.map(({ card, index }) => (
+                  <CardView
+                    key={index}
+                    card={card}
+                    badge={selling && !sellBlocked ? t("col.sellBadge", { amount: fmtUsdc(SELL_PRICE_BY_RARITY[card.rarity]) }) : undefined}
+                    disabled={selling && (!!busy || !!sellBlocked)}
+                    onClick={() => inspect(index, selling)}
+                  />
+                ))}
+              </div>
+              {!selling && (
+                <p className="cc-tip">
+                  <Search size={15} aria-hidden />
+                  {local("Select a card to compare power and resale prices.", "Elige una carta para comparar poder y precios de venta.")}
+                </p>
+              )}
+            </>
           ) : (
-            <span className="muted">{t("col.refundLater", { s: VRF_TIMEOUT_S })}</span>
+            <div className="cc-empty" role="status">
+              <Layers size={30} aria-hidden />
+              {rank < 0 ? local("Open a pack to start your collection.", "Abre un sobre para empezar tu colección.") : (
+                <>
+                  {local("No cards of this rarity yet.", "Aún no tienes cartas de esta rareza.")}
+                  <button className="cc-button" type="button" onClick={() => setRank(-1)}>{local("Show all", "Ver todas")}</button>
+                </>
+              )}
+            </div>
           )}
         </div>
-      )}
-
-      <div className={`grid ${selling ? "is-selling" : ""}`}>
-        {player.cards.map((c, i) => (
-          <CardView
-            key={i}
-            card={c}
-            badge={selling && canSell ? t("col.sellBadge", { amount: sellPrice(c) }) : undefined}
-            disabled={selling && !canSell}
-            onClick={selling && canSell && !busy ? () => setConfirm(i) : undefined}
-          />
-        ))}
-        {Array.from({ length: MAX_CARDS - player.card_count }, (_, i) => (
-          <div key={`e${i}`} className="card-slot" />
-        ))}
       </div>
-
-      {confirm !== null && player.cards[confirm] && (
-        <div className="modal" role="dialog" aria-label={t("col.sellMode")}>
-          <div className="modal__box sell-confirm">
-            <CardView card={player.cards[confirm]} size="sm" />
-            <p>{t("col.sellConfirm", { card: cardName(player.cards[confirm]), amount: sellPrice(player.cards[confirm]) })}</p>
-            <div className="sell-confirm__actions">
-              <button className="btn btn--ghost" onClick={() => setConfirm(null)} disabled={busy === "sell"}>
-                {t("col.sellNo")}
-              </button>
-              <button className="btn btn--primary" onClick={() => sell(confirm)} disabled={!!busy}>
-                {busy === "sell" ? t("col.selling") : t("col.sellYes")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {(stage === "waiting" || stage === "burst") && (
-        <div className="modal" role="dialog" aria-label={t("fx.packWaiting")}>
-          <div className="modal__box reveal">
-            <div className={`pack ${stage === "burst" ? "is-burst" : "is-shaking"}`} aria-hidden>
-              <span className="pack__flap" />
-              <span className="pack__logo">
-                <span />
-                <span />
-                <span />
-              </span>
-              <span className="pack__name">Candle Clash</span>
-            </div>
-            <p className="muted" aria-live="polite">
-              {t("fx.packWaiting")}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {reveal && stage === "cards" && (
-        <div className="modal" role="dialog" aria-label={t("col.revealTitle")}>
-          <div className="modal__box reveal">
-            <h3>{t("col.revealTitle")}</h3>
-            <p className="muted">{t("col.revealSub")}</p>
-            <div className="reveal__cards">
-              {reveal.map((c, i) => (
-                <div key={i} className={`reveal__slot glow-r${c.rarity} ${i < flipped ? "is-shown" : ""}`}>
-                  <CardView card={c} faceDown={i >= flipped} />
-                  {i < flipped && c.rarity === 3 && (
-                    <span className="sparkles" aria-hidden>
-                      {Array.from({ length: 8 }, (_, k) => (
-                        <span key={k} style={{ "--k": k } as CSSProperties} />
-                      ))}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-            <button
-              className="btn btn--primary"
-              onClick={() => (flipped < reveal.length ? flipTo(reveal, reveal.length) : closeReveal())}
-            >
-              {flipped < reveal.length ? t("col.revealAll") : t("col.toCollection")}
-            </button>
-          </div>
-        </div>
+      {unchanged && (
+        <CardInspector
+          card={active.card}
+          position={position}
+          count={visible.length}
+          confirmSale={selection.confirm}
+          busy={busy}
+          sellBlocked={sellBlocked}
+          onClose={() => setSelection(null)}
+          onStep={(delta) => inspect(visible[(position + delta + visible.length) % visible.length].index)}
+          onSell={() => onSellCard(active.index)}
+        />
       )}
     </section>
   );

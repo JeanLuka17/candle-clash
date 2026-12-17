@@ -1,49 +1,84 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import {
+  Bot, Coins, Layers, LoaderCircle, Plus, RotateCcw, Swords, Timer, TrendingDown, TrendingUp, Trophy,
+} from "lucide-react";
 import { CardView } from "./CardView";
 import {
   ASSETS,
+  CUSDC,
   DECK_SIZE,
   DIRECTION_LONG,
   DIRECTION_SHORT,
+  DUEL_DURATION_S,
   MAX_STAKE,
   MIN_STAKE,
   fmtUsdc,
   parseUsdc,
 } from "../lib/config";
 import type { Pick, Player } from "../lib/game";
-import { t } from "../lib/i18n";
+import { reducedMotion, sfx } from "../lib/fx";
+import { numLocale, t } from "../lib/i18n";
+import "../styles/lobby.css";
 
 type Props = {
   player: Player;
   /** cUSDC on the table (ER). */
   table: bigint;
-  /** What the table vault can still cover (balance minus 2x the stakes in play); null = unknown. */
+  /** Unreserved balance after duel payouts, owed stakes and pending packs; null = unknown. */
   vaultFree: bigint | null;
   busy: string | null;
   onStart: (picks: Pick[], stake: bigint) => void;
 };
 
 export function DuelBuilder({ player, table, vaultFree, busy, onStart }: Props) {
-  // Ordered picks: card index -> direction.
+  const es = numLocale() === "es";
+  const starting = busy === "duel";
   const [picks, setPicks] = useState<Pick[]>([]);
   const [stakeText, setStakeText] = useState("5");
+  const hand = useRef<HTMLDivElement>(null);
+  const deck = useRef<HTMLDivElement>(null);
+  const origin = useRef<DOMRect | null>(null);
 
-  const toggle = (idx: number) =>
-    setPicks((p) =>
-      p.some((x) => x.card_idx === idx)
-        ? p.filter((x) => x.card_idx !== idx)
-        : p.length < DECK_SIZE
-          ? [...p, { card_idx: idx, direction: DIRECTION_LONG }]
-          : p,
+  const toggle = (idx: number) => {
+    sfx.tap();
+    if (picks.some((p) => p.card_idx === idx)) {
+      setPicks(picks.filter((p) => p.card_idx !== idx));
+    } else if (picks.length < DECK_SIZE) {
+      origin.current = hand.current?.children[idx]?.getBoundingClientRect() ?? null;
+      setPicks([...picks, { card_idx: idx, direction: DIRECTION_LONG }]);
+    }
+  };
+
+  // Animate the destination itself so rapid picks need no clones, timers or cleanup.
+  useLayoutEffect(() => {
+    const from = origin.current;
+    origin.current = null;
+    if (!from || reducedMotion()) return;
+    const slot = deck.current?.children[picks.length - 1]?.firstElementChild;
+    if (!slot?.animate) return;
+    const to = slot.getBoundingClientRect();
+    if (!to.width) return;
+    const x = from.left - to.left + (from.width - to.width) / 2;
+    const y = from.top - to.top + (from.height - to.height) / 2;
+    slot.animate(
+      [
+        { transform: `translate(${x}px, ${y}px) scale(${from.width / to.width}) rotate(-7deg)`, opacity: 0.7, zIndex: 5 },
+        { transform: "translateY(-6px) scale(1.05) rotate(2deg)", opacity: 1, zIndex: 5, offset: 0.8 },
+        { transform: "none", zIndex: 5 },
+      ],
+      { duration: 420, easing: "cubic-bezier(.22,.68,.28,1)" },
     );
-  const setDir = (idx: number, direction: number) =>
-    setPicks((p) => p.map((x) => (x.card_idx === idx ? { ...x, direction } : x)));
+  }, [picks]);
+
+  const browse = () => {
+    sfx.tap();
+    const next = hand.current?.querySelector<HTMLButtonElement>(".card:not(.is-selected):enabled");
+    next?.focus({ preventScroll: true });
+    next?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+  };
 
   const stake = parseUsdc(stakeText) ?? 0n;
-  const maxStake = useMemo(
-    () => [table, MAX_STAKE, vaultFree ?? MAX_STAKE].reduce((a, b) => (b < a ? b : a)),
-    [table, vaultFree],
-  );
+  const maxStake = [table, MAX_STAKE, vaultFree ?? MAX_STAKE].reduce((a, b) => (b < a ? b : a));
   const stakeError =
     stake < MIN_STAKE || stake > MAX_STAKE
       ? t("duel.errStake", { min: fmtUsdc(MIN_STAKE), max: fmtUsdc(MAX_STAKE) })
@@ -52,98 +87,176 @@ export function DuelBuilder({ player, table, vaultFree, busy, onStart }: Props) 
         : vaultFree !== null && stake > vaultFree
           ? t("duel.errReserve")
           : null;
-  const ready = picks.length === DECK_SIZE && !stakeError;
+  const ready = picks.length === DECK_SIZE && picks.every((p) => player.cards[p.card_idx]) && !stakeError;
 
   return (
-    <section className="panel">
-      <div className="panel__head">
-        <div>
-          <h2>{t("duel.title")}</h2>
-          <p className="muted">{t("duel.sub", { n: DECK_SIZE })}</p>
-        </div>
-      </div>
+    <section className="cc-lobby cc-forge" aria-labelledby="deck-title">
+      <div className="cc-assembly" data-tour="builder">
+        <header className="cc-lobby-head">
+          <h2 id="deck-title"><Layers aria-hidden />{es ? "Arma tu mazo" : "Build your deck"}</h2>
+          <div className="cc-progress" role="status">
+            {picks.length}/{DECK_SIZE}
+            {Array.from({ length: DECK_SIZE }, (_, i) => (
+              <i key={i} data-lit={i < picks.length} aria-hidden />
+            ))}
+          </div>
+        </header>
+        <p className="cc-guide">
+          {es ? `Elige ${DECK_SIZE} cartas.` : `Pick ${DECK_SIZE} cards.`}{" "}
+          <b>{es ? "LONG si sube" : "LONG for up"}</b> · <b>{es ? "SHORT si baja" : "SHORT for down"}</b>
+        </p>
 
-      <div className="builder" data-tour="builder">
-        <div className="builder__deck">
+        <div className="cc-deck" ref={deck}>
           {Array.from({ length: DECK_SIZE }, (_, i) => {
             const p = picks[i];
-            if (!p)
-              return (
-                <div key={i} className="deck-slot">
-                  <span className="muted">{t("duel.slot", { n: i + 1 })}</span>
-                </div>
-              );
-            const card = player.cards[p.card_idx];
+            const card = p && player.cards[p.card_idx];
+            const label = t("duel.slot", { n: i + 1 });
             return (
-              <div key={i} className="deck-slot is-filled">
-                <CardView card={card} size="sm" onClick={() => toggle(p.card_idx)} badge={t("duel.remove")} />
-                <div className="dir-toggle" role="group" aria-label={t("duel.direction", { asset: ASSETS[card.asset] })}>
-                  <button
-                    className={`dir dir--long ${p.direction === DIRECTION_LONG ? "is-on" : ""}`}
-                    onClick={() => setDir(p.card_idx, DIRECTION_LONG)}
-                  >
-                    ▲ LONG
-                  </button>
-                  <button
-                    className={`dir dir--short ${p.direction === DIRECTION_SHORT ? "is-on" : ""}`}
-                    onClick={() => setDir(p.card_idx, DIRECTION_SHORT)}
-                  >
-                    ▼ SHORT
-                  </button>
+              <div className="cc-slot" key={p?.card_idx ?? `empty-${i}`}>
+                <div className="cc-slot__face">
+                  {card ? (
+                    <CardView
+                      card={card}
+                      size="sm"
+                      onClick={() => toggle(p.card_idx)}
+                      disabled={starting}
+                      badge={`× ${t("duel.remove")}`}
+                    />
+                  ) : (
+                    <button className="cc-placeholder" data-next={i === picks.length} onClick={browse}
+                      disabled={player.cards.length <= picks.length}>
+                      <span aria-hidden>0{i + 1}</span>
+                      <Plus aria-hidden />
+                      {label}
+                    </button>
+                  )}
+                </div>
+                <div className="cc-direction" role="group"
+                  aria-label={card ? `${label} · ${t("duel.direction", { asset: ASSETS[card.asset] })}` : label}>
+                  {[DIRECTION_LONG, DIRECTION_SHORT].map((direction) => (
+                    <button
+                      key={direction}
+                      disabled={!card || starting}
+                      aria-pressed={p?.direction === direction}
+                      onClick={() => {
+                        sfx.tap();
+                        setPicks(picks.map((pick, j) => (i === j ? { ...pick, direction } : pick)));
+                      }}
+                    >
+                      {direction === DIRECTION_LONG
+                        ? <><TrendingUp size={15} aria-hidden />LONG</>
+                        : <><TrendingDown size={15} aria-hidden />SHORT</>}
+                    </button>
+                  ))}
                 </div>
               </div>
             );
           })}
         </div>
-
-        <div className="builder__stake">
-          <label htmlFor="stake">{t("duel.stake")}</label>
-          <div className="stake-row">
-            <input
-              id="stake"
-              inputMode="decimal"
-              value={stakeText}
-              onChange={(e) => setStakeText(e.target.value.replace(/[^\d.,]/g, ""))}
-            />
-            {["1", "5", "10"].map((v) => (
-              <button key={v} className="chip-btn" onClick={() => setStakeText(v)}>
-                {v}
-              </button>
-            ))}
-            <button className="chip-btn" onClick={() => setStakeText((Number(maxStake) / 1e6).toString())}>
-              {t("duel.max")}
-            </button>
-          </div>
-          <p className="muted small">
-            {t("duel.payout", { win: fmtUsdc(stake * 2n), reserve: vaultFree !== null ? fmtUsdc(vaultFree) : "…" })}
-          </p>
-          {stakeError && stakeText !== "" && <p className="warn small">{stakeError}</p>}
-          <button
-            className="btn btn--primary btn--lg"
-            disabled={!ready || !!busy}
-            onClick={() => onStart(picks, stake)}
-          >
-            {busy === "duel" ? t("duel.busy") : t("duel.go")}
-          </button>
-        </div>
       </div>
 
-      <h3 className="section-title">{t("duel.yourCollection")}</h3>
-      <div className="grid grid--sm">
-        {player.cards.map((c, i) => {
-          const order = picks.findIndex((p) => p.card_idx === i);
-          return (
-            <CardView
-              key={i}
-              card={c}
-              size="sm"
-              selected={order >= 0}
-              badge={order >= 0 ? `#${order + 1}` : undefined}
-              disabled={order < 0 && picks.length >= DECK_SIZE}
-              onClick={() => toggle(i)}
-            />
-          );
-        })}
+      <div className="cc-hand">
+        <header className="cc-lobby-head">
+          <h3>{t("duel.yourCollection")} <span>{player.cards.length}</span></h3>
+          {picks.length > 0 && (
+            <button
+              className="cc-text"
+              disabled={starting}
+              onClick={() => {
+                sfx.tap();
+                setPicks([]);
+              }}
+            >
+              <RotateCcw size={14} aria-hidden />{es ? "Vaciar mazo" : "Clear deck"}
+            </button>
+          )}
+        </header>
+        <div className="cc-tray" ref={hand}>
+          {player.cards.map((card, i) => {
+            const order = picks.findIndex((p) => p.card_idx === i);
+            return (
+              <CardView
+                key={i}
+                card={card}
+                size="sm"
+                selected={order >= 0}
+                badge={order >= 0 ? `#${order + 1}` : undefined}
+                disabled={starting || (order < 0 && picks.length >= DECK_SIZE)}
+                onClick={() => toggle(i)}
+              />
+            );
+          })}
+        </div>
+        {player.cards.length < DECK_SIZE && (
+          <p className="cc-note">{es ? "Abre un sobre en Colección para completar el mazo." : "Open a pack in Collection to complete your deck."}</p>
+        )}
+      </div>
+
+      <div className="cc-stake">
+        <div className="cc-opponent">
+          <Bot size={19} aria-hidden /> VS NEXUS · VRF
+          <Timer size={16} aria-hidden /> {DUEL_DURATION_S} s
+        </div>
+        <div className="cc-lobby-head">
+          <label htmlFor="stake">{es ? "Apuesta" : "Stake"}</label>
+          <span>{t("stat.table")}: {fmtUsdc(table)} cUSDC</span>
+        </div>
+        <div className="cc-amount">
+          <Coins size={20} aria-hidden />
+          <input
+            id="stake"
+            inputMode="decimal"
+            autoComplete="off"
+            value={stakeText}
+            disabled={starting}
+            aria-invalid={!!stakeError}
+            aria-describedby="stake-info"
+            onChange={(e) => setStakeText(e.target.value.replace(/[^\d.,]/g, ""))}
+          />
+          cUSDC
+        </div>
+        <div className="cc-presets">
+          {([1, 5, 10, "max"] as const).map((v) => {
+            const amount = v === "max" ? maxStake : BigInt(v) * CUSDC;
+            return (
+              <button
+                key={v}
+                disabled={starting || amount > maxStake || amount < MIN_STAKE}
+                title={`${fmtUsdc(amount)} cUSDC`}
+                data-active={v !== "max" && amount === stake}
+                onClick={() => {
+                  sfx.tap();
+                  setStakeText(fmtUsdc(amount));
+                }}
+              >
+                {v === "max" ? t("duel.max") : v}
+              </button>
+            );
+          })}
+        </div>
+        <div className="cc-prize">
+          <Trophy size={17} aria-hidden />{es ? "Si ganas" : "Win payout"} ×2
+          <strong>{stakeError ? "—" : fmtUsdc(stake * 2n)} cUSDC</strong>
+        </div>
+        <p id="stake-info" className="cc-note" role="status">
+          {stakeError ? <span className="cc-lobby-warn">{stakeError}</span> : (
+            <>
+              {es ? "Empate: reembolso · Reserva: " : "Tie: refund · Vault: "}
+              {vaultFree !== null ? fmtUsdc(vaultFree) : "…"} cUSDC
+            </>
+          )}
+        </p>
+        <button
+          className="cc-action cc-battle"
+          disabled={!ready || !!busy}
+          onClick={() => {
+            sfx.tap();
+            onStart(picks, stake);
+          }}
+        >
+          {starting ? <><LoaderCircle className="cc-spin" aria-hidden />{t("duel.busy")}</>
+            : <><Swords aria-hidden />{es ? "A la batalla" : "Start battle"}</>}
+        </button>
       </div>
     </section>
   );

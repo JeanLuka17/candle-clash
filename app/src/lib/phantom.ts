@@ -1,5 +1,6 @@
 import { PublicKey, Transaction } from "@solana/web3.js";
 import type { TxSigner } from "./chain";
+import { t } from "./i18n";
 
 type PhantomProvider = {
   isPhantom?: boolean;
@@ -9,7 +10,7 @@ type PhantomProvider = {
   signTransaction: (tx: Transaction) => Promise<Transaction>;
   signAllTransactions?: (txs: Transaction[]) => Promise<Transaction[]>;
   on: (event: "accountChanged" | "disconnect", cb: (pk?: PublicKey | null) => void) => void;
-  removeAllListeners?: (event: string) => void;
+  removeListener?: (event: "accountChanged" | "disconnect", cb: (pk?: PublicKey | null) => void) => void;
 };
 
 declare global {
@@ -23,11 +24,23 @@ export const getPhantom = (): PhantomProvider | null => {
   return p?.isPhantom ? p : null;
 };
 
-export const walletSigner = (p: PhantomProvider, publicKey: PublicKey): TxSigner => ({
-  publicKey,
-  sign: (tx) => p.signTransaction(tx),
-  signAll: p.signAllTransactions ? (txs) => p.signAllTransactions!(txs) : undefined,
-});
+export const walletSigner = (p: PhantomProvider, publicKey: PublicKey): TxSigner => {
+  // A batch may be simulated while the user switches accounts in Phantom.
+  const ensureCurrent = () => {
+    if (!p.publicKey?.equals(publicKey)) throw new Error(t("err.walletChanged"));
+  };
+  async function request<T>(sign: () => Promise<T>) {
+    ensureCurrent();
+    const signed = await sign();
+    ensureCurrent();
+    return signed;
+  }
+  return {
+    publicKey,
+    sign: tx => request(() => p.signTransaction(tx)),
+    signAll: p.signAllTransactions ? txs => request(() => p.signAllTransactions!(txs)) : undefined,
+  };
+};
 
 /** Phone or tablet browser (iPadOS reports itself as a Mac with touch). */
 export const isMobileBrowser = () =>

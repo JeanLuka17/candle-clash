@@ -1,0 +1,15 @@
+Candle Clash - particle textures
+
+Particle Pack 1.1 by Kenney Vleugels, https://kenney.nl/assets/particle-pack
+License for the textures and these edits: Creative Commons Zero v1.0 Universal
+SPDX-License-Identifier: CC0-1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+  spark.png   PNG (Transparent)/star_07.png
+  glow.png    PNG (Transparent)/star_05.png
+
+Edits: white RGB, normalized alpha masks, radial smoothing for glow,
+resized to 256 x 256.
+
+Additional filter template credits from the pack: Indigo Ray, Craig Nisbet,
+Zoltan Erdokovy, Heliagon, ThreeDee, Killst4r and Tim2501.

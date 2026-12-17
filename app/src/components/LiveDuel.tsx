@@ -1,23 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { CardView } from "./CardView";
-import { Sparkline } from "./Sparkline";
+import { useEffect, useRef, useState } from "react";
+import { LoaderCircle } from "lucide-react";
 import {
-  ASSETS,
-  DIRECTION_LONG,
-  DUEL_PENDING_VRF,
-  DUEL_RESOLVED,
-  DUEL_RUNNING,
-  SETTLE_GRACE_S,
-  STALE_DUEL_S,
-  VRF_TIMEOUT_S,
-  fmtPower,
-  fmtUsdc,
+  DUEL_PENDING_VRF, DUEL_RESOLVED, DUEL_RUNNING, SETTLE_GRACE_S, STALE_DUEL_S, VRF_TIMEOUT_S,
 } from "../lib/config";
-import { confetti, shake, sfx, useCountUp } from "../lib/fx";
-import { t, tr, winnerText } from "../lib/i18n";
-import { explorerTx } from "../lib/chain";
+import { confetti, shake, sfx } from "../lib/fx";
+import { numLocale, t } from "../lib/i18n";
 import type { Duel } from "../lib/game";
-import { fetchPrices, findEndPrices, fmtMove, fmtPrice, fmtPts, scoreSide, toNumber, type CardLine } from "../lib/prices";
+import { fetchPrices, findEndPrices, MAX_QUOTE_AGE_S, scoreSide, toNumber } from "../lib/prices";
+import { BattleHud, BattleFeed } from "./BattleHud";
+import { BattleDeck } from "./BattleDeck";
+import { BattleResult, BattleSummary } from "./BattleResult";
+import "../styles/battle.css";
+
+/** In asset order. Raw oracle integers for scoring; seconds and decimal prices for charts. */
+export type BattleReplay = { prices: bigint[]; history: { t: number; p: number }[][]; publishTime?: number };
 
 type Props = {
   duel: Duel;
@@ -27,365 +23,194 @@ type Props = {
   onSettle: () => void;
   onExpire: () => void;
   onDone: () => void;
+  replay?: BattleReplay;
 };
 
-type History = { t: number; p: number }[][]; // per asset
+type Settlement = { prices: bigint[]; sig: string } | "missing" | null;
 
-/** Damage bar: centered on 0, scaled to the largest |damage| on the table. */
-function DamageBar({ damage, scale }: { damage: bigint; scale: number }) {
-  const v = Number(damage);
-  const w = Math.min(50, (Math.abs(v) / scale) * 50);
-  return (
-    <div className="dmg" title={`${fmtPts(damage)} pts`}>
-      <div className="dmg__axis" />
-      <div className={`dmg__fill ${v >= 0 ? "is-pos" : "is-neg"}`} style={v >= 0 ? { left: "50%", width: `${w}%` } : { right: "50%", width: `${w}%` }} />
-    </div>
-  );
+export function LiveDuel(props: Props) {
+  const key = props.duel.request_id.toString();
+  // A replay uses the historical stream and never mounts the oracle or log search.
+  return props.replay
+    ? <Battle key={key} {...props} data={props.replay} />
+    : <LiveSession key={`${key}:${props.duel.start_ts}`} {...props} />;
 }
 
-/**
- * One line for results that read as a paradox: the winner is whoever has the
- * higher score, even when both scores are negative.
- */
-function explain(winner: number, me: bigint, bot: bigint): string | null {
-  if (winner === 3) return null;
-  const pair = `(${fmtPts(me)} vs ${fmtPts(bot)} pts)`;
-  if (me < 0n && bot < 0n) {
-    if (winner === 1) return t("live.why.bothLostWin", { pair });
-    if (winner === 2) return t("live.why.bothLostLose", { pair });
-    return t("live.why.bothLostTie", { pair });
-  }
-  if (me === 0n && bot === 0n) return t("live.why.noMove");
-  return null;
-}
-
-export function LiveDuel({ duel, now, busy, onCancel, onSettle, onExpire, onDone }: Props) {
+function LiveSession(props: Props) {
+  const { duel, now } = props;
   const end = duel.start_ts + duel.duration_s;
   const running = duel.status === DUEL_RUNNING;
+  const left = Math.ceil(end - now);
+  const active = running && left > 0;
   const resolved = duel.status === DUEL_RESOLVED;
-  const [latest, setLatest] = useState<bigint[] | null>(null);
-  const [history, setHistory] = useState<History>(() => [[], [], [], [], []]);
-  const [final, setFinal] = useState<{ prices: bigint[]; sig: string } | null | "missing">(null);
-  const key = duel.request_id.toString();
-  const keyRef = useRef(key);
-  // The parent re-reads the ER every 1.5 s and passes a NEW duel object each
-  // time: effects that must survive those refreshes read it through a ref.
-  const duelRef = useRef(duel);
-  duelRef.current = duel;
+  const [data, setData] = useState<BattleReplay>(() => ({
+    prices: [],
+    history: duel.start_price.map((p, a) => p > 0n ? [{ t: duel.start_ts, p: toNumber(p, a) }] : []),
+  }));
+  const [final, setFinal] = useState<Settlement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  // App refreshes the duel object every 1.5 s. Keep in-flight requests across refreshes.
+  const current = useRef(duel);
+  current.current = duel;
 
-  // Reset when another duel is shown.
   useEffect(() => {
-    keyRef.current = key;
-    setLatest(null);
-    setFinal(null);
-    setHistory(
-      duel.start_price.map((p, a) => (p > 0n ? [{ t: duel.start_ts, p: toNumber(p, a) }] : [])),
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, duel.start_ts]);
-
-  // Poll the oracle on the ER about once a second while the duel runs.
-  useEffect(() => {
-    if (!running) return;
-    let stop = false;
-    const tick = async () => {
+    if (!active) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function tick() {
+      const start = Date.now();
       try {
-        const { prices } = await fetchPrices();
-        if (stop || keyRef.current !== key) return;
-        const t = Date.now() / 1000;
-        setLatest(prices);
-        if (t <= end + 1)
-          setHistory((h) => h.map((pts, a) => [...pts, { t: Math.min(t, end), p: toNumber(prices[a], a) }]));
+        const { prices, publishTime } = await fetchPrices();
+        if (stopped) return;
+        const time = Math.min(Date.now() / 1000, end);
+        setData(({ history }) => ({
+          prices, publishTime,
+          history: history.map((pts, a) => [...pts, { t: time, p: toNumber(prices[a], a) }]),
+        }));
       } catch (e) {
         console.warn("prices", e);
       }
-    };
+      if (!stopped) timer = setTimeout(tick, Math.max(0, 1000 - (Date.now() - start)));
+    }
     tick();
-    const id = setInterval(tick, 1000);
     return () => {
-      stop = true;
-      clearInterval(id);
+      stopped = true;
+      clearTimeout(timer);
     };
-  }, [running, key, end]);
+  }, [active, end]);
 
-  // After the settle: the exact end prices from the settle transaction log.
   useEffect(() => {
-    if (!resolved || final !== null || duel.winner === 3) return;
-    let stop = false;
-    (async () => {
-      for (let i = 0; i < 8 && !stop; i++) {
-        const r = await findEndPrices(duelRef.current).catch(() => null);
-        if (r) {
-          if (!stop) {
-            setFinal(r);
-            setHistory((h) => h.map((pts, a) => [...pts, { t: end, p: toNumber(r.prices[a], a) }]));
-          }
-          return;
-        }
-        await new Promise((res) => setTimeout(res, 1500));
-      }
-      if (!stop) setFinal("missing");
-    })();
+    if (!resolved || duel.winner === 3) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function lookup(attempt: number) {
+      if (stopped) return;
+      const result = await findEndPrices(current.current).catch(() => null);
+      if (stopped) return;
+      if (result) {
+        setFinal(result);
+        setData(({ history }) => ({
+          prices: result.prices,
+          history: history.map((pts, a) => [
+            ...pts.filter((pt) => pt.t < end),
+            { t: end, p: toNumber(result.prices[a], a) },
+          ]),
+        }));
+      } else if (attempt < 8) timer = setTimeout(() => lookup(attempt + 1), 1500);
+      else setFinal("missing");
+    }
+    lookup(1);
     return () => {
-      stop = true;
+      stopped = true;
+      clearTimeout(timer);
     };
-    // Keyed on the duel id, not the object: see duelRef.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolved, final, key, end, duel.winner]);
+  }, [resolved, duel.winner, end]);
 
-  // ------------------------------------------------------------- effects
-  const panelRef = useRef<HTMLElement>(null);
-  const left = end - now;
-  // Ticks in the last 5 s (one per second shown on the clock).
+  const sawRunning = useRef(false);
   useEffect(() => {
-    if (running && left >= 1 && left <= 5) sfx.tick(left === 1);
+    if (running) sawRunning.current = true;
+    if (running && left > 0 && left <= 5) sfx.tick(left === 1);
   }, [running, left]);
-
-  // Result effects only for a duel seen running here, so a reload or an old
-  // result does not replay them; once per duel.
-  const sawRunning = useRef<string | null>(null);
-  const celebrated = useRef<string | null>(null);
-  const [countFrom, setCountFrom] = useState<string | null>(null);
-  if (running && sawRunning.current !== key) sawRunning.current = key;
   useEffect(() => {
-    if (!resolved || sawRunning.current !== key || celebrated.current === key) return;
-    celebrated.current = key;
+    if (!resolved || !sawRunning.current) return;
+    sawRunning.current = false;
     if (duel.winner === 1) {
       sfx.win();
       confetti();
-      setCountFrom(key);
     } else if (duel.winner === 2) {
       sfx.lose();
-      shake(panelRef.current);
+      shake(panel.current);
     }
-  }, [resolved, key, duel.winner]);
+  }, [resolved, duel.winner]);
 
-  const endPrices = final && final !== "missing" ? final.prices : latest;
-  const started = duel.status !== DUEL_PENDING_VRF;
-  const sides = useMemo(() => {
-    if (!started || !endPrices) return null;
-    return {
-      me: scoreSide(duel.cards_a, duel.deck_a, duel.start_price, endPrices),
-      bot: scoreSide(duel.cards_b, duel.deck_b, duel.start_price, endPrices),
-    };
-  }, [started, endPrices, duel]);
+  return <div ref={panel}><Battle {...props} data={data} final={final} /></div>;
+}
 
-  const exactFinal = resolved && final && final !== "missing";
-  const scoreMe = resolved ? duel.score_a : (sides?.me.total ?? 0n);
-  const scoreBot = resolved ? duel.score_b : (sides?.bot.total ?? 0n);
-  // A win counts the player's score up from 0.
-  // (While the duel runs it also smooths the once-a-second score updates.)
-  const countUp = useCountUp(Number(scoreMe), countFrom === key ? 1200 : 600, countFrom);
-  const shownMe = BigInt(Math.round(countUp));
-  const matches = exactFinal && sides && sides.me.total === duel.score_a && sides.bot.total === duel.score_b;
-  const scale = Math.max(500, ...[...(sides?.me.lines ?? []), ...(sides?.bot.lines ?? [])].map((l) => Math.abs(Number(l.damage))));
-
-  // ----------------------------------------------------------------- header
-  let phase: React.ReactNode;
-  if (duel.status === DUEL_PENDING_VRF) {
-    const wait = now - duel.start_ts;
-    phase = (
-      <>
-        <span className="live__phase">{t("live.shuffling", { s: wait })}</span>
-        {wait >= VRF_TIMEOUT_S && (
-          <button className="btn btn--ghost" onClick={onCancel} disabled={!!busy}>
-            {t("live.vrfCancel")}
-          </button>
-        )}
-      </>
-    );
-  } else if (running && now < end) {
-    phase = (
-      <span key={left <= 10 ? left : "clock"} className={`live__clock ${left <= 10 ? "is-final" : ""}`}>
-        {left}
-        <small> s</small>
-      </span>
-    );
-  } else if (running) {
-    phase = (
-      <>
-        <span className="live__phase">{t("live.settling")}</span>
-        {now - end > 3 && now - end <= SETTLE_GRACE_S && (
-          <button className="btn btn--ghost" onClick={onSettle} disabled={!!busy}>
-            {t("live.settleManual")}
-          </button>
-        )}
-        {now - end > STALE_DUEL_S && (
-          <button className="btn btn--ghost" onClick={onExpire} disabled={!!busy}>
-            {t("live.expire")}
-          </button>
-        )}
-      </>
-    );
-  } else {
-    // Net result for the player: the vault pays 2x stake on a win, the stake back on a tie or void.
-    const delta = duel.winner === 1 ? duel.stake : duel.winner === 2 ? -duel.stake : 0n;
-    const why = explain(duel.winner, duel.score_a, duel.score_b);
-    phase = (
-      <>
-      <span className={`live__result is-w${duel.winner}`}>
-        {winnerText(duel.winner)}
-        <small className={delta > 0n ? "pos" : delta < 0n ? "neg" : ""}>
-          {" "}
-          {delta > 0n ? "+" : delta < 0n ? "−" : "±"}
-          {fmtUsdc(delta < 0n ? -delta : delta)} {t("live.chips")}
-        </small>
-      </span>
-      {why && <span className="live__why">{why}</span>}
-      </>
-    );
-  }
-
-  const progress = running ? Math.min(100, (100 * (now - duel.start_ts)) / duel.duration_s) : resolved ? 100 : 0;
-
-  const row = (line: CardLine | null, i: number, cards: Duel["cards_a"], deck: Duel["deck_a"], hidden: boolean) => {
-    const card = cards[i];
-    const pick = deck[i];
-    const pts = history[card.asset] ?? [];
-    const dmg = line?.damage ?? 0n;
-    return (
-      <div className="live-row" key={i}>
-        <CardView card={card} size="sm" faceDown={hidden} />
-        {!hidden && (
-          <div className="live-row__body">
-            <div className="live-row__head">
-              <span className={`dir-tag ${pick.direction === DIRECTION_LONG ? "is-long" : "is-short"}`}>
-                {pick.direction === DIRECTION_LONG ? "▲ LONG" : "▼ SHORT"}
-              </span>
-              <span className="live-row__price">{line ? fmtPrice(line.end, card.asset) : "…"}</span>
-              <span className={`live-row__move ${line && line.move > 0n ? "pos" : line && line.move < 0n ? "neg" : ""}`}>
-                {line ? fmtMove(line.move) : ""}
-              </span>
-            </div>
-            <Sparkline
-              points={pts}
-              t0={duel.start_ts}
-              t1={end}
-              base={toNumber(duel.start_price[card.asset], card.asset)}
-              tone={dmg > 0n ? "up" : dmg < 0n ? "down" : "flat"}
-            />
-            <div className="live-row__dmg">
-              <DamageBar damage={dmg} scale={scale} />
-              <span className={dmg > 0n ? "pos" : dmg < 0n ? "neg" : "muted"}>{fmtPts(dmg)}</span>
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const table = (title: string, lines: CardLine[], total: bigint) => (
-    <div className="summary__side">
-      <h4>{title}</h4>
-      <div className="summary__scroll">
-        <table className="summary">
-          <thead>
-            <tr>
-              <th>{t("live.th.card")}</th>
-              <th>{t("live.th.dir")}</th>
-              <th className="summary__price">{t("live.th.start")}</th>
-              <th className="summary__price">{t("live.th.end")}</th>
-              <th>{t("live.th.move")}</th>
-              <th>{t("live.th.damage")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l, i) => (
-              <tr key={i}>
-                <td>
-                  {ASSETS[l.card.asset]}{" "}
-                  <span className="muted">
-                    {fmtPower(l.card)}
-                  </span>
-                </td>
-                <td className={l.pick.direction === DIRECTION_LONG ? "pos" : "neg"}>
-                  {l.pick.direction === DIRECTION_LONG ? "LONG" : "SHORT"}
-                </td>
-                <td className="summary__price">{fmtPrice(l.start, l.card.asset)}</td>
-                <td className="summary__price">{fmtPrice(l.end, l.card.asset)}</td>
-                <td className={l.move > 0n ? "pos" : l.move < 0n ? "neg" : ""}>{fmtMove(l.move)}</td>
-                <td className={l.damage > 0n ? "pos" : l.damage < 0n ? "neg" : ""}>{fmtPts(l.damage)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colSpan={2}>{t("live.total")}</td>
-              <td className="summary__price" />
-              <td className="summary__price" />
-              <td />
-              <td>{fmtPts(total)}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-    </div>
-  );
+function Battle({ data, final, ...props }: Props & { data: BattleReplay; final?: Settlement }) {
+  const { duel, now, replay, busy, onDone } = props;
+  const pending = duel.status === DUEL_PENDING_VRF;
+  const resolved = duel.status === DUEL_RESOLVED;
+  const voided = resolved && duel.winner === 3;
+  const left = Math.ceil(duel.start_ts + duel.duration_s - now);
+  const settling = duel.status === DUEL_RUNNING && left <= 0;
+  const delayed = !replay && duel.status === DUEL_RUNNING && left > 0 &&
+    now - (data.publishTime ?? duel.start_ts) > MAX_QUOTE_AGE_S;
+  const started = !pending && duel.start_price.length > 0 && duel.start_price.every((p) => p > 0n);
+  const ready = started && !voided && data.prices.length === duel.start_price.length;
+  const me = ready ? scoreSide(duel.cards_a, duel.deck_a, duel.start_price, data.prices) : null;
+  const bot = ready ? scoreSide(duel.cards_b, duel.deck_b, duel.start_price, data.prices) : null;
+  const a = resolved ? duel.score_a : me?.total ?? 0n;
+  const b = resolved ? duel.score_b : bot?.total ?? 0n;
+  const exact = !!replay || (!!final && final !== "missing");
+  const matches = me?.total === a && bot?.total === b;
+  // Award one MVP on the winning team, even when both players played the same card.
+  const winners = duel.winner === 1 ? me : duel.winner === 2 ? bot : null;
+  const mvp = resolved && exact && matches && winners
+    ? winners.lines.reduce((best, line) => line.damage > best.damage ? line : best)
+    : null;
+  const hud = { duel, now, a, b, left, replay: !!replay };
 
   return (
-    <section ref={panelRef} className={`panel live ${resolved ? `is-w${duel.winner}` : ""}`} data-tour="live">
-      <div className="live__top">
-        <div className="score">
-          <div className="score__side">
-            <span className="score__label">{t("live.you")}</span>
-            <span className={`score__value ${scoreMe > scoreBot ? "is-leading" : ""}`}>{fmtPts(shownMe)}</span>
-          </div>
-          <div className="live__center">{phase}</div>
-          <div className="score__side score__side--bot">
-            <span className="score__label">{t("live.bot")}</span>
-            <span className={`score__value ${scoreBot > scoreMe ? "is-leading" : ""}`}>{fmtPts(scoreBot)}</span>
-          </div>
+    <section className="battle" data-tour="live">
+      <div className={`battle-field ${!resolved && !pending && left > 0 && left <= 10 ? "is-clutch" : ""}`}>
+        <BattleHud {...hud} />
+        {resolved && <BattleResult duel={duel} />}
+        {!replay && (pending || settling) && <PendingControls {...props} />}
+        <div className="battle-board">
+          <BattleDeck duel={duel} history={data.history} lines={me?.lines} mvp={mvp} now={now} />
+          <div className="battle-vs" aria-hidden><span>{t("live.you")}</span><b>VS</b><span>NEXUS</span></div>
+          <BattleDeck duel={duel} history={data.history} lines={bot?.lines} mvp={mvp} now={now} rival hidden={!started} />
         </div>
-        <div className="bar bar--wide">
-          <div className="bar__fill" style={{ width: `${progress}%` }} />
-        </div>
-        <p className="muted small center">
-          {t("live.stakeLine", { stake: fmtUsdc(duel.stake) })}
-          {running && t("live.estimate")}
-        </p>
+        <BattleFeed {...hud} delayed={delayed} estimates={resolved && ready && !exact} />
       </div>
-
-      <div className="live__sides">
-        <div className="live__side">
-          {duel.cards_a.map((_, i) => row(sides?.me.lines[i] ?? null, i, duel.cards_a, duel.deck_a, false))}
-        </div>
-        <div className="duel-vs">VS</div>
-        <div className="live__side">
-          {duel.cards_b.map((_, i) => row(sides?.bot.lines[i] ?? null, i, duel.cards_b, duel.deck_b, !started))}
-        </div>
-      </div>
-
       {resolved && (
-        <div className="summary-wrap">
-          {duel.winner === 3 ? (
-            <p className="muted">{t("live.void")}</p>
-          ) : exactFinal && sides ? (
-            <>
-              <div className="summary__grid">
-                {table(t("live.you"), sides.me.lines, sides.me.total)}
-                {table(t("live.bot"), sides.bot.lines, sides.bot.total)}
-              </div>
-              <p className="small muted">
-                {matches ? t("live.match") : t("live.mismatch")}
-                {tr("live.finalFrom", {
-                  tx: (
-                    <a href={explorerTx((final as { sig: string }).sig, "er")} target="_blank" rel="noreferrer">
-                      {t("live.settleTx")}
-                    </a>
-                  ),
-                })}
-              </p>
-            </>
-          ) : final === "missing" ? (
-            <p className="muted small">{t("live.missing")}</p>
-          ) : (
-            <p className="muted small">{t("live.searching")}</p>
-          )}
-          <button className="btn btn--primary" onClick={onDone}>
-            {t("live.newDuel")}
-          </button>
-        </div>
+        <BattleSummary
+          duel={duel} me={me} bot={bot} matches={matches} replay={!!replay}
+          sig={final && final !== "missing" ? final.sig : null} missing={final === "missing"}
+          busy={!!busy} onDone={onDone}
+        />
       )}
     </section>
+  );
+}
+
+function PendingControls({ duel, now, busy, onCancel, onSettle, onExpire }: Props) {
+  const es = numLocale() === "es";
+  const vrf = duel.status === DUEL_PENDING_VRF;
+  const elapsed = Math.max(0, Math.floor(now - duel.start_ts - (vrf ? 0 : duel.duration_s)));
+  const late = !vrf && elapsed > SETTLE_GRACE_S;
+  const disabled = !!busy;
+  const working = busy === "settle" || busy === "cancel-duel" || busy === "expire";
+  let message = t("live.settling");
+  if (vrf) {
+    message = elapsed < VRF_TIMEOUT_S
+      ? (es ? "Barajando el mazo de NEXUS" : "Shuffling NEXUS’s deck") + ` · VRF ${elapsed} s`
+      : es ? "El VRF sigue pendiente. Puedes cancelar y recuperar tu apuesta." : "VRF still pending. You can cancel for a refund.";
+  } else if (late) {
+    message = es ? "Plazo agotado. Liquidar ahora anula el duelo y devuelve tu apuesta." : "Time expired. Settling now voids the duel and refunds your stake.";
+  }
+  if (working) message = es ? "Confirmando la transacción…" : "Confirming transaction…";
+  return (
+    <div className="battle-controls" aria-busy={working}>
+      <span role="status">
+        {(working || (vrf ? elapsed < VRF_TIMEOUT_S : !late)) && <LoaderCircle size={16} aria-hidden />}
+        {message}
+      </span>
+      {vrf && elapsed >= VRF_TIMEOUT_S && (
+        <button type="button" className="btn btn--primary" disabled={disabled} onClick={onCancel}>
+          {es ? "Cancelar y reembolsar" : "Cancel & refund"}
+        </button>
+      )}
+      {!vrf && elapsed >= 3 && (
+        <button type="button" className="btn btn--primary" disabled={disabled} onClick={onSettle}>
+          {t("live.settleManual")}
+        </button>
+      )}
+      {elapsed >= STALE_DUEL_S && (
+        <button type="button" className="btn btn--ghost" disabled={disabled} onClick={onExpire}>
+          {es ? "Expirar y reclamar" : "Expire & claim"}
+        </button>
+      )}
+    </div>
   );
 }

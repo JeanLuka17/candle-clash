@@ -376,7 +376,7 @@ log(`player on ER: ${p.card_count} cards: ${p.cards.slice(0, p.card_count).map(f
 if (p.card_count + 3 <= 16 && (await table()) >= PACK_PRICE) {
   const before = p.card_count;
   const sentAt = Date.now();
-  await send(er, [actor], [ix("open_pack", { ...asActor, player: playerPda, program_identity: programIdentity })], `open_pack (ER${USE_SESSION ? ", session key" : ""})`);
+  await send(er, [actor], [ix("open_pack", { ...asActor, player: playerPda, arena, program_identity: programIdentity })], `open_pack (ER${USE_SESSION ? ", session key" : ""})`);
   p = await waitFor("pack VRF callback", 90, async () => {
     const d = (await decode(er, "Player", playerPda)).data;
     return !d.pending_pack && d.card_count > before ? d : null;

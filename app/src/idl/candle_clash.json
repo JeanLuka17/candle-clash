@@ -168,6 +168,7 @@
         },
         {
           "name": "arena",
+          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -644,6 +645,11 @@
         {
           "name": "session_token",
           "optional": true
+        },
+        {
+          "name": "arena",
+          "writable": true,
+          "address": "CevjSWqib4ksPMA2kjWcVnsN8dYtKZPU96uDVCoqwk9C"
         }
       ],
       "args": []
@@ -1165,8 +1171,8 @@
       "docs": [
         "ER, callable by anyone. Clears a duel that is still unsettled",
         "`STALE_DUEL_S` after its end (or after a VRF request that was never",
-        "answered nor cancelled): void, its commitment released and the stake",
-        "credited to `Player.owed` (paid by `claim_owed`). Touches no token",
+        "answered nor cancelled). Releases only the bot's stake; the player's",
+        "stake stays reserved as `Player.owed` until `claim_owed`. Touches no token",
         "account, so it works even if the player's cannot be written on the ER."
       ],
       "discriminator": [
@@ -1338,8 +1344,7 @@
     {
       "name": "open_pack",
       "docs": [
-        "ER. Charges `PACK_PRICE` cUSDC into the table vault and requests VRF;",
-        "the cards are created by `open_pack_callback`."
+        "ER. Reserves `PACK_PRICE` in the vault until `open_pack_callback` or `cancel_pack`."
       ],
       "discriminator": [
         75,
@@ -1496,6 +1501,11 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "arena",
+          "writable": true,
+          "address": "CevjSWqib4ksPMA2kjWcVnsN8dYtKZPU96uDVCoqwk9C"
         }
       ],
       "args": []
@@ -1545,6 +1555,24 @@
                 "kind": "account",
                 "path": "player.authority",
                 "account": "Player"
+              }
+            ]
+          }
+        },
+        {
+          "name": "arena",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  114,
+                  101,
+                  110,
+                  97
+                ]
               }
             ]
           }
@@ -1716,6 +1744,67 @@
           5
         ]
       }
+    },
+    {
+      "name": "reserve_legacy_refunds",
+      "docs": [
+        "ER. Register a pre-upgrade player's outstanding refunds once. Permissionless."
+      ],
+      "discriminator": [
+        139,
+        200,
+        116,
+        27,
+        213,
+        155,
+        57,
+        113
+      ],
+      "accounts": [
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "player.authority",
+                "account": "Player"
+              }
+            ]
+          }
+        },
+        {
+          "name": "arena",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  114,
+                  101,
+                  110,
+                  97
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
     },
     {
       "name": "sell_card",
@@ -2447,8 +2536,8 @@
           {
             "name": "committed",
             "docs": [
-              "cUSDC the table vault has promised to running duels: 2 × stake each",
-              "(the most a duel can pay out). Only the rest of the vault is spendable."
+              "Reserved cUSDC: 2 × stake per pending/running duel, all unclaimed",
+              "`Player.owed` and PACK_PRICE per pending pack. Only the rest is spendable."
             ],
             "type": "u64"
           },
@@ -2738,7 +2827,7 @@
           {
             "name": "pending_pack",
             "docs": [
-              "A VRF pack request is in flight; set by open_pack, cleared by its callback."
+              "A VRF pack request is in flight; cleared by its callback or cancellation."
             ],
             "type": "bool"
           },
@@ -2752,7 +2841,7 @@
           {
             "name": "pack_request_id",
             "docs": [
-              "Id of the last pack VRF request; the callback must match it."
+              "Opaque VRF request id. Bit 63 marks the refund-reserving namespace."
             ],
             "type": "u64"
           },

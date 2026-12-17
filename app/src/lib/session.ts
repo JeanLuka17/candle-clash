@@ -25,10 +25,11 @@ export const sessionTokenAddress = (session: PublicKey, authority: PublicKey) =>
  * valid for this program and this wallet's Player, and it expires.
  */
 export function loadSession(wallet: PublicKey): StoredSession | null {
-  const raw = localStorage.getItem(storageKey(wallet));
-  if (!raw) return null;
   try {
+    const raw = localStorage.getItem(storageKey(wallet));
+    if (!raw) return null;
     const { secret, validUntil } = JSON.parse(raw) as { secret: number[]; validUntil: number };
+    if (!Number.isSafeInteger(validUntil)) return null;
     const keypair = Keypair.fromSecretKey(Uint8Array.from(secret));
     return { keypair, token: sessionTokenAddress(keypair.publicKey, wallet), validUntil };
   } catch {
@@ -47,9 +48,12 @@ export function clearSession(wallet: PublicKey) {
   localStorage.removeItem(storageKey(wallet));
 }
 
+// Keep the same one-minute renewal margin on first load and in an open tab.
+export const sessionUsable = (session: StoredSession, now: number) => now < session.validUntil - 60;
+
 /** Usable if not about to expire and its token exists on base. */
 export async function isSessionLive(wallet: PublicKey, s: StoredSession | null): Promise<boolean> {
-  if (!s || s.validUntil - 60 < Date.now() / 1000) return false;
+  if (!s || !sessionUsable(s, Date.now() / 1000)) return false;
   const info = await base.getAccountInfo(s.token, "confirmed");
   return !!info && info.owner.equals(SESSION_PROGRAM) && !!wallet;
 }

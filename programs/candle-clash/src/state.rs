@@ -1,5 +1,7 @@
 use anchor_lang::prelude::*;
 
+use crate::error::ErrorCode;
+
 /// Asset ids used by cards and duels. Index into `oracle::FEEDS`.
 pub const ASSET_SOL: u8 = 0;
 pub const ASSET_BTC: u8 = 1;
@@ -137,11 +139,11 @@ pub struct Player {
     pub wins: u32,
     pub losses: u32,
     pub duels_played: u32,
-    /// A VRF pack request is in flight; set by open_pack, cleared by its callback.
+    /// A VRF pack request is in flight; cleared by its callback or cancellation.
     pub pending_pack: bool,
     /// Arena slot of the player's running duel, or `NO_DUEL`.
     pub active_slot: u8,
-    /// Id of the last pack VRF request; the callback must match it.
+    /// Opaque VRF request id. Bit 63 marks the refund-reserving namespace.
     pub pack_request_id: u64,
     pub pack_requested_at: i64,
     pub bump: u8,
@@ -193,13 +195,48 @@ pub struct DuelSlot {
 #[derive(InitSpace)]
 pub struct Arena {
     pub authority: Pubkey,
-    /// cUSDC the table vault has promised to running duels: 2 × stake each
-    /// (the most a duel can pay out). Only the rest of the vault is spendable.
+    /// Reserved cUSDC: 2 × stake per pending/running duel, all unclaimed
+    /// `Player.owed` and PACK_PRICE per pending pack. Only the rest is spendable.
     pub committed: u64,
     /// Incremented per duel; feeds the deterministic bot seed.
     pub nonce: u64,
     pub duels: [DuelSlot; ARENA_SLOTS],
     pub bump: u8,
+}
+
+impl Arena {
+    pub fn reserve(&mut self, amount: u64) -> Result<()> {
+        self.committed = self
+            .committed
+            .checked_add(amount)
+            .ok_or(ErrorCode::MathOverflow)?;
+        Ok(())
+    }
+
+    pub fn release(&mut self, amount: u64) -> Result<()> {
+        self.committed = self
+            .committed
+            .checked_sub(amount)
+            .ok_or(ErrorCode::MathOverflow)?;
+        Ok(())
+    }
+
+    // The previous program reserved only duel pots. Import a player's old
+    // liabilities once, before changing either of them. The old request counter
+    // started at zero; moving to the upper half preserves uniqueness without
+    // reallocating delegated accounts. Old pack callbacks lack the Arena meta;
+    // those requests can still be cancelled after the timeout.
+    pub fn import_refunds(&mut self, player: &mut Player) -> Result<()> {
+        const RESERVED: u64 = 1 << 63;
+        if player.pack_request_id & RESERVED == 0 {
+            self.reserve(player.owed)?;
+            if player.pending_pack {
+                self.reserve(PACK_PRICE)?;
+            }
+            player.pack_request_id |= RESERVED;
+        }
+        Ok(())
+    }
 }
 
 /// Per-wallet faucet usage. PDA seeds: [b"faucet_claim", wallet]. Base layer only.

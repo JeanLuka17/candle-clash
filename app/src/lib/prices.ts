@@ -7,6 +7,7 @@ import { ARENA, type Card, type Duel, type Pick } from "./game";
 
 /** Real exponents from pyth_lazer_list.json (the account stores +8, which is wrong). */
 export const EXPONENTS = [-8, -8, -8, -10, -10];
+export const MAX_QUOTE_AGE_S = 10;
 
 /**
  * PriceUpdateV2 layout: 8 discriminator, 32 write_authority, VerificationLevel
@@ -26,7 +27,10 @@ export async function fetchPrices(): Promise<{ prices: bigint[]; publishTime: nu
   const infos = await er.getMultipleAccountsInfo(FEEDS, "confirmed");
   const feeds = infos.map((i, k) => {
     if (!i) throw new Error(`feed ${k} not found on the ER`);
-    return decodeFeed(i.data);
+    const feed = decodeFeed(i.data);
+    if (feed.price <= 0n || Math.abs(Date.now() / 1000 - feed.publishTime) > MAX_QUOTE_AGE_S)
+      throw new Error(`feed ${k} is stale or invalid`);
+    return feed;
   });
   return { prices: feeds.map((f) => f.price), publishTime: Math.min(...feeds.map((f) => f.publishTime)) };
 }

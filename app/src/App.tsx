@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
-import { Volume2, VolumeX } from "lucide-react";
-import { isSoundOn, setSoundOn } from "./lib/fx";
+import { BookOpen, Layers3, Music2, Swords, Trophy, Volume2, VolumeX } from "lucide-react";
+import { isMusicOn, isSoundOn, reducedMotion, setMusicOn, setMusicScene, setSoundOn, sfx } from "./lib/fx";
+import { Landing } from "./components/Landing";
 import { Cashier } from "./components/Cashier";
 import { Collection } from "./components/Collection";
 import { DuelBuilder } from "./components/DuelBuilder";
@@ -14,13 +15,16 @@ import {
   AIRDROP_SOL,
   ASSETS,
   DUEL_PENDING_VRF,
+  DUEL_RESOLVED,
+  DUEL_RUNNING,
   FAUCET_URL,
   MIN_SOL,
   NO_DUEL,
   SELL_PRICE_BY_RARITY,
+  VRF_TIMEOUT_S,
   fmtUsdc,
 } from "./lib/config";
-import { getLang, numLocale, rarityName, setLang, t, tr, type Lang } from "./lib/i18n";
+import { getLang, numLocale, rarityName, setLang, t, type Lang } from "./lib/i18n";
 import {
   cancelPack,
   cancelPendingDuel,
@@ -28,7 +32,7 @@ import {
   claimOwed,
   depositAll,
   expireDuel,
-  fetchArena,
+  fetchGameEr,
   fetchBaseState,
   fetchFunds,
   fetchPlayerEr,
@@ -41,17 +45,33 @@ import {
   type Arena,
   type BaseState,
   type Card,
+  type Duel,
   type Funds,
   type Pick,
   type Player,
 } from "./lib/game";
-import { getPhantom, isMobileBrowser, phantomBrowseLink, walletSigner } from "./lib/phantom";
-import { clearSession, isSessionLive, loadSession, type StoredSession } from "./lib/session";
+import { getPhantom, isMobileBrowser, walletSigner } from "./lib/phantom";
+import { clearSession, isSessionLive, loadSession, sessionUsable, type StoredSession } from "./lib/session";
 
 type Tab = "collection" | "duel" | "rank";
 type LogEntry = { id: number; text: string; tx?: SentTx; tone?: "ok" | "err" | "warn" };
 /** The duel being shown: kept after it resolves so the result stays visible. */
-type TrackedDuel = { slot: number; requestId: bigint };
+type TrackedDuel = { slot: number; duel: Duel };
+
+function followDuel(previous: TrackedDuel | null, player: Player | null, arena: Arena): TrackedDuel | null {
+  if (!player) return previous;
+  const slot = player.active_slot;
+  const active = arena.duels[slot];
+  if (slot !== NO_DUEL && active?.player_a.equals(player.authority) &&
+      (active.status === DUEL_PENDING_VRF || active.status === DUEL_RUNNING)) {
+    return { slot, duel: active };
+  }
+  if (!previous || previous.duel.status === DUEL_RESOLVED) return previous;
+  const result = arena.duels[previous.slot];
+  return result?.request_id === previous.duel.request_id && result.player_a.equals(player.authority)
+    ? { slot: previous.slot, duel: result }
+    : null;
+}
 
 const short = (k: PublicKey) => `${k.toBase58().slice(0, 4)}…${k.toBase58().slice(-4)}`;
 const nowS = () => Math.floor(Date.now() / 1000);
@@ -79,12 +99,42 @@ export default function App() {
     const id = setTimeout(() => setPhantomChecks((n) => n + 1), 300);
     return () => clearTimeout(id);
   }, [phantom, phantomChecks]);
+  const [wallet, setWallet] = useState<PublicKey | null>(null);
+  useEffect(() => {
+    if (!phantom) return;
+    let pending = true;
+    const changed = (key?: PublicKey | null) => {
+      pending = false;
+      setWallet(key ?? null);
+    };
+    const disconnected = () => changed(null);
+    phantom.on("accountChanged", changed);
+    phantom.on("disconnect", disconnected);
+    phantom.connect({ onlyIfTrusted: true }).then(({publicKey}) => {
+      if (pending && phantom.publicKey?.equals(publicKey)) changed(publicKey);
+    }, () => {});
+    return () => {
+      pending = false;
+      phantom.removeListener?.("accountChanged", changed);
+      phantom.removeListener?.("disconnect", disconnected);
+    };
+  }, [phantom]);
+
+  // Each wallet has its own state tree. Late RPC responses from the previous
+  // tree cannot replace the active account's session, balances, log or duel.
+  return <Game key={wallet?.toBase58() ?? "guest"} wallet={wallet} phantom={phantom} setWallet={setWallet} />;
+}
+
+function Game({wallet, phantom, setWallet}: {
+  wallet: PublicKey | null;
+  phantom: ReturnType<typeof getPhantom>;
+  setWallet: (wallet: PublicKey | null) => void;
+}) {
   const [lang, setLangState] = useState<Lang>(getLang());
   const chooseLang = (l: Lang) => {
     setLang(l);
     setLangState(l);
   };
-  const [wallet, setWallet] = useState<PublicKey | null>(null);
   const [baseState, setBaseState] = useState<BaseState | null>(null);
   const [session, setSession] = useState<StoredSession | null>(null);
   const [sessionLive, setSessionLive] = useState(false);
@@ -102,12 +152,19 @@ export default function App() {
   const [now, setNow] = useState(nowS());
   const [tour, setTour] = useState<"auto" | "manual" | null>(null);
   const [sound, setSound] = useState(isSoundOn());
+  const [music, setMusic] = useState(isMusicOn());
+  const [replaying, setReplaying] = useState(false);
   const toggleSound = () => {
     setSoundOn(!sound); // inside the click: browsers allow audio after a gesture
     setSound(!sound);
   };
   const tourTabBefore = useRef<Tab | null>(null);
   const logId = useRef(0);
+  const actionId = useRef(0);
+  const baseRequest = useRef(0);
+  const lastErSlot = useRef(-1);
+  const fundsRequest = useRef(0);
+  const appliedFunds = useRef(0);
 
   const addLog = useCallback((text: string, tx?: SentTx, tone?: LogEntry["tone"]) => {
     setLog((l) => [{ id: ++logId.current, text, tx, tone }, ...l].slice(0, 30));
@@ -123,54 +180,53 @@ export default function App() {
   }, [addLog]);
 
   useEffect(() => {
-    const t = setInterval(() => setNow(nowS()), 1000);
-    return () => clearInterval(t);
-  }, []);
+    if (!wallet) return;
+    const tick = () => setNow(nowS());
+    const timer = setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [wallet]);
 
   // ---------------------------------------------------------------- wallet
-  useEffect(() => {
-    if (!phantom) return;
-    phantom.connect({ onlyIfTrusted: true }).then(({ publicKey }) => setWallet(publicKey), () => {});
-    phantom.on("accountChanged", (pk) => setWallet(pk ?? null));
-    phantom.on("disconnect", () => setWallet(null));
-    return () => phantom.removeAllListeners?.("accountChanged");
-  }, [phantom]);
-
   const connect = async () => {
     if (!phantom) return;
     try {
       const { publicKey } = await phantom.connect();
-      setWallet(publicKey);
+      if (phantom.publicKey?.equals(publicKey)) setWallet(publicKey);
     } catch (e) {
       setError((e as Error).message);
     }
   };
 
   const disconnect = async () => {
-    await phantom?.disconnect();
-    setWallet(null);
+    try {
+      await phantom?.disconnect();
+      if (!phantom?.publicKey) setWallet(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
   };
 
   // ------------------------------------------------- base state + session
   const refreshBase = useCallback(async (w: PublicKey) => {
+    const id = ++baseRequest.current;
     const [state, lamports] = await Promise.all([fetchBaseState(w), base.getBalance(w, "confirmed")]);
     const s = loadSession(w);
+    const live = await isSessionLive(w, s);
+    if (id !== baseRequest.current) return;
     setBaseState(state);
     setSol(lamports / LAMPORTS_PER_SOL);
     setSession(s);
-    setSessionLive(await isSessionLive(w, s));
+    setSessionLive(live);
   }, []);
 
   useEffect(() => {
-    setBaseState(null);
-    setPlayer(null);
-    setSession(null);
-    setSessionLive(false);
-    setTracked(null);
-    setSol(null);
-    setFunds(null);
-    setAirdropError(null);
-    if (wallet) refreshBase(wallet).catch((e) => setError(e.message));
+    let stopped = false;
+    if (wallet) refreshBase(wallet).catch((e) => { if (!stopped) setError(e.message); });
+    return () => { stopped = true; };
   }, [wallet, refreshBase]);
 
   // While the wallet lacks devnet SOL, follow its balance (web faucet, another tab).
@@ -216,13 +272,20 @@ export default function App() {
   // ------------------------------------------------------- ER state polling
   const refreshEr = useCallback(async () => {
     if (!wallet) return;
-    const [p, a] = await Promise.all([fetchPlayerEr(wallet), fetchArena()]);
+    const { p, a, slot } = await fetchGameEr(wallet);
+    if (slot < lastErSlot.current) return;
+    lastErSlot.current = slot;
     setPlayer(p);
     setArena(a);
+    setTracked(previous => followDuel(previous, p, a));
     return { p, a };
   }, [wallet]);
 
-  const ready = !!wallet && baseState === "delegated" && sessionLive && !!session;
+  const ready = !!wallet && baseState === "delegated" && sessionLive && !!session && sessionUsable(session, now);
+  const inBattle = replaying || (tracked != null && tracked.duel.status !== DUEL_RESOLVED);
+  useEffect(() => {
+    setMusicScene(inBattle ? "battle" : "lobby");
+  }, [inBattle]);
 
   useEffect(() => {
     if (!wallet || baseState !== "delegated") return;
@@ -239,7 +302,10 @@ export default function App() {
   // cUSDC balances (base wallet + ER table + faucet record + vault), slower than the ER state.
   const refreshFunds = useCallback(async () => {
     if (!wallet) return null;
+    const id = ++fundsRequest.current;
     const f = await fetchFunds(wallet);
+    if (id < appliedFunds.current) return null;
+    appliedFunds.current = id;
     setFunds(f);
     return f;
   }, [wallet]);
@@ -257,17 +323,14 @@ export default function App() {
   }, [wallet, refreshFunds]);
 
   const table = funds?.table ?? 0n;
-  /** What the vault can still promise: its balance minus 2x every running stake. */
+  /** What the vault can still promise after all reserved payouts. */
   const vaultFree = funds?.vault != null && arena ? (funds.vault > arena.committed ? funds.vault - arena.committed : 0n) : null;
 
-  // A duel already running when the page loads (or started in another tab).
+  // Switch only for a new duel, not every time the arena refreshes.
+  const requestId = tracked?.duel.request_id;
   useEffect(() => {
-    if (player && player.active_slot !== NO_DUEL && arena && !tracked) {
-      const d = arena.duels[player.active_slot];
-      setTracked({ slot: player.active_slot, requestId: d.request_id });
-      setTab("duel");
-    }
-  }, [player, arena, tracked]);
+    if (requestId !== undefined) setTab("duel");
+  }, [requestId]);
 
   // ------------------------------------------------------------------ tour
   // First visit: once the game screen is up and nothing is happening (no
@@ -280,7 +343,7 @@ export default function App() {
       setTour("auto");
     }, 800);
     return () => clearTimeout(id);
-  }, [tourIdle, tour]);
+  }, [tourIdle, tour, tab]);
 
   // A duel shows up (page loaded mid-duel, another tab): get out of the way.
   useEffect(() => {
@@ -305,17 +368,21 @@ export default function App() {
 
   // ---------------------------------------------------------------- actions
   const run = async <T,>(key: string, fn: () => Promise<T>): Promise<T | null> => {
+    // A refund can supersede a pending VRF wait. Its stale timer must not
+    // overwrite the refund status or re-enable controls mid-transaction.
+    const id = ++actionId.current;
     setBusy(key);
     setError(null);
     try {
       return await fn();
     } catch (e) {
+      if (id !== actionId.current) return null;
       const msg = withHint((e as Error).message);
       setError(msg);
       addLog(msg, undefined, "err");
       return null;
     } finally {
-      setBusy(null);
+      if (id === actionId.current) setBusy(null);
     }
   };
 
@@ -353,9 +420,8 @@ export default function App() {
       for (const tx of sent) addLog(tx.label, tx, "ok");
       // The deposit reaches the game account's ER balance ~2-4 s after base confirms.
       const f = await waitFor(t("wait.tableOnEr"), 60, async () => {
-        const g = await fetchFunds(wallet);
-        setFunds(g);
-        return (g.table ?? 0n) > before ? g : null;
+        const g = await refreshFunds();
+        return (g?.table ?? 0n) > before ? g : null;
       }, 1000);
       addLog(t("log.deposited", { amount: fmtUsdc(f.table ?? 0n) }), undefined, "ok");
     });
@@ -376,9 +442,8 @@ export default function App() {
       for (const tx of sent) addLog(tx.label, tx, "ok");
       // The eSPL withdraw lands in the wallet a few seconds after base confirms.
       await waitFor(t("wait.cashOut"), 90, async () => {
-        const f = await fetchFunds(wallet);
-        setFunds(f);
-        return (f.wallet ?? 0n) >= before + amount;
+        const f = await refreshFunds();
+        return (f?.wallet ?? 0n) >= before + amount;
       }, 1500);
       addLog(t("log.cashedOut", { amount: fmtUsdc(amount) }), undefined, "ok");
     });
@@ -406,13 +471,16 @@ export default function App() {
       const sent = await openPack(wallet, session);
       addLog(sent.label, sent, "ok");
       const t0 = Date.now();
-      const p = await waitFor(t("wait.packVrf"), 90, async () => {
+      const opening = actionId.current;
+      const p = await waitFor(t("wait.packVrf"), VRF_TIMEOUT_S, async () => {
+        if (opening !== actionId.current) return { cancelled: true };
         const q = await fetchPlayerEr(wallet);
+        if (q?.pending_pack && nowS() >= q.pack_requested_at + VRF_TIMEOUT_S) return { cancelled: true };
         return q && !q.pending_pack && q.card_count > before ? q : null;
       });
+      if ("cancelled" in p || opening !== actionId.current) return null;
       addLog(t("log.packVrf", { s: ((Date.now() - t0) / 1000).toFixed(1) }));
-      setPlayer(p);
-      refreshFunds().catch(() => {});
+      Promise.all([refreshEr(), refreshFunds()]).catch(() => {});
       return p.cards.slice(before, p.card_count);
     });
 
@@ -428,22 +496,20 @@ export default function App() {
       if (!wallet || !session || !player) return;
       const sent = await startDuel(wallet, session, picks, stake);
       addLog(sent.label, sent, "ok");
-      const st = await refreshEr();
-      if (!st?.p || st.p.active_slot === NO_DUEL) throw new Error(t("err.duelNotRegistered"));
-      const slot = st.p.active_slot;
-      setTracked({ slot, requestId: st.a.duels[slot].request_id });
+      // Once the initial request is visible, the regular ER poll follows
+      // the callback. Leave the action lock free for a possible refund.
+      await waitFor(t("wait.botVrf"), VRF_TIMEOUT_S, async () => {
+        const state = await refreshEr();
+        if (!state?.p || state.p.active_slot === NO_DUEL) return null;
+        const duel = state.a.duels[state.p.active_slot];
+        if (!duel?.player_a.equals(wallet)) throw new Error(t("err.duelNotRegistered"));
+        return true;
+      });
       // On a phone the live duel starts below the cUSDC panel: bring it into view.
       if (window.matchMedia("(max-width: 760px)").matches) {
-        requestAnimationFrame(() => document.querySelector(".tabs")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+        requestAnimationFrame(() => document.querySelector(".tabs")?.scrollIntoView({ behavior: reducedMotion() ? "instant" : "smooth", block: "start" }));
       }
       refreshFunds().catch(() => {});
-      const t0 = Date.now();
-      await waitFor(t("wait.botVrf"), 90, async () => {
-        const a = await fetchArena();
-        setArena(a);
-        return a.duels[slot].status !== DUEL_PENDING_VRF;
-      });
-      addLog(t("log.botVrf", { s: ((Date.now() - t0) / 1000).toFixed(1) }));
     });
 
   const doCancelDuel = () =>
@@ -483,43 +549,16 @@ export default function App() {
   };
 
   // ------------------------------------------------------------------ view
-  const trackedDuel =
-    tracked && arena && arena.duels[tracked.slot].request_id === tracked.requestId
-      ? arena.duels[tracked.slot]
-      : null;
+  const trackedDuel = tracked?.duel;
 
   return (
-    <div className="app">
+    <div className={`app ${wallet ? "is-connected" : replaying ? "is-replaying" : "is-home"}`}>
       <header className="topbar">
         <div className="brand">
-          <span className="brand__logo" aria-hidden>
-            <span />
-            <span />
-            <span />
-          </span>
-          <div>
-            <h1 className="notranslate" translate="no">Candle Clash</h1>
-            <span className="brand__sub">{t("brand.sub")}</span>
-          </div>
+          <img src="/mark.svg" alt="" width={44} height={44} />
+          <h1 className="notranslate" translate="no">Candle <span>Clash</span></h1>
         </div>
         <div className="topbar__right">
-          {funds && (funds.table !== null || funds.wallet !== null) && (
-            <div className="stat-pill" title={t("stat.funds.title")} data-tour="pill">
-              <span className="chip-icon" aria-hidden />
-              {funds.table !== null && (
-                <span>
-                  <span className="stat-pill__label">{t("stat.table")}</span> {fmtUsdc(table)}
-                </span>
-              )}
-              {funds.table !== null && funds.wallet !== null && <span className="stat-pill__sep">·</span>}
-              {funds.wallet !== null && (
-                <span>
-                  <span className="stat-pill__label">{t("stat.wallet")}</span> {fmtUsdc(funds.wallet)}
-                </span>
-              )}{" "}
-              cUSDC
-            </div>
-          )}
           {player && (
             <div className="stat-pill muted" title={t("stat.record.title")}>
               {t("stat.record", { w: player.wins, l: player.losses })}
@@ -537,6 +576,14 @@ export default function App() {
               })}
             </div>
           )}
+          <button className="tour-link" onClick={openTour} disabled={!!tour} aria-label={t("tour.howTo")}>
+            <BookOpen size={18} aria-hidden /><span>{t("tour.howTo")}</span>
+          </button>
+          <button className={`sound-toggle ${music ? "is-on" : ""}`} aria-pressed={music}
+            aria-label={lang === "es" ? "Música" : "Music"} title={lang === "es" ? "Música" : "Music"}
+            onClick={() => {setMusicOn(!music);setMusic(!music);}}>
+            <Music2 size={18} aria-hidden />
+          </button>
           <button
             className={`sound-toggle ${sound ? "is-on" : ""}`}
             onClick={toggleSound}
@@ -545,9 +592,6 @@ export default function App() {
             title={sound ? t("fx.mute") : t("fx.unmute")}
           >
             {sound ? <Volume2 size={16} aria-hidden /> : <VolumeX size={16} aria-hidden />}
-          </button>
-          <button className="btn btn--link tour-link" onClick={openTour} disabled={!!tour}>
-            {t("tour.howTo")}
           </button>
           {/* Language codes must not be machine-translated (a phone set to Spanish turned "EN" into "ES"). */}
           <div className="lang-switch notranslate" translate="no" role="group" aria-label={t("lang.switch")}>
@@ -566,7 +610,7 @@ export default function App() {
       </header>
 
       <main className="main">
-        {isMobileBrowser() && (
+        {wallet && !ready && isMobileBrowser() && (
           <p className="mobile-notice" role="note">
             {t("mobile.notice")}
           </p>
@@ -574,74 +618,17 @@ export default function App() {
         {error && (
           <div className="error" role="alert">
             {error}
-            <button className="error__close" onClick={() => setError(null)} aria-label={t("common.close")}>
+            {(!wallet || baseState !== null) && <button className="error__close" onClick={() => setError(null)} aria-label={t("common.close")}>
               ×
-            </button>
+            </button>}
           </div>
         )}
 
-        {!phantom && isMobileBrowser() && (
-          <section className="panel hero">
-            <h2>{t("noPhantom.titleMobile")}</h2>
-            <p className="muted">{t("noPhantom.bodyMobile")}</p>
-            <a className="btn btn--primary btn--lg" href={phantomBrowseLink(window.location.href)}>
-              {t("noPhantom.open")}
-            </a>
-          </section>
-        )}
+        {!wallet && <Landing hasPhantom={!!phantom} onConnect={connect} replaying={replaying} setReplaying={setReplaying} />}
 
-        {!phantom && !isMobileBrowser() && (
-          <section className="panel hero">
-            <h2>{t("noPhantom.title")}</h2>
-            <p className="muted">
-              {tr("noPhantom.body", {
-                phantom: (
-                  <a href="https://phantom.app" target="_blank" rel="noreferrer">
-                    Phantom
-                  </a>
-                ),
-              })}
-            </p>
-            <p className="muted small">
-              {tr("noPhantom.otherDevice", {
-                link: <a href={phantomBrowseLink(window.location.href)}>{t("noPhantom.open")}</a>,
-              })}
-            </p>
-          </section>
-        )}
-
-        {phantom && !wallet && (
-          <section className="panel hero">
-            <h2>{t("hero.title")}</h2>
-            <p className="muted">{t("hero.body")}</p>
-            <p className="quickstart__time">{t("quick.title")}</p>
-            <ol className="quickstart">
-              <li>
-                <span>{tr("quick.1")}</span>
-              </li>
-              <li>
-                <span>
-                  {tr("quick.2", {
-                    n: AIRDROP_SOL,
-                    faucet: (
-                      <a href={FAUCET_URL} target="_blank" rel="noreferrer">
-                        faucet.solana.com
-                      </a>
-                    ),
-                  })}
-                </span>
-              </li>
-              <li>
-                <span>{tr("quick.3")}</span>
-              </li>
-            </ol>
-            <button className="btn btn--primary btn--lg" onClick={connect}>
-              {t("hero.connect")}
-            </button>
-          </section>
-        )}
-
-        {wallet && baseState === null && <p className="muted center">{t("loading.account")}</p>}
+        {wallet && baseState === null && (error ?
+          <button className="btn" onClick={() => run("retry", () => refreshBase(wallet))}>{lang === "es" ? "Reintentar" : "Retry"}</button> :
+          <p className="muted center">{t("loading.account")}</p>)}
 
         {wallet && baseState !== null && !ready && (
           <Onboarding
@@ -651,7 +638,7 @@ export default function App() {
             funds={funds}
             now={now}
             solBalance={sol}
-            busy={busy === "onboard"}
+            busy={!!busy}
             airdropBusy={airdropBusy}
             airdropError={airdropError}
             onEnter={enter}
@@ -660,6 +647,10 @@ export default function App() {
         )}
 
         {ready && !player && <p className="muted center">{t("loading.player")}</p>}
+        {!ready && trackedDuel && (
+          <LiveDuel duel={trackedDuel} now={now} busy="renew" onDone={() => setTracked(null)}
+            onCancel={doCancelDuel} onSettle={doSettle} onExpire={doExpire} />
+        )}
 
         {ready && player && funds && (
           <Cashier
@@ -678,15 +669,15 @@ export default function App() {
         {ready && player && (
           <>
             <nav className="tabs">
-              <button className={tab === "collection" ? "is-on" : ""} onClick={() => setTab("collection")} data-tour="tab-collection">
-                {t("tabs.collection")}
+              <button aria-pressed={tab === "collection"} className={tab === "collection" ? "is-on" : ""} onClick={() => {sfx.tap();setTab("collection");}} data-tour="tab-collection">
+                <Layers3 size={18} />{t("tabs.collection")}
               </button>
-              <button className={tab === "duel" ? "is-on" : ""} onClick={() => setTab("duel")} data-tour="tab-duel">
-                {t("tabs.duel")}
+              <button aria-pressed={tab === "duel"} className={tab === "duel" ? "is-on" : ""} onClick={() => {sfx.tap();setTab("duel");}} data-tour="tab-duel">
+                <Swords size={18}/>{t("tabs.duel")}
                 {player.active_slot !== NO_DUEL && <span className="tabs__live">●</span>}
               </button>
-              <button className={tab === "rank" ? "is-on" : ""} onClick={() => setTab("rank")} data-tour="tab-rank">
-                {t("tabs.rank")}
+              <button aria-pressed={tab === "rank"} className={tab === "rank" ? "is-on" : ""} onClick={() => {sfx.tap();setTab("rank");}} data-tour="tab-rank">
+                <Trophy size={18}/>{t("tabs.rank")}
               </button>
             </nav>
             {tab === "collection" && (
@@ -725,11 +716,11 @@ export default function App() {
         )}
 
         {log.length > 0 && (
-          <section className="panel activity">
+          <details className="panel activity">
+            <summary>{t("activity.title")} ({log.length})</summary>
             <div className="panel__head">
-              <h3>{t("activity.title")}</h3>
               {ready && (
-                <button className="btn btn--link" onClick={logout} title={t("activity.forget.title")}>
+                <button className="btn btn--link" onClick={logout} disabled={!!busy} title={t("activity.forget.title")}>
                   {t("activity.forget")}
                 </button>
               )}
@@ -746,7 +737,7 @@ export default function App() {
                 </li>
               ))}
             </ul>
-          </section>
+          </details>
         )}
       </main>
       {tour && <Tutorial onClose={closeTour} onTab={tourTab} />}

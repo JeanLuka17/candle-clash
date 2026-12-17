@@ -73,7 +73,7 @@ pub struct TableVault<'info> {
 }
 
 impl<'info> TableVault<'info> {
-    /// Vault balance not promised to a running duel.
+    /// Vault balance not promised to duel payouts or refunds.
     pub fn free_balance(&self, committed: u64) -> u64 {
         self.vault_ata.amount.saturating_sub(committed)
     }

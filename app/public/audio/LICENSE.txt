@@ -1,0 +1,28 @@
+Candle Clash - sound effects
+
+Source recordings by Kenney (Kenney Vleugels), https://kenney.nl
+License for the recordings and these edits: Creative Commons Zero v1.0 Universal
+SPDX-License-Identifier: CC0-1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Casino Audio 1.1 - https://kenney.nl/assets/casino-audio
+  deal.wav     card-slide-2.ogg + card-place-1.ogg
+  reveal.wav   card-place-2.ogg
+  pack.wav     cards-pack-open-2.ogg
+
+Interface Sounds 1.0 - https://kenney.nl/assets/interface-sounds
+  tap.wav      select_001.ogg
+
+Impact Sounds 1.0 - https://kenney.nl/assets/impact-sounds
+Sci-Fi Sounds 1.0 - https://kenney.nl/assets/sci-fi-sounds
+  sol.wav      laserLarge_000.ogg + impactPunch_heavy_001.ogg
+  btc.wav      impactMetal_heavy_001.ogg + lowFrequency_explosion_001.ogg
+  eth.wav      impactGlass_medium_001.ogg + forceField_000.ogg
+  bonk.wav     impactWood_heavy_000.ogg + impactPunch_heavy_000.ogg
+  pepe.wav     slime_000.ogg + impactPunch_heavy_001.ogg
+
+Edits: trimming, pitch changes, layering, EQ, fades, level balancing and
+conversion to mono 32 kHz PCM WAV.
+
+The original lobby and battle music is synthesized in src/lib/fx.ts
+without external recordings and is covered by the app's MIT license.

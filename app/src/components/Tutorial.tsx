@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t, tr, type Key } from "../lib/i18n";
+import { reducedMotion } from "../lib/fx";
 
 export type TourTab = "collection" | "duel" | "rank";
 
@@ -67,9 +68,16 @@ export function Tutorial({ onClose, onTab }: Props) {
   const [rect, setRect] = useState<Rect | null>(null);
   const [cardPos, setCardPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const step = TOUR_STEPS[i];
   const last = i === TOUR_STEPS.length - 1;
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
 
   // Show the step's tab, then bring its target into view.
   useEffect(() => {
@@ -79,7 +87,7 @@ export function Tutorial({ onClose, onTab }: Props) {
       if (!el) return;
       const r = el.getBoundingClientRect();
       const tall = r.height > window.innerHeight * 0.5;
-      el.scrollIntoView({ block: tall ? "start" : "center", behavior: "smooth" });
+      el.scrollIntoView({ block: tall ? "start" : "center", behavior: reducedMotion() ? "instant" : "smooth" });
     }, 60);
     nextRef.current?.focus({ preventScroll: true });
     return () => clearTimeout(id);
@@ -140,16 +148,15 @@ export function Tutorial({ onClose, onTab }: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") finish(false);
-      else if (e.key === "ArrowRight") setI((n) => Math.min(n + 1, TOUR_STEPS.length - 1));
+      if (e.key === "ArrowRight") setI((n) => Math.min(n + 1, TOUR_STEPS.length - 1));
       else if (e.key === "ArrowLeft") setI((n) => Math.max(n - 1, 0));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [finish]);
+  }, []);
 
   return (
-    <div className="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <dialog ref={dialogRef} className="tour" aria-labelledby="tour-title" onCancel={() => finish(false)}>
       {rect ? <div className="tour__spot" style={rect} aria-hidden /> : <div className="tour__dim" aria-hidden />}
       <div
         ref={cardRef}
@@ -186,6 +193,6 @@ export function Tutorial({ onClose, onTab }: Props) {
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

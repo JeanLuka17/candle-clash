@@ -2,7 +2,7 @@ use {
     anchor_lang::{
         prelude::{Instructions, Pubkey},
         solana_program::sysvar::SysvarId,
-        AccountDeserialize, InstructionData, ToAccountMetas,
+        AccountDeserialize, AccountSerialize, InstructionData, ToAccountMetas,
     },
     candle_clash::{
         accounts,
@@ -63,6 +63,7 @@ const ERR_DUEL_NOT_RUNNING: u32 = 6016;
 const ERR_DUEL_NOT_FINISHED: u32 = 6017;
 const ERR_DUEL_NOT_PENDING: u32 = 6020;
 const ERR_PACK_PENDING: u32 = 6023;
+const ERR_NO_PACK_PENDING: u32 = 6024;
 const ERR_COLLECTION_FULL: u32 = 6025;
 const ERR_VRF_NOT_TIMED_OUT: u32 = 6026;
 const ERR_UNAUTHORIZED: u32 = 6019;
@@ -1467,6 +1468,7 @@ fn open_pack_ix(user: &Address) -> Instruction {
             authority: as_pubkey(user),
             session_token: None,
             player: as_pubkey(&player_address(user)),
+            arena: as_pubkey(&arena_address()),
             oracle_queue: as_pubkey(&EPHEMERAL_QUEUE),
             game: as_pubkey(&game(user)),
             game_ata: as_pubkey(&ata(&game(user))),
@@ -1520,6 +1522,7 @@ fn open_pack_adds_three_vrf_cards() {
     let p = er_player(&w.svm, &user);
     assert_eq!(er_balance(&w.svm, &game(&user)), TABLE - PACK_PRICE);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS + PACK_PRICE);
+    assert_eq!(er_arena(&w.svm).committed, PACK_PRICE);
     assert!(p.pending_pack);
     assert_eq!(p.card_count, 3, "no cards before the callback");
 
@@ -1536,6 +1539,8 @@ fn open_pack_adds_three_vrf_cards() {
     assert_eq!(results.len(), 1);
     results[0].clone().expect("pack callback");
     let p = er_player(&w.svm, &user);
+    assert_eq!(er_arena(&w.svm).committed, 0);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS + PACK_PRICE);
     assert!(!p.pending_pack);
     assert_eq!(p.card_count, 6);
     assert_eq!(p.cards[3..6], pack_cards(&RANDOMNESS));
@@ -1582,11 +1587,12 @@ fn open_pack_needs_cusdc_on_the_table() {
         ERR_INSUFFICIENT_FUNDS,
     );
     assert!(!er_player(&w.svm, &user).pending_pack);
+    assert_eq!(er_arena(&w.svm).committed, 0);
 }
 
 #[test]
 fn pack_refund_after_timeout_and_late_callback_fails() {
-    let mut w = duel_world();
+    let mut w = duel_world_with(0, TABLE);
     let user = w.user.pubkey();
     send_ok(
         &mut w.svm,
@@ -1602,6 +1608,15 @@ fn pack_refund_after_timeout_and_late_callback_fails() {
         cancel_pack_ix(&user),
         ERR_VRF_NOT_TIMED_OUT,
     );
+    assert_eq!(er_arena(&w.svm).committed, PACK_PRICE);
+    // The entire vault is refundable. It cannot bankroll a new duel.
+    send_err(
+        &mut w.svm,
+        TransactionTarget::Ephemeral,
+        &w.user,
+        start_ix(&user, picks([DIRECTION_LONG; 3]), MIN_STAKE),
+        ERR_RESERVE_TOO_LOW,
+    );
     warp_clock(&mut w.svm, 1);
     send_ok(
         &mut w.svm,
@@ -1611,13 +1626,55 @@ fn pack_refund_after_timeout_and_late_callback_fails() {
     );
     let p = er_player(&w.svm, &user);
     assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
-    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
+    assert_eq!(vault_balance(&w.svm), 0);
+    assert_eq!(er_arena(&w.svm).committed, 0);
     assert!(!p.pending_pack);
 
     let results = fulfill_vrf(&mut w.svm);
     assert_eq!(results.len(), 1);
-    assert!(results[0].is_err(), "late pack callback must fail");
+    let err = results[0].as_ref().unwrap_err();
+    assert!(
+        err.contains(&format!("Custom({ERR_NO_PACK_PENDING})")),
+        "{err}"
+    );
     assert_eq!(er_player(&w.svm, &user).card_count, 3);
+    assert_eq!(er_arena(&w.svm).committed, 0);
+}
+
+#[test]
+fn pending_pack_does_not_fund_card_sales_until_the_callback() {
+    let mut w = duel_world_with(0, TABLE);
+    let user = w.user.pubkey();
+    let other = Keypair::new();
+    w.svm.airdrop(&other.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    join(&mut w, &other);
+    open_pack(&mut w); // gives the player spare cards and the vault one pack price
+    let er = TransactionTarget::Ephemeral;
+    send_ok(
+        &mut w.svm,
+        er,
+        &other,
+        start_ix(&other.pubkey(), picks([DIRECTION_LONG; 3]), PACK_PRICE),
+    );
+    send_ok(&mut w.svm, er, &w.user, open_pack_ix(&user));
+    assert_eq!(er_arena(&w.svm).committed, 3 * PACK_PRICE);
+    assert_eq!(vault_balance(&w.svm), 3 * PACK_PRICE);
+    send_err(
+        &mut w.svm,
+        er,
+        &w.user,
+        sell_ix(&user, 0),
+        ERR_RESERVE_TOO_LOW,
+    );
+
+    let results = fulfill_vrf(&mut w.svm);
+    assert_eq!(results.len(), 2);
+    for result in results {
+        result.expect("duel and pack callbacks");
+    }
+    assert_eq!(er_arena(&w.svm).committed, 2 * PACK_PRICE);
+    sell(&mut w, 0);
+    assert_eq!(vault_balance(&w.svm), 3 * PACK_PRICE - CUSDC);
 }
 
 // ------------------------------------------------------------ 3) session keys
@@ -2150,6 +2207,7 @@ fn claim_owed_ix(user: &Address) -> Instruction {
             authority: as_pubkey(user),
             session_token: None,
             player: as_pubkey(&player_address(user)),
+            arena: as_pubkey(&arena_address()),
             game_ata: as_pubkey(&ata(&game(user))),
             vault: vault_accounts(),
         },
@@ -2181,7 +2239,7 @@ fn a_stale_duel_frees_its_slot_and_the_stake_can_be_claimed() {
 
     let d = er_arena(&w.svm).duels[slot as usize];
     assert_eq!((d.status, d.winner), (DUEL_RESOLVED, WINNER_VOID));
-    assert_eq!(er_arena(&w.svm).committed, 0);
+    assert_eq!(er_arena(&w.svm).committed, STAKE);
     let p = er_player(&w.svm, &user);
     assert_eq!((p.owed, p.active_slot), (STAKE, NO_DUEL));
     assert_eq!(
@@ -2199,6 +2257,7 @@ fn a_stale_duel_frees_its_slot_and_the_stake_can_be_claimed() {
     assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
     assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
     assert_eq!(er_player(&w.svm, &user).owed, 0);
+    assert_eq!(er_arena(&w.svm).committed, 0);
     send_err(
         &mut w.svm,
         TransactionTarget::Ephemeral,
@@ -2236,8 +2295,143 @@ fn a_player_whose_game_account_left_the_er_cannot_lock_a_slot() {
         expire_ix(&admin, &user, slot),
     );
     assert_eq!(er_arena(&w.svm).duels[slot as usize].status, DUEL_RESOLVED);
-    assert_eq!(er_arena(&w.svm).committed, 0);
+    assert!(try_er(&mut w.svm, &w.user, &[claim_owed_ix(&user)]).is_err());
+    assert_eq!(er_arena(&w.svm).committed, STAKE);
     assert_eq!(er_player(&w.svm, &user).owed, STAKE);
+}
+
+#[test]
+fn session_can_claim_an_expired_duel_and_cancel_an_outstanding_pack() {
+    let mut w = duel_world();
+    let user = w.user.pubkey();
+    let session = Keypair::new();
+    let token = create_session(&mut w, &session, 3600);
+    let signed = |ix| via_session(ix, &session.pubkey(), &token);
+    let er = TransactionTarget::Ephemeral;
+    let slot = request(&mut w, [DIRECTION_LONG; 3], STAKE);
+    warp_clock(&mut w.svm, STALE_DUEL_S);
+    send_ok(
+        &mut w.svm,
+        er,
+        &w.admin,
+        expire_ix(&w.admin.pubkey(), &user, slot),
+    );
+    send_ok(&mut w.svm, er, &session, signed(open_pack_ix(&user)));
+    send_ok(&mut w.svm, er, &session, signed(claim_owed_ix(&user)));
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE - PACK_PRICE);
+    assert!(er_player(&w.svm, &user).pending_pack);
+    warp_clock(&mut w.svm, VRF_TIMEOUT_S);
+    send_ok(&mut w.svm, er, &session, signed(cancel_pack_ix(&user)));
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
+    assert_eq!(vault_balance(&w.svm), VAULT_FUNDS);
+    assert_eq!(er_arena(&w.svm).committed, 0);
+}
+
+#[test]
+fn expired_stakes_survive_slot_reuse_and_cannot_back_another_players_duel() {
+    let mut w = duel_world_with(STAKE, TABLE);
+    let user = w.user.pubkey();
+    let other = Keypair::new();
+    w.svm.airdrop(&other.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    join(&mut w, &other);
+    let er = TransactionTarget::Ephemeral;
+    for n in 1..=2 {
+        let slot = request(&mut w, [DIRECTION_LONG; 3], STAKE);
+        assert_eq!(slot, 0);
+        warp_clock(&mut w.svm, STALE_DUEL_S);
+        send_ok(
+            &mut w.svm,
+            er,
+            &other,
+            expire_ix(&other.pubkey(), &user, slot),
+        );
+        assert_eq!(er_player(&w.svm, &user).owed, n * STAKE);
+        assert_eq!(er_arena(&w.svm).committed, n * STAKE);
+    }
+
+    // Only the original bankroll is free. Lock it and claim with zero free balance.
+    let duel = |stake| start_ix(&other.pubkey(), picks([DIRECTION_LONG; 3]), stake);
+    send_err(&mut w.svm, er, &other, duel(STAKE + 1), ERR_RESERVE_TOO_LOW);
+    send_ok(&mut w.svm, er, &other, duel(STAKE));
+    assert_eq!(vault_balance(&w.svm), 4 * STAKE);
+    assert_eq!(er_arena(&w.svm).committed, 4 * STAKE);
+    send_ok(&mut w.svm, er, &w.user, claim_owed_ix(&user));
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
+    assert_eq!(vault_balance(&w.svm), 2 * STAKE);
+    assert_eq!(er_arena(&w.svm).committed, 2 * STAKE);
+}
+
+// Snapshot from the old layout: both refunds exist but neither is in committed.
+fn seed_legacy_refunds(w: &mut World) {
+    let user = w.user.pubkey();
+    let key = player_address(&user);
+    let mut account = w.svm.ephemeral().get_account(&key).unwrap();
+    let mut legacy = er_player(&w.svm, &user);
+    legacy.owed = STAKE;
+    legacy.pending_pack = true;
+    legacy.pack_request_id = 42;
+    legacy.pack_requested_at = w.svm.get_sysvar::<Clock>().unix_timestamp - VRF_TIMEOUT_S;
+    legacy
+        .try_serialize(&mut account.data.as_mut_slice())
+        .unwrap();
+    w.svm.ephemeral_mut().set_account(key, account).unwrap();
+}
+
+#[test]
+fn legacy_refunds_are_imported_once_without_releasing_another_duel() {
+    let mut w = duel_world_with(PACK_PRICE + 2 * STAKE, TABLE);
+    let user = w.user.pubkey();
+    let other = Keypair::new();
+    w.svm.airdrop(&other.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    join(&mut w, &other);
+    let er = TransactionTarget::Ephemeral;
+    send_ok(
+        &mut w.svm,
+        er,
+        &other,
+        start_ix(&other.pubkey(), picks([DIRECTION_LONG; 3]), STAKE),
+    );
+    seed_legacy_refunds(&mut w);
+    for _ in 0..2 {
+        let ix = client_ix(
+            instruction::ReserveLegacyRefunds {},
+            accounts::ReserveLegacyRefunds {
+                player: as_pubkey(&player_address(&user)),
+                arena: as_pubkey(&arena_address()),
+            },
+        );
+        send_ok(&mut w.svm, er, &other, ix);
+        assert_eq!(er_arena(&w.svm).committed, PACK_PRICE + 3 * STAKE);
+    }
+    send_ok(&mut w.svm, er, &w.user, claim_owed_ix(&user));
+    assert_eq!(er_arena(&w.svm).committed, PACK_PRICE + 2 * STAKE);
+    send_ok(&mut w.svm, er, &w.user, cancel_pack_ix(&user));
+    assert_eq!(er_arena(&w.svm).committed, 2 * STAKE);
+    assert_eq!(vault_balance(&w.svm), 2 * STAKE);
+    assert_eq!(er_balance(&w.svm, &game(&user)), TABLE + STAKE + PACK_PRICE);
+}
+
+#[test]
+fn first_legacy_claim_checks_coverage_of_both_refunds_and_rolls_back() {
+    let mut w = duel_world_with(PACK_PRICE + STAKE - 1, TABLE);
+    let user = w.user.pubkey();
+    seed_legacy_refunds(&mut w);
+    for ix in [claim_owed_ix(&user), cancel_pack_ix(&user)] {
+        send_err(
+            &mut w.svm,
+            TransactionTarget::Ephemeral,
+            &w.user,
+            ix,
+            ERR_RESERVE_TOO_LOW,
+        );
+        let p = er_player(&w.svm, &user);
+        assert_eq!(
+            (p.owed, p.pending_pack, p.pack_request_id),
+            (STAKE, true, 42)
+        );
+        assert_eq!(er_arena(&w.svm).committed, 0);
+        assert_eq!(er_balance(&w.svm, &game(&user)), TABLE);
+    }
 }
 
 fn sell_ix(user: &Address, card_idx: u8) -> Instruction {

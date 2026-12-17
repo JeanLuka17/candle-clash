@@ -362,6 +362,8 @@ const MAX_SIGN_ROUNDS = 3;
  * never land, and the steps that did land are not resent.
  */
 export async function sendBatch(wallet: TxSigner, steps: BatchStep[]): Promise<SentTx[]> {
+  // Keep retry messages with the wallet that started this batch.
+  const notice = batchNotice;
   const sent: SentTx[] = [];
   let next = 0;
   let expiries = 0;
@@ -372,7 +374,7 @@ export async function sendBatch(wallet: TxSigner, steps: BatchStep[]): Promise<S
     const ready = prepared.findIndex((p) => !p.sim.ok);
     if (ready === 0) throw simulationError(todo[0].label, prepared[0].sim);
     const count = ready < 0 ? todo.length : ready;
-    if (round > 1 && count > 0 && expiries === 0) batchNotice?.(t("err.nextPopup"));
+    if (round > 1 && count > 0 && expiries === 0) notice?.(t("err.nextPopup"));
 
     let txs = prepared.slice(0, count).map((p) => p.tx);
     if (wallet.signAll && txs.length > 1) txs = await wallet.signAll(txs);
@@ -393,7 +395,7 @@ export async function sendBatch(wallet: TxSigner, steps: BatchStep[]): Promise<S
     }
     if (expired) {
       if (++expiries >= MAX_SIGN_ROUNDS) throw new TxError(`${steps[next].label}: ${t("err.expired")}`);
-      batchNotice?.(t("err.expiredRetry", { n: expiries + 1, max: MAX_SIGN_ROUNDS }));
+      notice?.(t("err.expiredRetry", { n: expiries + 1, max: MAX_SIGN_ROUNDS }));
     } else {
       expiries = 0;
     }

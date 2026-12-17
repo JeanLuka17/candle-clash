@@ -156,10 +156,7 @@ pub fn resolve(
         WINNER_B => 0,
         _ => duel.stake, // tie or void
     };
-    arena.committed = arena
-        .committed
-        .checked_sub(pot)
-        .ok_or(ErrorCode::MathOverflow)?;
+    arena.release(pot)?;
 
     match result {
         WINNER_A => player.wins = player.wins.checked_add(1).ok_or(ErrorCode::MathOverflow)?,

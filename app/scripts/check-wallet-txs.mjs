@@ -9,8 +9,9 @@ import { fileURLToPath } from "node:url";
 const app = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.join(os.tmpdir(), `candle-clash-check-wallet-txs-${process.pid}.mjs`);
 execFileSync(
-  path.join(app, "node_modules/.bin/esbuild"),
+  process.platform === "win32" ? process.execPath : path.join(app, "node_modules/.bin/esbuild"),
   [
+    ...(process.platform === "win32" ? [path.join(app, "node_modules/esbuild/bin/esbuild")] : []),
     path.join(app, "scripts/check-wallet-txs.ts"),
     "--bundle",
     "--platform=node",
