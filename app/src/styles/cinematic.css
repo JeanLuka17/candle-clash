@@ -1,0 +1,153 @@
+/* The tactical clock waits for the cut-in to finish or be skipped. */
+.cinema {
+  position: fixed; inset: 0; height: 100dvh; z-index: 80; isolation: isolate;
+  display: flex; flex-direction: column; --side: #62edff; --ox: 18vw; --oy: 50vh;
+  background: #060819; color: white; --pad: 8px;
+}
+.cinema.is-rival { --side: #deb1ff; --ox: 82vw; }
+.cine-frame { flex: 1; min-height: 0; position: relative; overflow: hidden; isolation: isolate; }
+.cine-stage, .cine-rays, .cine-gilded, .cine-frame::after {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+}
+.cine-stage {
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 43%, color-mix(in srgb,var(--tone) 62%,transparent),transparent 69%),
+    linear-gradient(15deg,#06091cf5,#090c25af),url("/art/arena.webp") center/cover;
+}
+.cine-rays {
+  background: repeating-conic-gradient(from 21deg at 50% 43%,transparent 0deg 5deg,#fff4 5.2deg,transparent 5.4deg 11deg,#fff1 12deg 13deg,transparent 15deg 19deg);
+  mask-image: radial-gradient(ellipse,transparent 15%,black 66%);
+}
+.cine-gilded {
+  border: 4px solid #ffdc7b; box-shadow: inset 0 0 13vmin #ffbe2788;
+  background: url("/fx/spark.png") 12% 63% / 22vmin no-repeat, url("/fx/spark.png") 83% 22% / 17vmin no-repeat;
+}
+.cine-frame::after {
+  content: ""; z-index: 5;
+  background: linear-gradient(#030617cf,transparent 18% 48%,#030617d9 83%,#030617);
+}
+.cine-score, .cine-title, .cine-skip { position: absolute; z-index: 6; font-family: var(--display); text-align: center; }
+.cine-score {
+  top: max(3%,env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4vw;
+  background: linear-gradient(90deg,#09254cec,#090d25f0 44% 56%,#37165bea);
+  border-block: 1px solid #ffffff54; padding: 7px 6%; width: min(96%,820px);
+  clip-path: polygon(0 0,100% 0,96% 100%,4% 100%);
+  font-size: clamp(11px,1.9vmin,18px); font-weight: 700; text-transform: uppercase; font-variant-numeric: tabular-nums;
+}
+.cine-score span { color: var(--cyan); }
+.cine-score span:last-child { color: #c69cff; }
+.cine-score b { color: white; margin-inline: .3em; font-size: 1.2em; }
+.cine-score strong { font-size: 1.4em; }
+.cine-title {
+  inset: auto 0 12%; text-transform: uppercase; text-shadow: 0 3px 8px #050921;
+  display: grid; justify-items: center; gap: .8vmin; padding-inline: 8px;
+}
+.cine-title > span {
+  color: #080f23; text-shadow: none; letter-spacing: .14em; font-size: clamp(11px,2vmin,23px);
+  background: var(--side); transform: skewX(-12deg); padding: .28em 1.1em; font-weight: 850;
+}
+.cine-title > strong { font-size: clamp(14px,3.2vmin,42px); letter-spacing: .16em; }
+.cine-title > b {
+  font: italic 900 min(9vmin,9.4vw,105px)/.99 var(--logo); text-wrap: balance; letter-spacing: -.045em;
+  text-shadow: 0 3px #1f1931, 0 6px var(--tone), 0 12px 15px #030414, 0 0 38px var(--tone);
+}
+.cine-title > div {
+  margin-top: 1.4vmin; display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 18px;
+  color: white; font-size: clamp(12px,2.35vmin,27px); font-weight: 800;
+}
+.cine-skip {
+  right: max(3vw,env(safe-area-inset-right)); bottom: max(1%,env(safe-area-inset-bottom));
+  color: #e7e8ff; font-size: 14px; min-height: 44px; padding-inline: 15px; border: 0; background: none;
+}
+/* Split-panel team attacks: two distinct energy signatures meet on the seam. */
+.fusion {
+  position: absolute; inset: 0 -6%; display: grid; grid-template-columns: repeat(var(--count),1fr);
+  transform: skew(-9deg);
+}
+.fusion-slice { position: relative; overflow: hidden; border-inline: 2px solid white; }
+.fusion-slice img {
+  position: absolute; left: -20%; width: 140%; height: 100%; object-fit: cover; object-position: 50% 32%;
+  transform: skew(9deg); filter: saturate(1.3);
+}
+.fusion-slice::after {
+  content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 12vmin var(--aura);
+  background: linear-gradient(8deg, var(--aura),transparent 49%);
+}
+.fusion-burst, .fusion > svg { position: absolute; z-index: 2; pointer-events: none; }
+.fusion-burst {
+  top: 44%; left: 50%; width: 11vmin; aspect-ratio: 1; margin: -5.5vmin; border-radius: 50%;
+  background: white; box-shadow: 0 0 4vmin white, 0 0 12vmin var(--tone);
+}
+.fusion-burst i {
+  position: absolute; inset: 45% 0; background: white; box-shadow: 0 0 2vmin var(--aura);
+  transform: rotate(var(--angle)) translateX(20vmin);
+}
+.fusion > svg { inset: 0; width: 100%; height: 100%; fill: none; stroke: white; stroke-width: 4; filter: drop-shadow(0 0 8px #25ccff); }
+.fusion-0 .fusion-burst { background: #ffec90; box-shadow: 0 0 9vmin #ffcc27; }
+.fusion-1 .fusion-burst i { border-radius: 100%; border: .4vmin solid #7deaff; background: transparent; inset: -56%; }
+.fusion-2 .fusion-burst i { inset: 20% -70%; background: var(--aura); clip-path: polygon(0 50%,64% 0,100% 50%,54% 100%); }
+.fusion-3 .fusion-burst i { border-radius: 50%; background: var(--aura); inset: 20%; border: .4vmin solid white; }
+.fusion-4 .fusion-burst { width: 38vmin; height: 2vmin; margin-left: -19vmin; }
+.fusion-4 .fusion-burst i { inset: -22% -35%; transform-origin: right; }
+.fusion-5 > svg { filter: drop-shadow(0 0 10px #88ff00); stroke: #bdff63; stroke-width: 7; }
+.fusion-5 .fusion-burst i { background: #9bff23; border-radius: 50%; }
+.fusion-6 .fusion-burst { border-radius: 0; clip-path: polygon(50% 0,100% 90%,0 90%); }
+.fusion-6::after { content: ""; position: absolute; inset: 0; background: radial-gradient(transparent 32%,#61f5ffb0 34%,transparent 35%); }
+@media (prefers-reduced-motion:no-preference) {
+  .cinema { animation: cine-in var(--dur) both; }
+  .cine-rays { animation: cine-rays var(--dur) both; }
+  .cine-title { animation: cine-name var(--dur) both; }
+  .is-rival .cine-title { --entry: 36%; }
+  .cine-gilded { animation: cine-gold var(--dur) both; }
+  .fusion-slice { animation: cine-slice var(--dur) both; }
+  .fusion-slice:nth-child(2) { --dy: 105%; }
+  .fusion-slice img { animation: cine-zoom var(--dur) both; }
+  .fusion-burst { animation: cine-core var(--dur) both; }
+  .fusion-burst i { animation: cine-spark var(--dur) both; }
+  .fusion > svg { animation: cine-shock var(--dur) both; }
+  .fusion-0 .fusion-burst { animation-name: cine-sun; }
+  .fusion-1 .fusion-burst i { animation-name: cine-vortex; }
+  .fusion-3 .fusion-slice img { animation-name: cine-comic; }
+  .fusion-4 .fusion-burst { animation-name: cine-rocket; }
+  .fusion-5 .fusion-burst i { animation-name: cine-rain; }
+  .fusion-6::after { animation: cine-sun var(--dur) both; }
+}
+@keyframes cine-in {
+  0% { opacity: 0; clip-path: circle(3% at var(--ox) var(--oy)); }
+  14%, 87% { opacity: 1; clip-path: circle(160% at var(--ox) var(--oy)); }
+  100% { opacity: 0; clip-path: circle(9% at var(--ox) var(--oy)); }
+}
+@keyframes cine-name {
+  0%, 9% { transform: translateX(var(--entry,-36%)) skewX(-12deg); opacity: 0; }
+  25% { transform: scale(1.07); opacity: 1; }
+  36%, 91% { transform: none; opacity: 1; }
+  to { transform: translateY(8%); opacity: 0; }
+}
+@keyframes cine-rays { from { transform: scale(1.45) rotate(-12deg); } to { transform: scale(1.18) rotate(6deg); } }
+@keyframes cine-gold { from,to { opacity: 0; } 26%,85% { opacity: 1; } 46% { opacity: .6; } }
+@keyframes cine-slice { from { transform: translateY(var(--dy,-105%)); } 24%,88% { transform: none; } to { transform: translateY(var(--dy,-105%)); } }
+@keyframes cine-zoom { 0%,29% { transform: skew(9deg) scale(1.42); } 45% { transform: skew(9deg); } to { transform: skew(9deg) scale(1.25); } }
+@keyframes cine-core { 0%,24% { transform: scale(0); } 48% { transform: scale(1.1) rotate(65deg); } to { transform: scale(.7) rotate(120deg); opacity: 0; } }
+@keyframes cine-spark { 0%,37% { transform: rotate(var(--angle)) scale(.3); } 74%,100% { transform: rotate(var(--angle)) translateX(calc(46vmax - 5vmin * var(--i))); opacity: 0; } }
+@keyframes cine-shock { 0%,20% { stroke-dasharray: 0 850; } 47% { stroke-dasharray: 850 0; } 70%, to { stroke-dasharray: 850 0; transform: scaleX(-1); opacity: .42; } }
+@keyframes cine-sun { 0%,22% { transform: scale(0); } 48% { transform: scale(1.8); opacity: .86; } 88%, to { transform: scale(6); opacity: 0; } }
+@keyframes cine-vortex { 0%,25% { transform: scale(0); } 80%,to { transform: rotate(var(--angle)) scale(5,1.3); opacity: 0; } }
+@keyframes cine-comic { 34%,72% { transform: skew(9deg) rotate(-6deg) scale(1.2); } 51% { transform: skew(9deg) rotate(7deg) scale(1.45); } }
+@keyframes cine-rocket { from,28% { transform: translate(-66vw,32vh) rotate(-26deg); } 56% { transform: rotate(-26deg); } 80%,to { transform: translate(72vw,-35vh) rotate(-26deg); } }
+@keyframes cine-rain { from { transform: rotate(var(--angle)) translateX(70vmin); } 64% { transform: scale(.8); } to { transform: rotate(var(--angle)) translateX(47vmin); opacity: 0; } }
+@media (prefers-reduced-motion:reduce) {
+  .cinema *, .cinema *::before, .cinema *::after { animation-play-state: paused !important; animation-delay: calc(var(--dur) * -.48) !important; }
+}
+@media (max-height: 510px) {
+  .cine-score { top: 2%; padding-block: 3px; }
+  .cine-title { bottom: 5%; gap: 2px; }
+  .cine-title > b { font-size: 7.4vmin; text-shadow: 0 2px var(--tone),0 0 12px #030414; }
+}
+@media (max-width: 520px) {
+  .cine-score { gap: 1vw; }
+  .cine-title > b { text-shadow: 0 3px var(--tone), 0 6px 8px #060819; }
+  .cine-title > div { display: grid; }
+  .fusion { transform: skew(-4deg); }
+  .fusion-slice img { height: 76%; top: 8%; }
+}

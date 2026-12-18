@@ -1,0 +1,69 @@
+/* The art and the fighter share a palette. The frame, pips and stats use
+   data-cc-rank (the actual card rarity), never this cosmetic rank. */
+:is(.cc-art,.fighter-skin,.cine-stage)[data-rank="1"] {
+  --skin-tone: sepia(.86) saturate(3.4) hue-rotate(161deg) contrast(1.09);
+  --skin-metal: #299aff;
+  --skin-flare: #83ffff;
+}
+:is(.cc-art,.fighter-skin,.cine-stage)[data-rank="2"] {
+  --skin-tone: sepia(.88) saturate(5) hue-rotate(213deg) contrast(1.12);
+  --skin-metal: #9f5aff;
+  --skin-flare: #ff99fc;
+}
+:is(.cc-art,.fighter-skin,.cine-stage)[data-rank="3"] {
+  --skin-tone: sepia(.91) saturate(3.7) hue-rotate(-9deg) contrast(1.13);
+  --skin-metal: #ff970f;
+  --skin-flare: #ffe45b;
+}
+:is(.cc-art,.fighter-skin,.cine-stage)[data-rank="4"] {
+  --skin-tone: sepia(.9) saturate(5.5) hue-rotate(309deg) contrast(1.12);
+  --skin-metal: #ff3846;
+  --skin-flare: #63fff5;
+}
+
+/* The same filter works on an img, the SVG rig or a preview wrapper. */
+.cine-stage[data-rank]:not([data-rank="0"]) image { filter: var(--skin-tone); }
+.fighter-skin[data-rank]:not([data-rank="0"]) {
+  filter: var(--skin-tone) drop-shadow(1px 2px 2px #01051c) drop-shadow(0 0 6px var(--skin-metal));
+}
+
+.cc-art:not([data-rank="0"]) {
+  container-type: size;
+  overflow: hidden;
+  isolation: isolate;
+}
+/* Keep the original light in the eyes and muzzle. The card's text gradient
+   sits above both armor and tint, even in the cropped live rows. */
+.cc-art:not([data-rank="0"])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: inherit;
+  filter: var(--skin-tone);
+  mask-image: radial-gradient(ellipse 49% 29% at 50% 35%, #0003 10%, #0009 57%, black);
+}
+.cc-art:not([data-rank="0"])::before { z-index: 1; }
+
+/* Match background-size: cover and the portrait crop used by each deck. */
+.cc-regalia {
+  --focus: 50%;
+  position: absolute;
+  width: max(100%, 100cqh * 5 / 7);
+  height: auto;
+  left: 50%;
+  top: var(--focus);
+  transform: translate(-50%, calc(-1 * var(--focus)));
+  color: var(--skin-metal);
+  fill: #090e29;
+  stroke: #090e29;
+  stroke-width: 6;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 0 1.25cqw var(--skin-metal));
+}
+.lesson .battle-art .cc-regalia { --focus: 34%; }
+.brawl .battle-art .cc-regalia { --focus: 30%; }
+.cc-art[data-rank="4"] .cc-regalia {
+  filter: drop-shadow(0 0 .55cqw var(--skin-flare)) drop-shadow(0 0 2cqw var(--skin-metal));
+}

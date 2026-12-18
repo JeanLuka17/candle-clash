@@ -63,6 +63,7 @@ export function PackReveal({ cards, onClose, onInspect }: Props) {
                 data-shown={visible}
                 style={{ "--cc-order": index } as CSSProperties}
               >
+                {card.rarity === 3 && visible && !skip && <span className="legend-portal" aria-hidden/>}
                 <CardView card={card} faceDown={!visible} onClick={complete ? () => onInspect(index) : undefined} />
                 {visible && !skip && (
                   <span className="cc-rays" aria-hidden>

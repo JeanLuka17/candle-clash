@@ -1,0 +1,187 @@
+/* Controls shared by the live game, demo and Arcade. */
+.arc-row, .quick-modes, .quick-modes button, .training-hint, .deck-saves, .deck-saves span {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.quick-modes { margin-top: 7px; gap: 22px; }
+.quick-modes button {
+  background: none; border: 0; color: var(--text); min-height: 44px;
+  font: 700 15px var(--display); padding: 2px 0; gap: 8px;
+}
+.quick-modes svg, .quick-modes button:hover { color: var(--cyan); }
+.quick-modes span { font-size: 10px; background: #48deff13; border: 1px solid #48deff42; color: var(--cyan); padding: 3px 5px; border-radius: 5px; text-transform: uppercase; }
+.callout small { margin-top: 18px; flex-wrap: wrap; }
+.launch-actions button { padding-inline: clamp(10px, 2.1vw, 32px); }
+.launch-actions button:first-child { font-size: clamp(17px, 1.55vw, 22px); }
+.training-hint { flex-wrap: nowrap; }
+.training-hint .btn:first-child { flex: 1; color: var(--accent); }
+.app button.tour-link:disabled, .app .tabs button:disabled { opacity: .48; }
+.deck-saves { gap: 3px 14px; margin: 4px 0 14px; }
+.deck-saves span { background: #0b0f21; padding: 2px 9px; border-radius: 9px; }
+.deck-saves .cc-text { font-size: 12px; }
+.deck-saves .cc-text:disabled { color: var(--muted); }
+.deck-saves span button + button { font-size: 20px; min-width: 26px; }
+.intel { container-type: inline-size; padding: 10px 0; color: var(--text); }
+.intel .arc-row { font: 600 13px var(--display); color: var(--cyan); justify-content: space-between; }
+.intel-strip { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; margin-top: 8px; }
+.intel-strip > div {
+  background: #070c1ecf; border: 1px solid var(--line); padding: 10px;
+  border-radius: 9px; font: 600 clamp(11px,1.9cqw,14px) var(--display); font-variant-numeric: tabular-nums;
+}
+.intel-strip b { color: white; }
+.intel-strip span, .intel-strip small { color: #b7c1e1; }
+.intel-strip span { font-size: .96em; }
+.intel-strip svg { height: 34px; display: block; margin: 4px 0; }
+.intel-strip small { float: right; }
+@container (max-width: 630px) {
+  .intel-strip > div { padding: 7px 1px; text-align: center; font-size: clamp(9px, 2.8cqw, 12px); }
+  .intel-strip span, .intel-strip small { display: block; float: none; }
+  .intel-strip svg { height: 25px; }
+  .intel-strip { gap: 2px; }
+}
+.compare { padding: 12px; background: #080c20b0; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; }
+.compare summary, .magic summary { color: var(--cyan); font: 700 14px var(--display); }
+.compare > div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 15px 0; }
+.compare > div > div { display: grid; gap: 8px; font-size: 14px; min-width: 0; }
+.compare select { min-width: 0; width: 100%; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 9px 3px; }
+.compare strong { color: var(--accent); font: 800 24px var(--display); }
+.compare p { color: var(--text); margin: 0; font-size: 14px; }
+.magic { padding: 15px 20px; border-top: 1px solid var(--line); }
+.magic > div { display: flex; flex-wrap: wrap; gap: 14px 24px; font-size: 14px; margin-top: 14px; color: var(--text); }
+.magic b { color: var(--ink); }
+.battle-field, .battle-board { position: relative; }
+.battle-delta {
+  position: absolute; left: 50%; top: 47%; opacity: 0; pointer-events: none;
+  background: #05081cdc; border-radius: 7px; padding: 3px 5px; white-space: nowrap;
+  font: 850 clamp(14px,18cqw,34px)/1 var(--display); text-shadow: 0 1px 6px #060720;
+}
+.battle-streak {
+  position: absolute; top: -7px; left: 50%; transform: translateX(-50%); padding: 3px 6px;
+  white-space: nowrap; display: flex; gap: 3px; align-items: center; border-radius: 5px;
+  text-transform: uppercase; color: #06091a; font: 850 clamp(9px,9cqw,13px) var(--display);
+  background: linear-gradient(#fff,var(--team));
+}
+.battle .is-streak { box-shadow: 0 0 0 2px var(--team), 0 0 26px color-mix(in srgb,var(--team) 50%,transparent); }
+.battle-boost, .final-beat { display: none; }
+.battle .attack {
+  position: absolute; pointer-events: none; width: clamp(88px,16cqw,220px); z-index: 3;
+  overflow: visible; filter: drop-shadow(0 0 9px currentColor);
+}
+.battle-portrait .shocked { filter: hue-rotate(45deg) brightness(1.35); object-position: center 18%; }
+.battle-portrait .alert { filter: saturate(.65); }
+.battle-portrait .smug { object-position: center 40%; }
+.battle-name span, .battle-name small {
+  white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+}
+.battle-name svg { flex: none; }
+.battle-name small { color: var(--accent); font-size: 12px; letter-spacing: .04em; }
+@container battle (max-width: 740px) {
+  .battle-name small { display: none; }
+}
+.halo { background: linear-gradient(135deg,#65ffff,#c75fff,#ffdb78); outline: 2px solid var(--accent); }
+.halo::after {
+  content: ""; position: absolute; inset: 0;
+  background: url("/fx/spark.png") right top/40% no-repeat;
+}
+.battle-awards, .xp-reward, .mvp-banner, .action-trace {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px;
+  padding: 7px 10px; text-align: center; color: var(--accent); font: 700 14px var(--display);
+}
+.battle-awards { text-transform: uppercase; font: italic 900 clamp(18px,3cqw,32px) var(--logo); }
+.xp-reward { color: var(--long); background: #08091dcc; margin-bottom: 12px; }
+.xp-reward span { color: var(--accent); }
+.mvp-banner { margin: 0 auto 14px; font-size: clamp(16px,2.2cqw,24px); }
+.mvp-banner img {
+  width: clamp(68px,10cqw,128px); aspect-ratio: 1; object-fit: cover; object-position: center 30%;
+  border-radius: 50%; border: 2px solid var(--accent); box-shadow: 0 0 32px #ffca4244;
+}
+.fight-intro, .lead-wave { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.fight-intro b {
+  position: absolute; top: 40%; left: 50%; color: white; opacity: 0;
+  font: italic 900 clamp(44px,9cqw,112px) var(--logo); text-shadow: 0 4px 4px #071026, 0 0 30px #40baf6;
+}
+.fight-intro b:nth-child(2) { animation-delay: .32s; }
+.fight-intro b:nth-child(3) { animation-delay: .64s; }
+.fight-intro b:nth-child(4) { animation-delay: .96s; color: var(--accent); }
+.lead-wave { opacity: 0; background: linear-gradient(110deg,transparent 38%, #56e9fd54 50%, transparent 62%); }
+.lead-wave[data-lead="-1"] { animation-direction: reverse; filter: hue-rotate(90deg); }
+.what-if { margin: 0 auto 20px; max-width: 780px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.what-if strong { font: 700 18px var(--display); }
+.what-if .arc-row, .review-actions { justify-content: center; }
+.battle-summary .what-if p { margin: 6px 0 12px; }
+.what-if .btn[aria-pressed=true] { color: var(--cyan); border-color: currentColor; }
+.what-if output { display: block; margin-top: 12px; }
+.review-actions { margin-bottom: 18px; }
+@media(prefers-reduced-motion: no-preference) {
+  .is-streak .battle-art { animation: surge 1.2s ease-in-out infinite; }
+  .battle-boost {
+    display: block; position: absolute; inset: -2px; pointer-events: none;
+    border: 3px solid var(--accent); border-radius: 10px; box-shadow: 0 0 18px var(--accent);
+    background: url("/fx/spark.png") center/contain no-repeat,linear-gradient(#ffcd4600,#ffcd46a6);
+    animation: awaken .85s both;
+  }
+  .battle-boost.boost-turn { filter: hue-rotate(145deg); }
+  .battle-art:has(.boost-power) .cc-card { animation: morph .8s both; }
+  .battle-art:has(.boost-turn) .cc-card { animation: reverse-card .65s both; }
+  .final-beat {
+    display: block; position: absolute; z-index: 4; top: 36%; left: 50%; pointer-events: none;
+    color: var(--accent); font: italic 900 clamp(62px,11cqw,144px)/1 var(--logo);
+    text-shadow: 0 4px 0 #9e252c,0 0 18px #10081e; animation: count-in .55s both;
+  }
+  .fight-intro b { animation: count-in .36s both; }
+  .lead-wave { animation: wave .65s ease-out; }
+  .halo::after { animation: glimmer 2.6s infinite; }
+  .battle-awards strong, .mvp-banner img { animation: reward .68s ease-out both; }
+  .is-clutch .battle-hud { animation: clutch 1s ease-in-out infinite; }
+  .legend-portal {
+    position: absolute; inset: -11% -28% 0; border-radius: 50%; pointer-events: none;
+    border: 5px double #fff8bb; background: repeating-conic-gradient(#fff1b2 0 3deg,#ff992400 10deg 22deg);
+    box-shadow: 0 0 55px #ffcd4a, inset 0 0 44px #ff9e23;
+    animation: portal 1.45s ease-out forwards;
+  }
+}
+@keyframes surge { 50% { filter: brightness(1.18) saturate(1.4); } }
+@keyframes awaken { from { transform: scale(.4); opacity: 0; } 30% { opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+@keyframes morph { 36% { transform: translateY(-6%) scale(1.09); filter: saturate(2) brightness(1.4); } }
+@keyframes reverse-card { 50% { transform: rotateY(180deg); } to { transform: rotateY(360deg); } }
+@keyframes count-in {
+  from { transform: translate(-50%,-50%) scale(.7); opacity: 0; }
+  24%, 70% { transform: translate(-50%,-50%) scale(1); opacity: 1; }
+  to { transform: translate(-50%,-50%) scale(1.28); opacity: 0; }
+}
+@keyframes glimmer { 50% { opacity: .2; transform: translate(-5%,8%); } }
+@keyframes wave {
+  0% { transform: translateX(-75%); }
+  40%,65% { opacity: 1; }
+  100% { transform: translateX(75%); }
+}
+@keyframes portal {
+  0% { transform: rotate(0) scale(.1); opacity: 0; }
+  40% { opacity: .95; }
+  100% { transform: rotate(145deg) scale(1.3); opacity: 0; }
+}
+@keyframes clutch { 50% { box-shadow: inset 0 10px 28px #ff57672f; } }
+@keyframes reward { from { opacity: 0; transform: scale(.4); } 55% { transform: scale(1.12); } }
+@media(max-width: 960px) {
+  .launch-actions button { font-size: 13px; padding-inline: 10px; }
+}
+@media(max-width:760px) {
+  .quick-modes { justify-content: center; margin-top: 9px; }
+  .callout { width: 100%; }
+  .launch-actions button:first-child { flex: 1.35; }
+  .app .tabs button { min-width: 0; }
+  .training-hint .btn { font-size: 13px; padding: 7px; }
+}
+@media(max-width: 500px) {
+  .app .tabs button svg { display: none; }
+  .app .tabs button { font-size: clamp(11px, 3.3vw, 14px); padding-inline: 1px; }
+  .launch-actions button { padding-inline: 5px; font-size: clamp(11px, 3.15vw, 15px); gap: 4px; }
+  .launch-actions button svg { width: 16px; }
+  .callout small { font-size: clamp(11px,3.2vw,13px); }
+  .launch-actions button { font-size: 15px; }
+  .quick-modes { gap: 14px; }
+  .quick-modes span { display: none; }
+  .quick-modes button { font-size: 14px; gap: 6px; }
+  .battle .what-if .btn { width: auto; flex: 1; font-size: 12px; padding: 5px 7px; }
+  .battle-name { font-size: 10px; gap: 1px; }
+  .battle-name svg { width: 10px; }
+}

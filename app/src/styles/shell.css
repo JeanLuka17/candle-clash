@@ -57,8 +57,9 @@ button svg { flex-shrink: 0; }
   top: 76px;
   max-height: 890px;
   height: clamp(610px, 53vw, 880px);
-  background: linear-gradient(180deg, #07081a22 30%, #07081815 57%, var(--bg) 100%),
-    linear-gradient(90deg, #060918e8, #090b21bf 29%, #130e3312 68%, #07081b21),
+  background: linear-gradient(180deg, transparent 64%, var(--bg) 100%),
+    linear-gradient(90deg, #060918f2, #090b21d9 29%, #130e3312 68%, #07081b21),
+    url("/arena-skyline.svg") center bottom/cover,
     url("/art/city.webp") center 56%/cover;
 }
 .is-home::after {
@@ -101,6 +102,37 @@ button svg { flex-shrink: 0; }
 }
 .app .tour-link { gap: 9px; font-weight: 600; font-size: 14px; margin-right: 12px; }
 .app .tour-link svg { color: var(--accent); }
+.music-control { display: flex; align-items: center; background: #12162a; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); }
+.music-control .sound-toggle { gap: 7px; font: 700 14px var(--display); }
+.music-control details { position: relative; }
+.music-control summary { display: grid; place-items: center; width: 32px; height: 44px; color: var(--muted); }
+.music-control summary::-webkit-details-marker { display: none; }
+.music-control summary:hover, .music-control details[open] summary { color: var(--accent); }
+.music-control details[open] svg { transform: rotate(180deg); }
+.music-control label {
+  position: absolute; top: calc(100% + 8px); right: -90px; z-index: 12;
+  display: grid; grid-template-columns: 1fr auto; align-items: center;
+  width: 232px; padding: 14px 14px 6px; border: 1px solid var(--line-strong);
+  background: #12162a; border-radius: 12px; box-shadow: 0 10px 30px #03051bbb;
+  font: 600 14px var(--display);
+}
+.music-control label b { color: var(--accent); }
+.music-control input { accent-color: var(--accent); margin: 0; width: 100%; grid-column: 1/-1; height: 40px; cursor: pointer; }
+.music-meter { display: flex; gap: 2px; align-items: center; height: 18px; }
+.music-meter i { background: currentColor; border-radius: 2px; width: 2px; height: 50%; }
+.music-meter i:nth-child(2n) { height: 85%; animation-delay: -.27s; }
+.music-meter i:nth-child(3n) { height: 100%; animation-delay: -.51s; }
+.music-meter i:last-child { animation-delay: -.13s; }
+@media (prefers-reduced-motion:no-preference) {
+  .music-meter i { animation: music-level .55s ease-in-out infinite alternate; }
+  @keyframes music-level { to { transform: scaleY(.25); } }
+}
+.is-connected .music-label { display: none; }
+@media (max-width: 760px) {
+  .music-label { display: none; }
+  .music-control .sound-toggle { padding: 0; }
+  .music-control label { right: -118px; }
+}
 .app .lang-switch { margin-left: 10px; padding: 0 2px; border-radius: 10px; background: #111427; border-color: var(--line); }
 .app .lang-switch button { font-family: var(--display); padding: 0; position: relative; color: var(--muted); font-weight: 800; }
 .app .lang-switch button.is-on { color: var(--accent); background: #292438; box-shadow: inset 0 0 0 1px #e9ac372e; }
@@ -160,7 +192,8 @@ button svg { flex-shrink: 0; }
 }
 .callout { align-self: start; z-index: 1; min-width: 0; }
 .callout p { color: #e3e4f6; line-height: 1.5; font-size: clamp(17px, 1.5vw, 22px); margin: 22px 0 26px; }
-.callout b { color: #fff; }
+.callout b { color: var(--long); }
+.callout b + b { color: var(--short); }
 .launch-actions { display: flex; gap: 14px; }
 .launch-actions button {
   min-height: clamp(54px, 4.6vw, 64px);
@@ -196,7 +229,6 @@ button svg { flex-shrink: 0; }
   font-size: 13px;
   font-weight: 500;
 }
-.callout small span { color: #727a9b; }
 .callout small i { width: 7px; height: 7px; border-radius: 50%; background: var(--long); box-shadow: 0 0 10px var(--long); }
 .showcase {
   grid-area: 1/2/3;
@@ -215,12 +247,12 @@ button svg { flex-shrink: 0; }
   width: 77%;
   aspect-ratio: 1;
   z-index: -1;
-  background: radial-gradient(circle, #c3abff6b, #884ffe33 64%, transparent 69%);
+  background: radial-gradient(circle, #c3abff6b, color-mix(in srgb,var(--guardian) 22%,transparent) 64%, transparent 69%);
   box-shadow: 0 0 70px #773aff28;
 }
 .orbit::after, .orbit::before { content: ""; inset: -4%; border-color: #bb89ff45 transparent #d98cff5c; border-width: 2px; }
 .orbit::after { inset: 3%; border-color: #6bfcf7bf transparent; border-width: 1px; }
-.fan { position: relative; width: 100%; aspect-ratio: 1.46; margin-bottom: 6%; }
+.fan { position: relative; width: 100%; aspect-ratio: 1.46; margin-bottom: 9%; }
 .fan-slot {
   position: absolute;
   width: 39%;
@@ -235,23 +267,28 @@ button svg { flex-shrink: 0; }
   top: 0;
   left: 28.5%;
   transform: translateY(0);
-  filter: drop-shadow(0 18px 20px #080319ef) drop-shadow(0 0 18px #ffb72630);
+  filter: drop-shadow(0 18px 20px #080319ef) drop-shadow(0 0 18px color-mix(in srgb,var(--guardian) 30%,transparent));
 }
 .showcase-card { aspect-ratio: 5/7; }
 .showcase-card .card { display: block; width: 100%; height: 100%; }
 .showcase-nav {
   position: absolute;
-  bottom: 2%;
+  bottom: 1%;
+  gap: 6px;
   display: flex;
   justify-content: center;
   align-items: center;
   filter: drop-shadow(0 1px 4px #07041e);
 }
-.showcase-nav button { color: white; padding: 0; }
-.showcase-nav button:hover { color: var(--accent); }
-.showcase-nav .pip { min-width: 27px; }
-.showcase-nav .pip::before { content: ""; width: 8px; height: 8px; background: #dad7ef9c; transform: rotate(45deg); border-radius: 1px; }
-.showcase-nav .pip[aria-pressed=true]::before { background: var(--accent); box-shadow: 0 0 9px #ffb72d; width: 11px; height: 11px; }
+.showcase-nav button {
+  color: white; padding: 0; background: #090d22eb; border: 1px solid var(--line-strong);
+  border-radius: 24px;
+}
+.showcase-nav .try-attack {
+  font: 700 14px var(--display); gap: 6px; min-width: 192px;
+  border-color: color-mix(in srgb,var(--guardian) 65%,transparent);
+}
+.showcase-nav .try-attack svg, .showcase-nav button:hover { color: var(--guardian); }
 @media (prefers-reduced-motion:no-preference) {
   .orbit { animation: cc-spin 70s linear infinite; }
   .fan-slot.fan-1 { animation: cc-float 5s ease-in-out infinite; }
@@ -335,6 +372,16 @@ html:has(.join[open]) { overflow: hidden; }
   .app .splash { min-height: 465px; }
   .showcase-nav { bottom: 5%; }
 }
+@media(min-width:761px) and (max-height:660px) {
+  .app .splash { min-height: 460px; grid-template-rows: auto auto; padding-block: 10px; }
+  .claim h2 { font-size: min(8.5vw, 15svh); }
+  .eyebrow { margin-bottom: 14px; }
+  .callout p { margin-block: 14px 18px; }
+  .showcase { padding-bottom: 54px; }
+  .showcase-nav { bottom: 0; }
+  .fan { max-width: 88svh; margin-bottom: 0; }
+  .orbit { max-width: 69svh; }
+}
 @media(max-width:760px) {
   .app { --space: 16px; }
   .app .brand { gap: 5px; }
@@ -363,11 +410,11 @@ html:has(.join[open]) { overflow: hidden; }
   .app.is-home::before {
     top: 64px;
     height: 610px;
-    background: linear-gradient(#080a19a6,transparent 41%, #060817bd 80%,var(--bg)),url("/art/city.webp") 78% center/cover;
+    background: linear-gradient(#080a19a6,transparent 41%, #060817e6 78%,var(--bg)),
+      url("/arena-skyline.svg") 80% center/cover,url("/art/city.webp") 78% center/cover;
   }
-  .showcase { width: min(94%, 440px); margin: 18px auto 0; padding-bottom: 42px; }
+  .showcase { width: min(94%, 440px); margin: 18px auto 0; padding-bottom: 58px; }
   .showcase-nav { bottom: -3px; }
-  .showcase-nav .pip { min-width: 34px; }
   .fan { margin: 0; }
   .orbit { top: -7%; }
   .callout p { font-size: 16px; line-height: 1.4; margin: 6px 0 18px; }
@@ -398,10 +445,16 @@ html:has(.join[open]) { overflow: hidden; }
 }
 @media(max-width:374px) {
   .app { --space: 10px; }
+  .music-control summary { width: 27px; }
   .launch-actions button { font-size: 12px; padding: 0 9px; }
   .market header, .is-connected .topbar__right { flex-wrap: wrap; }
   .app .tabs button svg { display: none; }
   .market-grid small { font-size: 9px; }
+}
+@media(max-width:760px) and (max-height:670px) {
+  .app .splash { padding-top: 15px; }
+  .showcase { width: min(94%, 45svh); margin-top: 10px; }
+  .callout p { margin-bottom: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .launch-actions button, .btn, .app .sound-toggle, .app .tour-link, .lang-switch button, .showcase-nav button { transition: none; }

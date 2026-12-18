@@ -7,6 +7,7 @@ import type { Card, Player } from "../lib/game";
 import { CardInspector } from "./CardInspector";
 import { CardView, local } from "./CardView";
 import { PackShop } from "./PackShop";
+import { Compare } from "./MarketIntel";
 
 type Props = {
   player: Player;
@@ -120,6 +121,7 @@ export function Collection({ player, table, busy, now, onOpenPack, onCancelPack,
           onInspect={inspect}
         />
         <div className="cc-inventory">
+          {!selling && <Compare cards={cards}/>}
           {selling && <p className="cc-sales" role="status">{sellBlocked ?? t("col.sellHint", { prices })}</p>}
           {visible.length ? (
             <>

@@ -502,6 +502,30 @@ Solo frontend, el programa no cambia. Sin librerías nuevas (`lucide-react` ya e
 - `47HQ…`: airdrop de 1 SOL; gasto total 0,0768 SOL (incluye 0,037 al jugador del smoke); quedan 3,3369 SOL.
 - El smoke falla con `FaucetCooldown` si se repite con el mismo jugador antes de 10 min.
 
+### Rama `feature/clash-arcade` (17 dic) — sin desplegar
+
+- **Aprender jugando**: tres capítulos sin Phantom. Cartas y predicciones con revancha de 15 s,
+  11 ejercicios de habilidades a tu ritmo y una partida principiante con pausas opcionales.
+- **Arcade → Galería de ataques**: 48 ataques individuales, 12 finales, 11 combos de dos cartas y
+  un ataque triple, con sonido por movimiento. Las cinemáticas de ambos equipos se basan en
+  puntajes ya observados, rotan sin repetir y respetan el giro, los poderes y el movimiento reducido.
+- **Duelo 2D**: cada moneda conserva su guardián y habilidades. Cinco apariencias cosméticas,
+  seis arenas, golpes articulados cada 2,4 s y ocho pistas originales. Escudo, Potenciar, Invertir
+  y Definitiva en primer plano; acciones contextuales y guía con pausa. Unos 90 s por ronda
+  histórica con avisos de 7 s, o 60 muestras frescas de MagicBlock en práctica sin apuesta.
+- **Arcade**: reto diario UTC, supervivencia, Draft y siete jefes con precios históricos.
+  Los seis rivales especiales dan avatares al vencerlos.
+- **Devnet clásico**: predicciones rápidas de 5 s para XP local, sin afectar el resultado en cadena.
+  [Práctica Rust](docs/tactical-devnet.md) separada: prototipo local sin desplegar ni conectar al cliente.
+- **PvP amistoso asíncrono**: ambos firman mensajes con sus predicciones en Phantom e intercambian
+  enlaces, sin transacciones. Las firmas determinan el minuto histórico. **Espectador**
+  de solo lectura para duelos en vivo y resultados recientes de la Arena.
+- Perfil local por invitado o wallet: XP, misiones, logros, estadísticas e historial de 50 partidas.
+  En vivo: comparación de cartas, volatilidad, tres mazos guardados, panel MagicBlock Live, análisis
+  de otra predicción, tarjeta para compartir y revancha con revisión del mazo.
+- Datos: `analysis/data/er_samples.csv` → `app/scripts/arcade-prices.mjs` → `app/src/data/arcade.json`.
+  Comprobación sin red: `node app/scripts/check-arcade.mjs`.
+
 ### Precio anómalo del oracle (17 dic) — corregido y desplegado (`fca2aef`)
 - Duelo 19: BONK pasó de `191` a `19129` (100x). Pyth firmó bien (19117 × 10⁻¹⁰); fue el programa oracle de
   MagicBlock (`PriCems…`), actualizado a las 13:44:20 y 14:06:13 UTC. El ER cargó la 2ª versión a las 14:07:35, en
@@ -557,4 +581,5 @@ Solo frontend, el programa no cambia. Sin librerías nuevas (`lucide-react` ya e
 - `init_arena` lo puede ejecutar cualquiera (ya se hizo en devnet; tenerlo en cuenta en un redeploy).
 - 8 slots en total para toda la Arena: como máximo 8 duelos a la vez.
 - `Anchor.toml` apunta a `tests/fixtures/dlp.so`, que no existe (solo afecta a `anchor test`, no a `yarn test`).
-- Fase 3: PvP. Ranking con cUSDC ganados (ver "Rama `feature/polish`": requiere cambiar el programa).
+- PvP competitivo en cadena con precios en vivo y apuestas en cUSDC. El PvP local de Arcade es amistoso.
+- Ranking con cUSDC ganados (ver "Rama `feature/polish`": requiere cambiar el programa).

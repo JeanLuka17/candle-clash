@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
-import { BookOpen, Layers3, Music2, Swords, Trophy, Volume2, VolumeX } from "lucide-react";
-import { isMusicOn, isSoundOn, reducedMotion, setMusicOn, setMusicScene, setSoundOn, sfx } from "./lib/fx";
-import { Landing } from "./components/Landing";
+import { BookOpen, Gamepad2, Layers3, Swords, Trophy, Volume2, VolumeX } from "lucide-react";
+import { isSoundOn, reducedMotion, setMusicScene, setSoundOn, sfx } from "./lib/fx";
+import { MusicControl } from "./components/MusicControl";
+import { Landing, WalletDialog } from "./components/Landing";
+import { ProfileProvider, useProfile } from "./components/ProfileContext";
+import type { Screen } from "./components/Arcade";
+import { collect, snapshotDeck } from "./lib/progress";
 import { Cashier } from "./components/Cashier";
 import { Collection } from "./components/Collection";
 import { DuelBuilder } from "./components/DuelBuilder";
@@ -55,6 +59,8 @@ import { getPhantom, isMobileBrowser, walletSigner } from "./lib/phantom";
 import { clearSession, isSessionLive, loadSession, sessionUsable, type StoredSession } from "./lib/session";
 
 type Tab = "collection" | "duel" | "rank";
+const Arcade = lazy(() => import("./components/Arcade"));
+const hasInvite = () => location.hash.startsWith("#clash=");
 type LogEntry = { id: number; text: string; tx?: SentTx; tone?: "ok" | "err" | "warn" };
 /** The duel being shown: kept after it resolves so the result stays visible. */
 type TrackedDuel = { slot: number; duel: Duel };
@@ -123,7 +129,10 @@ export default function App() {
 
   // Each wallet has its own state tree. Late RPC responses from the previous
   // tree cannot replace the active account's session, balances, log or duel.
-  return <Game key={wallet?.toBase58() ?? "guest"} wallet={wallet} phantom={phantom} setWallet={setWallet} />;
+  const owner = wallet?.toBase58() ?? "guest";
+  return <ProfileProvider key={owner} owner={owner}>
+    <Game wallet={wallet} phantom={phantom} setWallet={setWallet} />
+  </ProfileProvider>;
 }
 
 function Game({wallet, phantom, setWallet}: {
@@ -151,9 +160,14 @@ function Game({wallet, phantom, setWallet}: {
   const [airdropBusy, setAirdropBusy] = useState(false);
   const [airdropError, setAirdropError] = useState<string | null>(null);
   const [now, setNow] = useState(nowS());
-  const [tour, setTour] = useState<"auto" | "manual" | null>(null);
+  const [tour, setTour] = useState(false);
+  const [arcade, setArcade] = useState<Screen | null>(() => hasInvite() ? "pvp" : null);
+  const [join, setJoin] = useState(false);
+  const [rematch, setRematch] = useState<Duel>();
+  const [startTx, setStartTx] = useState<{ id: bigint; sig: string }>();
+  const { update } = useProfile();
+  const [showHelp, setShowHelp] = useState(() => !tourSeen());
   const [sound, setSound] = useState(isSoundOn());
-  const [music, setMusic] = useState(isMusicOn());
   const [replaying, setReplaying] = useState(false);
   const toggleSound = () => {
     setSoundOn(!sound); // inside the click: browsers allow audio after a gesture
@@ -283,10 +297,6 @@ function Game({wallet, phantom, setWallet}: {
   }, [wallet]);
 
   const ready = !!wallet && baseState === "delegated" && sessionLive && !!session && sessionUsable(session, now);
-  const inBattle = replaying || (tracked != null && tracked.duel.status !== DUEL_RESOLVED);
-  useEffect(() => {
-    setMusicScene(inBattle ? "battle" : "lobby");
-  }, [inBattle]);
 
   useEffect(() => {
     if (!wallet || baseState !== "delegated") return;
@@ -333,31 +343,59 @@ function Game({wallet, phantom, setWallet}: {
     if (requestId !== undefined) setTab("duel");
   }, [requestId]);
 
-  // ------------------------------------------------------------------ tour
-  // First visit: once the game screen is up and nothing is happening (no
-  // wallet popup in flight, no duel), show the guided tour.
-  const tourIdle = ready && !!player && !!funds && busy === null && !tracked && player.active_slot === NO_DUEL;
+  // Public practice and the on-chain game are mutually exclusive.
+  const live = !!tracked && tracked.duel.status !== DUEL_RESOLVED;
   useEffect(() => {
-    if (!tourIdle || tour || tourSeen()) return;
-    const id = setTimeout(() => {
-      tourTabBefore.current = tab;
-      setTour("auto");
-    }, 800);
-    return () => clearTimeout(id);
-  }, [tourIdle, tour, tab]);
-
-  // A duel shows up (page loaded mid-duel, another tab): get out of the way.
+    if (arcade || replaying || live || (tab === "duel" && tracked)) return;
+    setMusicScene(wallet && tab === "collection" ? "collection" : wallet && tab === "duel" ? "select" : "lobby");
+  }, [arcade, replaying, live, tab, !!tracked, !!wallet]);
+  const exitArcade = useCallback(() => {
+    if (hasInvite()) history.replaceState(null, "", location.pathname + location.search);
+    setArcade(null);
+    window.scrollTo(0, 0);
+  }, []);
+  const openArcade = (screen: Screen) => {
+    if (live || busy) return;
+    sfx.tap();
+    setReplaying(false);
+    setArcade(screen);
+    window.scrollTo(0,0);
+  };
+  const dismissHint = useCallback(() => {
+    markTourSeen();
+    setShowHelp(false);
+  }, []);
   useEffect(() => {
-    if (tour === "auto" && (tracked || (player && player.active_slot !== NO_DUEL))) setTour(null);
-  }, [tour, tracked, player]);
-
+    if (player) update(p => collect(p, player.cards));
+  }, [player, update]);
+  useEffect(() => {
+    if (live) {
+      setTour(false);
+      setArcade(null);
+    }
+  }, [live]);
+  const [inviteKey, setInviteKey] = useState(0);
+  useEffect(() => {
+    const handle = () => {
+      if (hasInvite() && !live && !busy) {
+        setTour(false);
+        setJoin(false);
+        setReplaying(false);
+        // The same link can be re-opened after leaving its match for the hub.
+        setInviteKey(n => n + 1);
+        setArcade("pvp");
+      }
+    };
+    window.addEventListener("hashchange", handle);
+    return () => window.removeEventListener("hashchange", handle);
+  }, [live, busy]);
   const openTour = () => {
+    exitArcade();
     tourTabBefore.current = tab;
-    setTour("manual");
+    setTour(true);
   };
   const closeTour = useCallback(() => {
-    markTourSeen();
-    setTour(null);
+    setTour(false);
     // Back to where the player was, unless a duel is now on screen.
     if (tourTabBefore.current && !tracked) setTab(tourTabBefore.current);
     tourTabBefore.current = null;
@@ -509,6 +547,7 @@ function Game({wallet, phantom, setWallet}: {
       const lastRequest = (arena?.duels ?? []).reduce(
         (max, d) => (d.player_a.equals(wallet) && d.request_id > max ? d.request_id : max), 0n);
       const sent = await startDuel(wallet, session, picks, stake);
+      setRematch(undefined);
       addLog(sent.label, sent, "ok");
       // Once the initial request is visible, the regular ER poll follows
       // the callback. Leave the action lock free for a possible refund.
@@ -520,10 +559,12 @@ function Game({wallet, phantom, setWallet}: {
           const slot = state.a.duels.findIndex((d) => d.player_a.equals(wallet) && d.request_id > lastRequest);
           if (slot < 0 || state.a.duels[slot].status !== DUEL_RESOLVED) return null;
           setTracked({ slot, duel: state.a.duels[slot] });
+          setStartTx({ id: state.a.duels[slot].request_id, sig: sent.sig });
           return true;
         }
         const duel = state.a.duels[state.p.active_slot];
         if (!duel?.player_a.equals(wallet)) throw new Error(t("err.duelNotRegistered"));
+        setStartTx({ id: duel.request_id, sig: sent.sig });
         return true;
       });
       // On a phone the live duel starts below the cUSDC panel: bring it into view.
@@ -573,7 +614,7 @@ function Game({wallet, phantom, setWallet}: {
   const trackedDuel = tracked?.duel;
 
   return (
-    <div className={`app ${wallet ? "is-connected" : replaying ? "is-replaying" : "is-home"}`}>
+    <div className={`app ${wallet ? "is-connected" : replaying || arcade ? "is-replaying" : "is-home"}`}>
       <header className="topbar">
         <div className="brand">
           <img src="/mark.svg" alt="" width={44} height={44} />
@@ -597,14 +638,10 @@ function Game({wallet, phantom, setWallet}: {
               })}
             </div>
           )}
-          <button className="tour-link" onClick={openTour} disabled={!!tour} aria-label={t("tour.howTo")}>
+          <button className="tour-link" onClick={() => openArcade("lesson")} disabled={tour || live || !!busy || !!arcade} aria-label={t("tour.howTo")}>
             <BookOpen size={18} aria-hidden /><span>{t("tour.howTo")}</span>
           </button>
-          <button className={`sound-toggle ${music ? "is-on" : ""}`} aria-pressed={music}
-            aria-label={lang === "es" ? "Música" : "Music"} title={lang === "es" ? "Música" : "Music"}
-            onClick={() => {setMusicOn(!music);setMusic(!music);}}>
-            <Music2 size={18} aria-hidden />
-          </button>
+          <MusicControl/>
           <button
             className={`sound-toggle ${sound ? "is-on" : ""}`}
             onClick={toggleSound}
@@ -631,7 +668,7 @@ function Game({wallet, phantom, setWallet}: {
       </header>
 
       <main className="main">
-        {wallet && !ready && isMobileBrowser() && (
+        {wallet && !ready && !arcade && isMobileBrowser() && (
           <p className="mobile-notice" role="note">
             {t("mobile.notice")}
           </p>
@@ -645,7 +682,16 @@ function Game({wallet, phantom, setWallet}: {
           </div>
         )}
 
-        {!wallet && <Landing hasPhantom={!!phantom} onConnect={connect} replaying={replaying} setReplaying={setReplaying} />}
+        {arcade && !live ? <Suspense fallback={<p role="status">Arcade…</p>}>
+          <Arcade key={`${arcade}:${inviteKey}`} initial={arcade} wallet={wallet} onExit={exitArcade} onLesson={dismissHint}
+            onConnect={() => phantom ? connect() : setJoin(true)}
+            onGuide={ready && player && !tracked ? openTour : undefined}/>
+        </Suspense> : <>
+        {!wallet && <Landing onPlay={() => setJoin(true)} onLearn={() => openArcade("lesson")} onArcade={() => openArcade("hub")} onDuel={() => openArcade("training")}
+          replaying={replaying} setReplaying={setReplaying} />}
+        {wallet && !ready && !tracked && <button className="btn" disabled={!!busy} onClick={() => openArcade("hub")}>
+          Arcade · {lang === "es" ? "Practicar sin saldo" : "Practice without funds"}
+        </button>}
 
         {wallet && baseState === null && (error ?
           <button className="btn" onClick={() => run("retry", () => refreshBase(wallet))}>{lang === "es" ? "Reintentar" : "Retry"}</button> :
@@ -689,6 +735,12 @@ function Game({wallet, phantom, setWallet}: {
 
         {ready && player && (
           <>
+            {showHelp && !tracked && <div className="training-hint">
+              <button className="btn" disabled={!!busy} onClick={() => openArcade("lesson")}>
+                {lang === "es" ? "¿Primera vez? Aprende jugando · sin apuestas" : "First time? Learn by playing · no stakes"}
+              </button>
+              <button className="btn" aria-label={t("common.close")} onClick={dismissHint}>×</button>
+            </div>}
             <nav className="tabs">
               <button aria-pressed={tab === "collection"} className={tab === "collection" ? "is-on" : ""} onClick={() => {sfx.tap();setTab("collection");}} data-tour="tab-collection">
                 <Layers3 size={18} />{t("tabs.collection")}
@@ -700,6 +752,7 @@ function Game({wallet, phantom, setWallet}: {
               <button aria-pressed={tab === "rank"} className={tab === "rank" ? "is-on" : ""} onClick={() => {sfx.tap();setTab("rank");}} data-tour="tab-rank">
                 <Trophy size={18}/>{t("tabs.rank")}
               </button>
+              <button disabled={!!busy || live} onClick={() => openArcade("hub")}><Gamepad2 size={18}/> Arcade</button>
             </nav>
             {tab === "collection" && (
               <Collection
@@ -713,26 +766,39 @@ function Game({wallet, phantom, setWallet}: {
               />
             )}
             {tab === "rank" && wallet && <Leaderboard wallet={wallet} player={player} />}
-            {tab === "duel" &&
+            <div hidden={tab !== "duel"}>
+            {(tab === "duel" || !!trackedDuel) &&
               (trackedDuel ? (
                 <LiveDuel
                   duel={trackedDuel}
                   now={now}
                   busy={busy}
+                  sessionActive={ready}
+                  startSig={startTx?.id === trackedDuel.request_id ? startTx.sig : undefined}
+                  onRematch={() => {setRematch(trackedDuel);setTracked(null);}}
                   onCancel={doCancelDuel}
                   onSettle={doSettle}
                   onExpire={doExpire}
                   onDone={() => setTracked(null)}
                 />
-              ) : (
+              ) : (<>
+                <div className="training-hint">
+                  <button className="btn" disabled={!!busy || live} onClick={() => openArcade("training")}>
+                    <Gamepad2 size={20}/> {lang === "es" ? "Duelo 2D · Usa habilidades en combate · Sin apuesta" : "2D duel · Use skills in battle · No stakes"}
+                  </button>
+                </div>
                 <DuelBuilder
+                  key={player.cards.map(c => `${c.asset}:${c.rarity}`).join(",")}
                   player={player}
+                  rematch={rematch && snapshotDeck(rematch.cards_a, rematch.deck_a)}
+                  rematchStake={rematch?.stake}
                   table={table}
                   vaultFree={vaultFree}
                   busy={busy}
                   onStart={doStartDuel}
                 />
-              ))}
+              </>))}
+            </div>
           </>
         )}
 
@@ -760,7 +826,9 @@ function Game({wallet, phantom, setWallet}: {
             </ul>
           </details>
         )}
+        </>}
       </main>
+      {join && <WalletDialog hasPhantom={!!phantom} onConnect={connect} onClose={() => setJoin(false)}/>}
       {tour && <Tutorial onClose={closeTour} onTab={tourTab} />}
     </div>
   );

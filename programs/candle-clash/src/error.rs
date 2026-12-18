@@ -82,4 +82,8 @@ pub enum ErrorCode {
     NothingOwed,
     #[msg("cash out amount must be between 0 and the table balance")]
     InvalidCashOut,
+    #[msg("unknown practice move, invalid target or move already used")]
+    InvalidPracticeMove,
+    #[msg("practice move outside its time window")]
+    PracticeWindow,
 }

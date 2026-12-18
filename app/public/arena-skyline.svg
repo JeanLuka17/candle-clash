@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800" width="1600" height="800" fill="none">
+  <defs>
+    <linearGradient id="haze" x2="0" y2="1">
+      <stop stop-color="#6554ff" stop-opacity="0"/>
+      <stop offset=".8" stop-color="#6554ff" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#42dfff" stop-opacity=".06"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".2" y2="1">
+      <stop stop-color="#202044"/>
+      <stop offset=".58" stop-color="#10132c"/>
+      <stop offset="1" stop-color="#090d20"/>
+    </linearGradient>
+    <linearGradient id="depth">
+      <stop stop-color="white" stop-opacity=".48"/>
+      <stop offset=".28" stop-color="white" stop-opacity=".18"/>
+      <stop offset=".7" stop-color="white" stop-opacity=".38"/>
+      <stop offset="1" stop-color="white" stop-opacity=".94"/>
+    </linearGradient>
+    <mask id="distance">
+      <path fill="url(#depth)" d="M0 0h1600v610H0z"/>
+    </mask>
+    <linearGradient id="grid" gradientUnits="userSpaceOnUse" x1="0" y1="600" x2="0" y2="800">
+      <stop stop-color="#62eaff" stop-opacity=".05"/>
+      <stop offset=".2" stop-color="#49cfff" stop-opacity=".21"/>
+      <stop offset=".58" stop-color="#916bff" stop-opacity=".17"/>
+      <stop offset="1" stop-color="#755fff" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="ice" width="30" height="35" patternUnits="userSpaceOnUse">
+      <path stroke="#5ceaff" stroke-width="2" opacity=".58" d="M1 2h3m3 0h3m9 0h3M7 9h3m3 0h3M1 16h3m15 0h3m3 0h3M13 23h3m3 0h3M7 30h3"/>
+      <path stroke="#a48aff" stroke-width="2" d="M25 9h3M1 23h3"/>
+    </pattern>
+    <pattern id="uv" width="24" height="44" patternUnits="userSpaceOnUse">
+      <path stroke="#996bff" stroke-width="2" opacity=".7" d="M2 3h5m3 0h5M10 11h5m3 0h4M2 19h5M2 27h5m3 0h5m3 0h4M10 35h5"/>
+      <path stroke="#4ce8ff" d="M18 19h4M2 35h5"/>
+    </pattern>
+    <g id="relay">
+      <path stroke="#6089c1" d="M10 0v-39m-6 24h12M6 0v-8m8 8v-8"/>
+      <circle cx="10" cy="-39" r="4" fill="#52efff" opacity=".13"/>
+      <circle cx="10" cy="-39" r="1.4" fill="#81faff"/>
+    </g>
+    <g id="block">
+      <path fill="#141735" d="M0 0v-74h8v-8h17v8h15v15h10V0z"/>
+      <path fill="url(#uv)" d="M4-69h30v62H4z"/>
+      <path stroke="#8462ff" d="M0-73h39m5 15v24"/>
+    </g>
+    <g id="spire">
+      <use href="#relay" x="9" y="-154"/>
+      <path fill="url(#glass)" d="M0 0v-126l10-13v-15h25v9l11 11v74h9V0z"/>
+      <path fill="#090f24" d="M32-145l14 11v74h9V0H32z"/>
+      <path fill="url(#ice)" d="M5-121h22V-9H5z"/>
+      <path stroke="#44defc" opacity=".8" d="M0-87v-39l10-13v-15h24M5-128h21"/>
+      <path stroke="#935dff" d="M37-135v34m0 4v9m5-42v42"/>
+    </g>
+    <g id="district">
+      <use href="#block" transform="scale(.8 1.2)"/>
+      <use href="#spire" x="36"/>
+      <use href="#block" x="77"/>
+      <path fill="#0a0f24" d="M114 0v-111h5v-12h26v9h12v71h18V0z"/>
+      <path fill="url(#ice)" d="M119-106h12v97h-12zm20 0h12v47h-12z"/>
+      <use href="#block" transform="translate(151) scale(.95 .75)"/>
+    </g>
+  </defs>
+  <g mask="url(#distance)">
+    <path fill="url(#haze)" d="M0 360h1600v240H0z"/>
+    <g transform="translate(0 600)" opacity=".43">
+      <use href="#district" transform="scale(1 .63)"/>
+      <use href="#district" transform="translate(196) scale(.95 .38)"/>
+      <use href="#district" transform="translate(380) scale(1.2 .52)"/>
+      <use href="#district" transform="translate(610) scale(.8 .4)"/>
+      <use href="#district" transform="translate(765) scale(1.1 .71)"/>
+      <use href="#district" transform="translate(970) scale(1 .55)"/>
+      <use href="#district" transform="translate(1150) scale(.9 .92)"/>
+      <use href="#district" transform="translate(1320) scale(1.1 1.12)"/>
+      <use href="#district" transform="translate(1510) scale(1 .9)"/>
+    </g>
+    <g transform="translate(0 600)">
+      <use href="#spire" transform="translate(-12) scale(1.2 .96)"/>
+      <use href="#block" transform="translate(42) scale(1.35 1.23)"/>
+      <use href="#district" transform="translate(102) scale(.86 .57)"/>
+      <use href="#block" transform="translate(291) scale(1.1 .73)"/>
+      <use href="#district" transform="translate(474) scale(.86 .33)"/>
+      <use href="#block" transform="translate(700) scale(1.3 .65)"/>
+      <use href="#district" transform="translate(829) scale(.9 .49)"/>
+      <use href="#block" x="1021"/>
+      <use href="#district" transform="translate(1080) scale(1 .61)"/>
+      <use href="#block" transform="translate(1264) scale(1.25 1.31)"/>
+      <use href="#spire" transform="translate(1317) scale(1.15 .91)"/>
+      <use href="#block" transform="translate(1362) scale(1.2 1.37)"/>
+      <use href="#relay" x="1470" y="-248"/>
+      <path fill="url(#glass)" d="M1412 0v-116l14-11v-78l25-14v-16h14v-13h34v35l13 9v204z"/>
+      <path fill="#0a1027" d="M1470-234l42 30V0h-42z"/>
+      <path fill="url(#uv)" d="M1432-195h12v108h-12zm19-14h13v166h-13z"/>
+      <path fill="url(#ice)" d="M1476-216l28 18v77h-28zm0 104h28v76h-28z"/>
+      <path stroke="#9872ff" d="M1426-150v-55l25-14v-16h14v-13h34M1451-228h15m-15 4h15m-15 4h15"/>
+      <path stroke="#56eaff" d="M1469-234l43 30v43m-86 28v6l-14 11v35m82-184v17"/>
+      <use href="#district" transform="translate(1500) scale(.98 1.12)"/>
+      <path fill="#080d20" d="M0 0v-45h27v-11h36v22h62v-9h22v13h45v12h128v-8h49v13h297v-11h42v8h103v-15h53v12h91v-25h66v9h90v-22h43v28h110v-31h51v20h68v-34h37v-14h30v18h47v22h45v-50h20v-12h33v30h35V0z"/>
+      <path fill="url(#ice)" opacity=".62" d="M10-37h46v25H10zm945 0h52v19h-52zm318-16h34v34h-34zm112-15h38v50h-38zm127-22h38v66h-38z"/>
+      <path stroke="#966eff" d="M27-56h36m1048-1h43m226-17h37v-14h30m55-10h20v-12h33"/>
+      <path stroke="#5aeaff" opacity=".45" d="M0 0h1600"/>
+    </g>
+  </g>
+  <path stroke="url(#grid)" d="M0 604h1600M0 610h1600M0 619h1600M0 632h1600M0 651h1600M0 679h1600M0 720h1600M0 780h1600
+    M0 600l-2000 200M80 600l-1800 200M160 600l-1600 200M240 600l-1400 200M320 600l-1200 200M400 600l-1000 200M480 600l-800 200M560 600l-600 200M640 600l-400 200M720 600l-200 200M800 600v200M880 600l200 200M960 600l400 200M1040 600l600 200M1120 600l800 200M1200 600l1000 200M1280 600l1200 200M1360 600l1400 200M1440 600l1600 200M1520 600l1800 200M1600 600l2000 200"/>
+</svg>

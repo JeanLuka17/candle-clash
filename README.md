@@ -6,9 +6,9 @@ Open packs, build a 3-card deck from SOL, BTC, ETH, BONK and PEPE, call each car
 duel a bot for 60 seconds. Damage is the real market move of each asset, read on-chain from
 MagicBlock's Pricing Oracle inside an Ephemeral Rollup. Whoever deals more damage takes the pot.
 
-Everything is paid in **cUSDC**, a devnet test SPL token: you put value on the table, packs, stakes,
-payouts and card sales move it instantly inside the Ephemeral Rollup (MagicBlock's Ephemeral SPL
-Token), and you can cash it out to your wallet at any time.
+Live play uses **cUSDC**, a devnet test SPL token. Packs, stakes, payouts and card sales move it
+inside the Ephemeral Rollup via MagicBlock's Ephemeral SPL Token. Cash out to your wallet after
+the duel, or practice for free on recorded prices in **Arcade**.
 
 > Program: [`3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6`](https://explorer.solana.com/address/3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6?cluster=devnet)
 > on Solana **devnet**. All addresses are under [Deployment](#deployment-devnet).
@@ -19,43 +19,123 @@ Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**.
 
 **Live demo: <https://candle-clash-two.vercel.app>** (free, devnet only, no real money)
 
+**Arcade and the three-chapter tutorial have not been deployed yet.**
+[Run the branch locally](#run-it-locally) to try the steps below.
+
 ![Candle Clash — Helion, Aurum and Etherion above the market](docs/home.webp)
 
 [Duel preview](docs/arena.webp) · [Mobile preview](docs/mobile.webp)
 
-### No wallet: 15 seconds
+### Start without Phantom
 
-Choose **Watch demo**. It replays 60 seconds of recorded oracle data at 4× speed
-(`analysis/data/er_samples.csv`, rows 1281–1341) with fixed decks and the game's integer scoring. It
-never signs transactions, awards tokens or changes the ranking.
+- **Play free** opens **Learn by playing**. Start with a $10 coin, predict
+  up or down for Solana, then learn the terms LONG and SHORT. Use **Continue** at each step.
+  SOL and ETH are already set to Up for the 15-second match against NEXUS. Try **Help** or
+  **Pause**, then review the result. Use **Try again** to change BTC:
+  LONG gives your team 5.84 points, SHORT gives 9.60, and NEXUS scores 8.60 either way.
+- **Skills** opens chapter two directly or after the first result. Eleven self-paced drills
+  teach card selection, energy, defense, attacks and the final decision. Chapter three starts
+  a real practice match against NEXUS using the same cards, with optional pauses for tips.
+- **Watch demo** is a separate replay with fixed decks: one recorded minute at 4× speed.
+  The demo and first two chapters award no XP. Chapter three earns local practice XP.
+- Tap the center card on the home screen to see one of its four attacks. Use the arrows
+  or the market prices to switch guardians.
+- **Arcade → Attack gallery** lets you preview all 72 moves: four attacks and a victory
+  sequence per guardian (including NEXUS), eleven pairs and Triple Synergy. Enable sound in
+  the top bar to hear each move. Tap the scene or press Escape to skip.
 
-### With Phantom: about 2 minutes
+### Arcade
 
-**First, switch Phantom to devnet: Settings → Developer Settings → Testnet Mode → Solana Devnet.**
-The desktop extension and the phone app each have their own setting. A wallet left on mainnet cannot
-simulate devnet transactions, so Phantom blocks them as "This dApp could be malicious".
+Arcade matches have **no stakes, payouts or ranked wins**. Try **2D Duel** from the home screen,
+the **Daily challenge** (same round for everyone each UTC day), **Survival** (five
+increasingly rare decks), **Draft** (pick three of six) or **Bosses** (seven legendary opponents).
 
-| On a computer | On a phone |
-|---|---|
-| 1. Install the [Phantom extension](https://phantom.app/download) and switch it to devnet. | 1. Install the Phantom app and switch it to devnet. |
-| 2. Open the [live demo](https://candle-clash-two.vercel.app) and choose **Play now → Connect Phantom**. | 2. Open the site **inside the Phantom app**: use its built-in browser, or choose **Play now → Open in Phantom** from your usual browser. |
+All five solo modes work without Phantom. At 1× each market second takes 1.4 seconds:
+about 90 seconds per match including halftime, plus pauses and cut-ins. Historical rounds
+offer 2× and 4×, returning to 1× for incoming attacks (seven seconds to react) and the finish.
+**2D Duel → MagicBlock · Live** instead waits for 60 fresh oracle observations after opening.
+The clock advances by one per sample; pauses and delayed quotes can extend the match. This
+is a local simulation, independent of the staked program.
 
-Phantom may show a yellow "new domain" notice; it is only informative. Then, on both:
+Pick three cards and call each LONG or SHORT. Every asset has a permanent guardian:
+SOL → Helion, BTC → Aurum, ETH → Etherion, BONK → Blitz, PEPE → Virox. Rarity changes
+their armor. In 2D Duel you can try five cosmetic styles without changing power or skills.
+Defeat Frostfang, Venom, Raijin, Titan, Nyx or Kitsu in **Bosses** to unlock their
+local avatar. Regenerate the articulated sprites with `node app/scripts/fighters.mjs`.
 
-1. **Get devnet SOL.** Entering costs about 0.02. If the wallet has none, the app offers
-   **"Get 1 devnet SOL"** (one click, ~2 s); [faucet.solana.com](https://faucet.solana.com) is the fallback.
-2. **Sign and enter.** This creates your player with 3 cards, authorizes a 24 h session key, claims
-   **100 test cUSDC** and puts them on the table. You never approve any key to spend your tokens, and
-   there are no more popups while you play.
-3. **Collection → Open pack** (10 cUSDC): three cards dealt by VRF.
-4. **Duel:** pick 3 cards, call each LONG or SHORT and start. After 60 s the crank settles it on its own
-   and the final table shows every card's prices, move and damage.
-5. **Cash out** brings the table balance back to your wallet in a few seconds.
+- Tap a card to activate its guardian. Open **?** for descriptions and costs. Energy starts at 30,
+  recharges by 3 per tick and caps at 100. Falling 5 points behind at a five-second checkpoint
+  grants a one-time 15 energy boost.
+- Shield, boost, flip while behind or use one ultimate. **More** reveals freeze and card power.
+  Two positive cards unlock Combo. At 30 seconds choose a free flip or hold.
+- Block or counter the three incoming strikes. Each missed strike costs 1.5 points.
+  For the last ten seconds, protect or double both future gains and losses.
+- Compare your score against the same round played without actions on the result screen.
+
+Fighters close the gap and trade blows every 2.4 seconds even when prices are flat.
+These animations do not award points. **On fire** marks a card
+worth at least three points and more than half its team's positive contributions for two
+successive samples. The leading team can trigger up to two cut-ins during play. Tactical
+practice waits for each cut-in to finish or be skipped. The final MVP
+requires a positive contribution on the winning side and a verified result. Reduced motion
+keeps the badges and suppresses automatic cut-ins.
+
+| Card | Power | Effect on future moves |
+|---|---|---|
+| SOL | Rebirth | Halve losses |
+| BTC | Stampede | Multiply gains by 1.5 |
+| ETH | Inversion | Reverse direction |
+| BONK | Overload | Double gains and losses |
+| PEPE | Toxic shield | Absorb up to 5 points of loss per segment |
+
+- **PvP** is for friendly, asynchronous challenges. Enter a friend's Solana address, sign three
+  picks with Phantom and send the invitation link. Your friend signs their picks and sends the
+  result link back. You both replay the same historical minute without powers or turns. Phantom
+  signs messages only: no transactions, funds or game account required.
+- **Spectate** is read-only. Follow live devnet duels or view recent results until the Arena
+  reuses their slots. No wallet required.
+- **My profile** tracks XP, levels, daily missions, achievements, cosmetics, streaks, card stats
+  and the last 50 Arcade and live matches. Progress stays in this browser, separately for guests
+  and each wallet. Watching a duel earns no progress.
+
+### Play live
+
+Choose **Live · Devnet** for a 60-second devnet duel against NEXUS. Setup takes about two minutes.
+Quick calls during a staked duel award 5 local XP per correct prediction on completion; they do
+not change the signed opening hand, score or payout. The separate [Rust practice prototype](docs/tactical-devnet.md)
+is not deployed and is not required for browser play.
+
+1. **Switch Phantom to devnet:** Settings → Developer Settings → Testnet Mode → Solana Devnet.
+   Set this in both the extension and the mobile app. On mainnet, Phantom cannot simulate devnet
+   transactions and may block them. On a phone, choose **Open in Phantom**.
+2. **Connect.** Entry costs about 0.02 devnet SOL. If needed, choose **Get 1 devnet SOL** or use
+   [faucet.solana.com](https://faucet.solana.com).
+3. **Sign and enter.** Review the base-layer transactions in Phantom. Setup creates your player,
+   delegates it to the rollup, authorizes a 24 h session key and deposits **100 test cUSDC** from
+   the faucet into your game account. Packs and duels need no further wallet prompts.
+4. **Collection:** start with SOL, BTC and ETH. Compare two cards by multiplier and sale price.
+   **Open pack** (optional, 10 cUSDC) deals three cards by VRF. The collection holds 16 cards.
+   **Sell cards** burns a card for 1/3/8/25 cUSDC by rarity; you must keep three and cannot sell
+   during a duel. Expected resale per pack is about 6.5 cUSDC.
+5. **Duel:** check recent prices and volatility, pick three cards and call each LONG or SHORT.
+   Save up to three decks. Set a stake (0.1–100 cUSDC) and choose **Start battle**. Calls are
+   final: no Arcade powers or turns. Expand **MagicBlock Live** to check oracle freshness, VRF,
+   session status, Hydra settlement and transaction links.
+6. **Review the result.** The finale shows the total payout and net change in test cUSDC.
+   Check each card's prices and damage, see the MVP and try reversing one
+   call in the what-if analysis. Save or share the result card, or choose **Rematch** to review
+   the deck and stake before starting again.
+7. **Funds → Cash out** brings the table balance back to your wallet: ~5–8 s.
    **Get 100 test cUSDC** tops up again: 3 claims per wallet, 10 minutes apart.
+8. **Ranking:** every player of the program by wins, losses, ties and win rate, your row highlighted.
+   It reads the Player accounts straight from the chain (ER, plus base for the full list), no indexer.
 
-**How to play** in the top bar opens a 5-step tour at any time. The app opens in English; the same bar
-switches to Spanish, music and sound effects. **Ranking** lists every player by wins, read straight from
-the chain with no indexer.
+The top bar switches EN / ES, music and sound effects. Use the arrow beside **Music** to
+set the volume independently of effects. The eight original tracks cover the lobby, collection,
+selection, battle, bosses, final stretch, victory and defeat. Regenerate the local MP3s with
+`uv run app/scripts/music.py` and FFmpeg on PATH. The UI respects reduced motion. The original
+character illustrations live in `art-src/`; the app ships local WebP artwork, fonts and sounds.
+See `app/public/audio/LICENSE.txt`, `app/public/fx/LICENSE.txt` and `app/public/licenses/` for credits.
 
 ## The problem
 
@@ -84,19 +164,10 @@ and no wallet popup per click. On plain L1 that is too slow, too costly and too 
 | **Ephemeral SPL Token** | The player's cUSDC and the table vault are delegated token accounts: the ER projects them as normal SPL accounts, so the program moves stakes and payouts with plain SPL Token CPIs in real time. Deposit and cash out use the eSPL shuttle (3–5 s each way on devnet). |
 | **Session keys** (`SessionTokenV2`) | During setup the player authorizes a 24 h session key. Packs, duels, sales and the cash out's ER step are then signed by the session key: no wallet popups while playing. The session key holds **no token authority**: the player's cUSDC sits in a game account owned by a program PDA, so the key can only act through the program's rules, and cash out can only pay the wallet's own account. |
 
-## How to play
+## Live scoring and card power
 
-1. Switch Phantom to devnet and connect (see [Try it](#try-it)).
-2. **Sign and enter.** You get 3 common starter cards (SOL, BTC, ETH) and 100 test cUSDC on the table.
-3. **Collection → Open pack (10 cUSDC).** Three cards are dealt and flipped. A card's power depends on
-   its asset and rarity (see below).
-   The collection holds 16 cards. **Sell cards** burns a card for cUSDC by rarity (common 1, rare 3,
-   epic 8, legendary 25) to make room; a pack's expected resale (~6.5 cUSDC) stays below its price, and
-   selling is refused during a duel or below 3 cards.
-4. **Duel → pick 3 cards**, choose LONG or SHORT for each, set a stake (0.1–100 cUSDC) and start.
-5. Watch the 60 s live: a chart per card, a damage bar per card and the live score, you vs the bot.
-6. At the end you get the start and end price of every card, its move and the damage it dealt. The
-   UI recomputes the score from the on-chain end prices and checks that it matches the program's.
+The live score is an estimate. After settlement the UI recomputes it from the on-chain end prices
+and checks it against the program's result.
 
 **Scoring.** For each card: `move_cbps = (end − start) × 1 000 000 / start` (the move in hundredths
 of a basis point, 0.0001 %, so sub-bps moves in a quiet minute still count), and
@@ -140,6 +211,17 @@ the ER oracle itself), took the median factor across them, and set power ∝ 1 /
   `python3 analysis/readme_chart.py`. Full report (Spanish): [analysis/REPORT.md](analysis/REPORT.md).
 
 ## Architecture
+
+**Browser.** React loads `Arcade.tsx` on demand. `app/src/lib/arcade.ts` selects gap-free windows
+from `app/src/data/arcade.json` (1 Hz MagicBlock capture from `analysis/data/er_samples.csv`).
+Practice and live duels share `LiveDuel.tsx` and integer scoring in `prices.ts`. The fixed demo
+uses `replay.json` (CSV rows 1281–1341), also the labeled fallback for Market Pulse.
+
+`challenge.ts` verifies Ed25519 signatures in `#clash=` links and hashes both signatures to select
+the PvP minute. The invitation exposes the host's picks, so PvP is non-competitive.
+`progress.ts` and `ProfileContext.tsx` keep profiles and saved decks in `localStorage`.
+
+**Live play on devnet**
 
 ```mermaid
 flowchart LR
@@ -237,7 +319,7 @@ flowchart LR
 `cash_out` accept the wallet **or** a session key (`#[session_auth_or]`): a token bound to this
 program, the session key and the wallet, with on-chain expiry.
 
-**What the wallet signs.** Only base-layer transactions, and never an SPL `Approve`, `Revoke` or
+**What the wallet signs for live play.** Only base-layer transactions, and never an SPL `Approve`, `Revoke` or
 `SetAuthority` (Phantom blocks those as a drainer pattern): entry (player + session; faucet + game
 account + deposit) and cash out (first time: open its own account on the ER; then the eSPL
 withdraw). `node app/scripts/check-wallet-txs.mjs --simulate` builds every one of them with the app's
@@ -297,14 +379,21 @@ each one). Example settle by the Hydra crank:
 
 ## Run it locally
 
-Requirements: Rust 1.89, Anchor 1.0.2, Node 24, Yarn 1. Building for devnet also needs Solana
-platform-tools v1.56 and, to deploy, the Agave 4.5.0 CLI (see `scripts/`).
+For the frontend, use Node 24 and Yarn 1. Run these commands from the repository root.
+Live play and Spectate connect to the deployed devnet program.
 
 ```sh
-# Frontend against the deployed devnet program
-cd app
-yarn install
-yarn dev            # http://localhost:5173
+yarn --cwd app install
+yarn --cwd app dev                 # http://localhost:5173
+```
+
+```sh
+# Frontend checks (from the repository root)
+node app/scripts/check-arcade.mjs  # offline: tutorial, modes, powers, turn, attacks, MVP, decks, XP and signed PvP
+yarn --cwd app build               # type-check and bundle
+
+# Only when the oracle capture changes: regenerate app/src/data/arcade.json
+node app/scripts/arcade-prices.mjs
 ```
 
 Optional environment variables for the app: `VITE_BASE_RPC`, `VITE_ER_RPC`, `VITE_ER_VALIDATOR`.
@@ -314,8 +403,11 @@ They are public (Vite inlines every `VITE_*` value into the bundle): never put a
 pins install, build and output), no environment variables needed. `yarn build` in `app/` produces the
 same `dist/` locally.
 
+The program build requires Rust 1.89, Anchor 1.0.2 and Solana platform-tools v1.56.
+Deployment also requires the Agave 4.5.0 CLI (see `scripts/`).
+
 ```sh
-# Program
+# Program (from the repository root)
 yarn build          # IDL + SBPF v3 .so (scripts/build-sbf.sh)
 yarn test           # 51 MagicSVM integration tests (base + ER, VRF, Hydra, session keys, cUSDC)
 cargo test --lib --manifest-path programs/candle-clash/Cargo.toml   # 12 unit tests
@@ -347,8 +439,8 @@ faucet limits and expired duels.
 ```
 programs/candle-clash/   Anchor program (lib.rs, duel.rs scoring, oracle.rs feeds, state.rs)
 tests-magicsvm-rs/       MagicSVM integration tests
-app/                     Vite + React frontend (src/lib: transactions, session keys, prices)
-app/scripts/             devnet smoke test, arena setup, wallet-transaction guard, leaderboard check
+app/                     Vite + React frontend (live play, tutorial, Arcade, profiles)
+app/scripts/             Arcade data and checks, devnet smoke test, arena setup, wallet and ranking checks
 scripts/                 SBPF v3 build and devnet deploy
 analysis/                volatility study and recorded oracle samples
 art-src/                 SVG sources of the six characters
@@ -363,7 +455,8 @@ Next:
 
 - Commit the Player back to Solana periodically (`commit_player`). While delegated, the
   authoritative state lives on the ER.
-- PvP duels. cUSDC won per player on the leaderboard (needs a counter in the Player account).
+- Competitive on-chain PvP with live prices and stakes. The local Arcade supports friendly challenges.
+- cUSDC won per player on the leaderboard (needs a counter in the Player account).
 - A real stablecoin instead of the test token on mainnet, with the same flow.
 - Close exhausted crank accounts to recover their rent.
 

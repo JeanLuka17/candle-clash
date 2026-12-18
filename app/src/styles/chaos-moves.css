@@ -1,0 +1,466 @@
+/* One camera and one clock, including the staggered cues in ChaosMoves.tsx. */
+.cm-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  color: var(--tone);
+  isolation: isolate;
+}
+.cm-stage * {
+  animation-duration: var(--dur);
+  animation-fill-mode: both;
+  animation-timing-function: ease-out;
+}
+.cm-frame {
+  position: absolute;
+  top: 47%;
+  left: 50%;
+  width: min(98vw, 55vh);
+  width: min(98vw, 55dvh);
+  aspect-ratio: 5 / 7;
+  transform: translate(-50%, -50%);
+  animation-name: cm-exposure;
+}
+.cm-actor, .cm-plane {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 35%;
+}
+.cm-cut {
+  -webkit-mask-image: linear-gradient(#000 61%, transparent 94%);
+  mask-image: linear-gradient(#000 61%, transparent 94%);
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--tone) 43%, transparent));
+}
+.cm-glint { animation-name: cm-glint; }
+.cm-trace { stroke-dasharray: 1; animation-name: cm-trace; animation-timing-function: ease-in-out; }
+@keyframes cm-exposure {
+  0%, 100% { opacity: 0; }
+  7%, 91% { opacity: 1; }
+}
+@keyframes cm-glint {
+  0%, 100% { transform: rotate(-34deg) scale(0); }
+  43% { transform: rotate(12deg) scale(1.25); }
+}
+@keyframes cm-trace {
+  0% { stroke-dashoffset: 1; }
+  48% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -1; }
+}
+
+/* Blitz: lateral compression, a pivoting mallet, twin thrusters, a relay of
+   mirror images, and a final jump through the fireworks. */
+.cm-dash { animation-name: cm-dash; }
+.cm-speed { animation-name: cm-speed; animation-timing-function: linear; }
+.cm-mach { animation-name: cm-mach; }
+@keyframes cm-dash {
+  0% { transform: translate(132%, -19%) skewX(-22deg) scale(.68); }
+  19% { transform: translate(17%, -4%) rotate(-8deg) scale(.86); }
+  28% { transform: translate(23%, -5%) rotate(-11deg) scale(.8); animation-timing-function: ease-in; }
+  42% { transform: translate(-10%, 4%) skewX(-11deg) scale(1.19, .99); }
+  54% { transform: translate(2%, 1%) rotate(4deg) scale(1.09); }
+  86% { transform: translate(-2%, 1%) rotate(-2deg) scale(1.03); animation-timing-function: ease-in; }
+  100% { transform: translate(-96%, 14%) skewX(-19deg) scale(1.16, .84); }
+}
+@keyframes cm-speed {
+  0% { transform: translateX(1660px); opacity: 0; }
+  28%, 55% { opacity: .8; }
+  100% { transform: translateX(-1460px); opacity: 0; }
+}
+@keyframes cm-mach {
+  0% { transform: translateX(70px) scale(.12); opacity: 0; }
+  40% { opacity: .82; }
+  100% { transform: translateX(-720px) scale(1.13, 1.9); opacity: 0; }
+}
+.cm-windup { animation-name: cm-windup; }
+.cm-mallet { transform-origin: 441px 518px; animation-name: cm-swing; }
+.cm-impact { animation-name: cm-impact; }
+@keyframes cm-windup {
+  0% { transform: translateY(28%) rotate(-10deg) scale(.63); }
+  27% { transform: translate(6%, 0) rotate(9deg) scale(.93); }
+  44% { transform: translate(-4%, 7%) rotate(-8deg) scale(1.1, .93); }
+  55% { transform: translateY(-2%) rotate(3deg) scale(1.02, 1.07); }
+  100% { transform: translateY(1%) rotate(-3deg) scale(1.04); }
+}
+@keyframes cm-swing {
+  0% { transform: rotate(44deg) scale(.1); }
+  24% { transform: rotate(118deg) scale(.96); animation-timing-function: cubic-bezier(.65,0,.9,.5); }
+  44% { transform: rotate(-3deg) scale(1.06, .89); }
+  55% { transform: rotate(19deg) scale(1.02, 1.04); }
+  68% { transform: rotate(-1deg); }
+  100% { transform: rotate(7deg) translateY(19px); }
+}
+@keyframes cm-impact {
+  0% { transform: scale(.05); }
+  22% { transform: rotate(-5deg) scale(1.1); }
+  43% { transform: scale(.97); opacity: 1; }
+  100% { transform: rotate(7deg) scale(1.44); opacity: 0; }
+}
+.cm-rocket { animation-name: cm-boost; }
+.cm-exhaust { animation-name: cm-exhaust; }
+.cm-liftoff { animation-name: cm-liftoff; animation-timing-function: linear; }
+@keyframes cm-boost {
+  0% { transform: translateY(62%) scale(.6); }
+  17% { transform: translateY(10%) scale(.88); }
+  26% { transform: translateY(17%) scale(.94, .75); animation-timing-function: ease-in; }
+  43% { transform: translateY(-4%) rotate(-6deg) scale(.98, 1.11); }
+  58% { transform: translateY(3%) rotate(5deg) scale(.96); }
+  85% { transform: translateY(-2%) rotate(-3deg) scale(1.04); animation-timing-function: ease-in; }
+  100% { transform: translateY(-71%) scale(.77, 1.3); }
+}
+@keyframes cm-exhaust {
+  0%, 14% { transform: scale(.25, 0); }
+  23% { transform: scale(.83, .28); }
+  39%, 79% { transform: scale(1.22, 1.15); }
+  54% { transform: scale(.94, .62); }
+  100% { transform: scale(1.15, 1.4); }
+}
+@keyframes cm-liftoff {
+  0% { transform: translateY(-90px); opacity: 0; }
+  25%, 70% { opacity: .87; }
+  100% { transform: translateY(1660px); opacity: 0; }
+}
+.cm-clone-left { animation-name: cm-left; filter: hue-rotate(177deg); }
+.cm-clone-right { animation-name: cm-right; filter: hue-rotate(-38deg); }
+.cm-combo { animation-name: cm-combo; }
+@keyframes cm-left {
+  0% { transform: scale(-.35, .35); opacity: 0; }
+  16% { transform: translate(-47%, -3%) rotate(-13deg) scale(-.71, .71); opacity: .88; }
+  32% { transform: translate(19%, 5%) skewX(18deg) scale(-.95, .72); opacity: .62; }
+  44% { transform: translate(85%, 11%) scale(-.78, .65); opacity: 0; }
+  58%, 84% { transform: translate(-54%, 3%) rotate(-12deg) scale(-.77, .77); opacity: .64; }
+  100% { transform: scale(-.38, .38); opacity: 0; }
+}
+@keyframes cm-right {
+  0%, 20% { transform: scale(.38); opacity: 0; }
+  34% { transform: translate(49%, -5%) rotate(12deg) scale(.75); opacity: .92; }
+  49% { transform: translate(-26%, 5%) skewX(-21deg) scale(.97, .77); opacity: .65; }
+  58% { transform: translate(-84%, 12%) scale(.79); opacity: 0; }
+  70%, 84% { transform: translate(54%, 3%) rotate(12deg) scale(.77); opacity: .64; }
+  100% { transform: scale(.38); opacity: 0; }
+}
+@keyframes cm-combo {
+  0% { transform: scale(.36); }
+  17% { transform: translateY(9%) rotate(6deg) scale(.73); }
+  36% { transform: translate(-5%, 11%) rotate(-10deg) scale(.58); }
+  53% { transform: translate(4%, 8%) rotate(7deg) scale(.68); }
+  64% { transform: rotate(-4deg) scale(1.14); }
+  77% { transform: scale(.94); }
+  100% { transform: scale(1.02); }
+}
+.cm-rush { animation-name: cm-rush; }
+.cm-firework { animation-name: cm-bloom; }
+.cm-laurel { transform-origin: 300px 645px; animation-name: cm-laurel; }
+@keyframes cm-rush {
+  0% { transform: translate(-52%, 60%) rotate(-32deg) scale(.38); }
+  24% { transform: translateY(-3%) rotate(9deg) scale(1.05); }
+  39% { transform: translateY(6%) rotate(-6deg) scale(1, .86); }
+  56% { transform: translateY(-1%) rotate(2deg) scale(1.03); }
+  100% { transform: translateY(2%) rotate(-3deg) scale(.96); }
+}
+@keyframes cm-bloom {
+  0% { transform: scale(0); opacity: 0; }
+  14% { opacity: 1; }
+  50% { opacity: .91; }
+  100% { transform: translateY(89px) rotate(9deg) scale(1.34); opacity: 0; }
+}
+@keyframes cm-laurel {
+  0%, 29% { transform: translateY(214px) scale(.48, 0); }
+  51% { transform: translateY(-16px) scale(1.08); }
+  67% { transform: scale(.98); }
+  100% { transform: scale(1.02); }
+}
+
+/* Virox: the projectile leaves the mouth on the forward beat. The splat and
+   rain hits are local to their own contact points, including the runoff. */
+.cm-spit { animation-name: cm-spit; }
+.cm-glob { animation-name: cm-glob; animation-timing-function: ease-in; }
+.cm-splat { animation-name: cm-splat; }
+.cm-drip { animation-name: cm-drip; }
+.cm-droplet { animation-name: cm-droplet; }
+@keyframes cm-spit {
+  0% { transform: translateY(17%) scale(.69); }
+  16% { transform: translateY(-2%) rotate(-6deg) scale(.87, 1.04); }
+  27% { transform: translateY(2%) rotate(2deg) scale(1.15, .96); }
+  43% { transform: translateY(-1%) rotate(-2deg) scale(.94); }
+  100% { transform: scale(1.04); }
+}
+@keyframes cm-glob {
+  0% { transform: translate(293px, 414px) scale(0); }
+  52% { transform: translate(300px, 463px) scale(.74, .92); }
+  83% { transform: translate(300px, 544px) scale(1.53, 1.07); opacity: 1; }
+  100% { transform: translate(300px, 568px) scale(1.88, .77); opacity: 0; }
+}
+@keyframes cm-splat {
+  0% { transform: scale(.04); }
+  18% { transform: scale(1.1, 1.15); }
+  34% { transform: scale(.96, .92); }
+  63% { transform: translateY(21px) scale(1.04); opacity: 1; }
+  100% { transform: translateY(230px) scale(1.03, 1.3); opacity: 0; }
+}
+@keyframes cm-drip {
+  0% { transform: scaleY(0); }
+  70% { transform: scaleY(1.26); }
+  100% { transform: scaleY(1.1); }
+}
+@keyframes cm-droplet {
+  0% { transform: translateY(-27px) scale(.04); }
+  58% { transform: translateY(-367px) scale(1.06); opacity: 1; }
+  100% { transform: translateY(-514px) scale(.6); opacity: 0; }
+}
+.cm-rain { animation-name: cm-summon; }
+.cm-fall { animation-name: cm-fall; animation-timing-function: ease-in; }
+.cm-puddle { animation-name: cm-puddle; }
+@keyframes cm-summon {
+  0% { transform: translateY(32%) scale(.82, .6); }
+  27% { transform: translateY(-2%) rotate(-7deg) scale(1.02); }
+  66% { transform: translateY(4%) rotate(5deg) scale(.92); }
+  100% { transform: translateY(-1%) rotate(-2deg) scale(1.1); }
+}
+@keyframes cm-fall {
+  0% { transform: translateY(-1540px); opacity: 0; }
+  38%, 89% { opacity: .98; }
+  100% { transform: scale(1.6, .1); opacity: 0; }
+}
+@keyframes cm-puddle {
+  0% { transform: scale(.07); opacity: 0; }
+  37% { transform: scale(.75, 1.17); opacity: 1; }
+  100% { transform: scale(1.27, .48); opacity: 0; }
+}
+.cm-trick { animation-name: cm-trick; animation-timing-function: ease-in-out; }
+.cm-hypnosis { animation-name: cm-hypnosis; animation-timing-function: linear; }
+.cm-spiral { animation-name: cm-spiral; animation-timing-function: linear; }
+.cm-third-eye { animation-name: cm-blink; }
+@keyframes cm-trick {
+  0% { transform: translateY(9%) scale(.42); }
+  25% { transform: translateX(-4%) rotate(-11deg) scale(1.03); }
+  56% { transform: translate(4%, 6%) rotate(10deg) scale(.84); }
+  84% { transform: translateY(2%) rotate(-3deg) scale(1.12); }
+  100% { transform: scale(.99); }
+}
+@keyframes cm-hypnosis {
+  0% { transform: rotate(-90deg) scale(.38); }
+  100% { transform: rotate(153deg) scale(1.35); }
+}
+@keyframes cm-spiral { to { transform: rotate(2turn); } }
+@keyframes cm-blink {
+  0%, 19% { transform: scale(.12, 0); }
+  39% { transform: scale(1, 1.18); }
+  54% { transform: scale(1, .86); }
+  79% { transform: scale(1.06); }
+  99%, 100% { transform: scale(1, 0); }
+}
+.cm-mutation { animation-name: cm-mutation; }
+.cm-tendril { animation-name: cm-unfurl; }
+.cm-horn { transform-origin: 199px 187px; animation-name: cm-horn; }
+.cm-mutant { filter: hue-rotate(163deg); animation-name: cm-mutate; }
+@keyframes cm-mutation {
+  0% { transform: translateY(13%) scale(.82); }
+  18% { transform: translateY(18%) scale(.76, .6); }
+  35% { transform: translateY(4%) scale(.91, 1.06); }
+  47% { transform: translateY(10%) scale(.8); }
+  61% { transform: translateY(6%) scale(1.11); }
+  79% { transform: translateY(4%) scale(.95); }
+  100% { transform: translateY(5%) scale(1.02); }
+}
+@keyframes cm-unfurl {
+  0% { transform: rotate(94deg) scale(.05); }
+  58% { transform: rotate(-14deg) scale(1.08); }
+  83% { transform: rotate(6deg) scale(.96); }
+  100% { transform: rotate(0); }
+}
+@keyframes cm-horn {
+  0%, 38% { transform: rotate(-32deg) scale(0); }
+  60% { transform: rotate(5deg) scale(1.08); }
+  100% { transform: rotate(0); }
+}
+@keyframes cm-mutate {
+  0%, 16% { clip-path: polygon(0 123%, 18% 111%, 41% 125%, 63% 112%, 87% 124%, 100% 106%, 100% 100%, 0 100%); }
+  58%, 100% { clip-path: polygon(0 -8%, 18% -21%, 41% -5%, 63% -18%, 87% -6%, 100% -24%, 100% 100%, 0 100%); }
+}
+.cm-seat { transform-origin: 300px 634px; animation-name: cm-seat; }
+.cm-overlord { animation-name: cm-reign; }
+.cm-crown { transform-origin: 300px 179px; animation-name: cm-crown; }
+.cm-arms { animation-name: cm-armrests; }
+@keyframes cm-seat {
+  0% { transform: translateY(130px) scale(.44, .06); }
+  32% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+@keyframes cm-reign {
+  0% { transform: translateY(-16%) scale(.57); }
+  28% { transform: translateY(11%) scale(.89, .78); }
+  39% { transform: translateY(4%) scale(.93); }
+  100% { transform: translateY(6%) scale(.97); }
+}
+@keyframes cm-crown {
+  0%, 18% { transform: translateY(-237px) rotate(18deg); opacity: 0; }
+  27% { opacity: 1; }
+  43% { transform: translateY(6px) rotate(-7deg); }
+  55% { transform: translateY(-23px) rotate(4deg); }
+  70%, 100% { transform: rotate(-4deg); }
+}
+@keyframes cm-armrests {
+  0%, 15% { transform: translateY(332px); }
+  39% { transform: translateY(-14px); }
+  55%, 100% { transform: translateY(0); }
+}
+
+/* NEXUS: visor lock, horizontal data shear, gravity well, mechanical fan
+   and a final collapse of the projection into a single line. */
+.cm-execute { animation-name: cm-execute; }
+.cm-lock { animation-name: cm-lock; }
+.cm-laser { animation-name: cm-laser; }
+.cm-spark { animation-name: cm-spark; }
+@keyframes cm-execute {
+  0% { transform: translateY(-13%) scale(.52); }
+  18% { transform: translateY(2%) scale(.92); }
+  34% { transform: rotate(-5deg) scale(.85); }
+  45% { transform: rotate(-3deg) scale(1.13); }
+  71% { transform: rotate(4deg) scale(1.04); }
+  100% { transform: scale(.98); }
+}
+@keyframes cm-lock {
+  0% { transform: rotate(-105deg) scale(3.6); opacity: 0; }
+  21% { transform: rotate(-6deg) scale(1.12); opacity: .95; }
+  32% { transform: rotate(0) scale(.98); opacity: 1; }
+  43%, 100% { transform: scale(.17); opacity: 0; }
+}
+@keyframes cm-laser {
+  0%, 22% { transform: scale(.001, 0); }
+  34% { transform: scale(.08, .57); }
+  45% { transform: rotate(-11deg) scale(1, 1.18); }
+  69% { transform: rotate(10deg) scale(1, .71); }
+  80% { transform: rotate(13deg) scale(1, .06); }
+  86%, 100% { transform: rotate(13deg) scale(0); }
+}
+@keyframes cm-spark {
+  0% { transform: translateY(-35px) scale(0); }
+  37% { opacity: .83; }
+  100% { transform: translateY(-617px) scale(1, 1.5); opacity: 0; }
+}
+.cm-override { animation-name: cm-online; }
+.cm-circuit { stroke-dasharray: 1; animation-name: cm-connect; }
+.cm-node { animation-name: cm-node; }
+.cm-band { animation-name: cm-shear; animation-timing-function: steps(3, end); }
+.cm-band-a {
+  clip-path: polygon(0 18%, 100% 18%, 100% 23%, 0 23%, 0 38%, 100% 38%, 100% 41%, 0 41%, 0 60%, 100% 60%, 100% 67%, 0 67%);
+  filter: hue-rotate(-109deg);
+}
+.cm-band-b {
+  clip-path: polygon(0 26%, 100% 26%, 100% 32%, 0 32%, 0 49%, 100% 49%, 100% 54%, 0 54%, 0 69%, 100% 69%, 100% 71%, 0 71%);
+  filter: hue-rotate(69deg);
+  animation-direction: reverse;
+}
+.cm-scan { animation-name: cm-scan; animation-timing-function: linear; }
+@keyframes cm-online {
+  0% { transform: scale(.72); clip-path: inset(34% 0 65%); }
+  21% { transform: scale(.91); clip-path: inset(0); }
+  49% { transform: scale(.96); }
+  61% { transform: scale(1.07); }
+  100% { transform: scale(.94); clip-path: inset(0); }
+}
+@keyframes cm-connect {
+  0% { stroke-dashoffset: 1; }
+  35%, 68% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -1; }
+}
+@keyframes cm-node {
+  0%, 100% { transform: scale(0); }
+  23% { transform: scale(1.54); }
+  67% { transform: scale(1); }
+}
+@keyframes cm-shear {
+  0%, 11%, 41%, 49%, 79%, 100% { transform: translateX(0); opacity: 0; }
+  19%, 58% { transform: translateX(-19%); opacity: .88; }
+  27%, 68% { transform: translateX(9%); opacity: .73; }
+}
+@keyframes cm-scan {
+  0%, 12% { transform: translateY(26px); opacity: 0; }
+  21%, 62% { opacity: .84; }
+  78%, 100% { transform: translateY(719px); opacity: 0; }
+}
+.cm-gravity { animation-name: cm-gravity; }
+.cm-well { animation-name: cm-well; }
+.cm-disc { animation-name: cm-disc; animation-timing-function: linear; }
+.cm-debris { animation-name: cm-pull; animation-timing-function: ease-in; }
+@keyframes cm-gravity {
+  0% { transform: rotate(-9deg) scale(1.28); }
+  29% { transform: translateY(-3%) rotate(6deg) scale(.88); }
+  72% { transform: translateY(-2%) rotate(-3deg) scale(.77); }
+  92%, 100% { transform: scale(1.06); }
+}
+@keyframes cm-well {
+  0%, 7% { transform: rotate(46deg) scale(0); }
+  38% { transform: rotate(1deg) scale(1.04); }
+  71% { transform: rotate(-10deg) scale(1.19); animation-timing-function: ease-in; }
+  87% { transform: rotate(-11deg) scale(1.41, .17); }
+  95%, 100% { transform: rotate(-11deg) scale(0); }
+}
+@keyframes cm-disc { to { transform: rotate(1.6turn); } }
+@keyframes cm-pull {
+  0% { transform: rotate(-156deg) translateX(770px) rotate(-180deg); opacity: 0; }
+  36%, 70% { opacity: 1; }
+  100% { transform: rotate(79deg) translateX(88px) rotate(180deg) scale(.15); opacity: 0; }
+}
+.cm-omega { animation-name: cm-omega; }
+.cm-blade { animation-name: cm-deploy; }
+.cm-core { animation-name: cm-core; }
+.cm-discharge { animation-name: cm-discharge; }
+@keyframes cm-omega {
+  0% { transform: translateY(17%) scale(.55); }
+  23% { transform: translateY(2%) scale(.9); }
+  51% { transform: translateY(4%) scale(.8); }
+  65% { transform: scale(1.06); }
+  100% { transform: translateY(2%) scale(.93); }
+}
+@keyframes cm-deploy {
+  0% { transform: rotate(81deg) scale(.23, .02); }
+  58% { transform: rotate(-7deg) scale(1, 1.03); }
+  80% { transform: rotate(3deg) scale(1); }
+  100% { transform: rotate(0); }
+}
+@keyframes cm-core {
+  0%, 13% { transform: rotate(-148deg) scale(0); }
+  37% { transform: rotate(-20deg) scale(.95); }
+  56% { transform: rotate(46deg) scale(.59); }
+  66% { transform: rotate(90deg) scale(1.16); }
+  100% { transform: rotate(180deg) scale(.81); }
+}
+@keyframes cm-discharge {
+  0%, 52% { transform: scale(0); }
+  66% { transform: scale(1.07); opacity: 1; }
+  89%, 100% { transform: scale(1.58); opacity: 0; }
+}
+.cm-shutdown { animation-name: cm-offline; }
+.cm-eclipse { transform-origin: 300px 343px; animation-name: cm-eclipse; }
+.cm-pixel { animation-name: cm-pixel; animation-timing-function: steps(13, end); }
+.cm-skull { animation-name: cm-skull; }
+@keyframes cm-offline {
+  0% { transform: translateY(-7%) scale(.79); }
+  28% { transform: translateY(2%) scale(.95); }
+  83% { transform: translateY(1%) scale(1.05); animation-timing-function: ease-in; }
+  92% { transform: scale(1.23, .017); }
+  99%, 100% { transform: scale(0, .017); }
+}
+@keyframes cm-eclipse {
+  0% { transform: rotate(-83deg) scale(.43); }
+  34% { transform: rotate(-21deg) scale(1.06); }
+  100% { transform: rotate(19deg) scale(.9); }
+}
+@keyframes cm-pixel {
+  0% { transform: scale(.4); opacity: 0; }
+  21%, 54% { opacity: .9; }
+  100% { transform: translateY(-490px) scale(.3); opacity: 0; }
+}
+@keyframes cm-skull {
+  0%, 17% { transform: scale(.11, 0); }
+  24% { transform: scale(.89, .08); }
+  37% { transform: scale(1.14); }
+  47% { transform: scale(.97); }
+  80%, 100% { transform: translateY(-12px) scale(1.08); }
+}

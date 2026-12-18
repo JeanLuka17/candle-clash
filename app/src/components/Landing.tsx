@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Activity, ChevronLeft, ChevronRight, CirclePlay, Radio, Swords, Wallet, X } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Activity, ChevronLeft, ChevronRight, CirclePlay, Gamepad2, Play, Radio, Swords, Wallet, X, Zap } from "lucide-react";
 import { useAnimate } from "motion/react-mini";
 import { AIRDROP_SOL, ASSETS, FAUCET_URL, powerBps } from "../lib/config";
 import { getLang, t, tr } from "../lib/i18n";
@@ -9,12 +9,14 @@ import { fetchPrices, fmtPrice, MAX_QUOTE_AGE_S } from "../lib/prices";
 import samples from "../data/replay.json";
 import { CardView, guardians } from "./CardView";
 import { Replay } from "./Replay";
+import { Cinematic, palette } from "./Cinematic";
+import { nextAttack, type Shot } from "../lib/moves";
 
 const rarity = [3, 2, 1, 2, 1];
 const order = [1, 0, 2, 4, 3];
 const at = (i: number) => order[(i + order.length) % order.length];
 
-function WalletDialog({hasPhantom, onConnect, onClose}: {
+export function WalletDialog({hasPhantom, onConnect, onClose}: {
   hasPhantom: boolean; onConnect: () => void; onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -32,6 +34,8 @@ function WalletDialog({hasPhantom, onConnect, onClose}: {
         <button className="join-close" aria-label={t("common.close")} onClick={onClose}><X /></button>
         <Wallet size={32} color="var(--accent)" />
         <h2 id="enter-title">{hasPhantom ? t("hero.connect") : mobile ? t("noPhantom.titleMobile") : t("noPhantom.title")}</h2>
+        <p>{es ? "Phantom es la billetera para jugar en vivo. En Solana Devnet, la red de pruebas, apuestas fichas de prueba (cUSDC). Si ganas, sumas lo apostado; si pierdes, lo restas."
+          : "Phantom is the wallet for live play. On Solana Devnet, the test network, you stake test chips (cUSDC). Win and gain your stake; lose and give it up."}</p>
         {hasPhantom ? <>
           <p className="quickstart__time">{t("quick.title")}</p>
           <ol className="quickstart">
@@ -105,11 +109,14 @@ function Market({selected, onSelect}: {selected: number; onSelect: (id: number) 
   );
 }
 
-export function Landing({hasPhantom, onConnect, replaying, setReplaying}: {
-  hasPhantom: boolean; onConnect: () => void; replaying: boolean; setReplaying: (v: boolean) => void;
+export function Landing({onPlay, onLearn, onArcade, onDuel, replaying, setReplaying}: {
+  onDuel: () => void;
+  onPlay: () => void; onLearn: () => void; onArcade: () => void; replaying: boolean; setReplaying: (v: boolean) => void;
 }) {
-  const [join, setJoin] = useState(false);
   const [index, setIndex] = useState(1);
+  const [shot, setShot] = useState<Shot>();
+  const current = at(index);
+  const preview = () => setShot({asset: current, variant: nextAttack(current), duration: 1800, rival: false, cards: []});
   const [fan, animate] = useAnimate<HTMLDivElement>();
   const es = getLang() === "es";
   const select = (asset: number) => {
@@ -125,9 +132,9 @@ export function Landing({hasPhantom, onConnect, replaying, setReplaying}: {
   if (replaying) return <Replay onExit={() => setReplaying(false)} />;
   return (
     <>
-      <section className="splash">
+      <section className="splash" style={{"--guardian": palette[current]} as CSSProperties}>
         <div className="claim">
-          <span className="eyebrow"><span/>{es ? "Duelos con precios reales" : "Live market card duels"}</span>
+          <span className="eyebrow"><span/>{es ? "Duelos de cartas · Combate 2D" : "Card duels · 2D combat"}</span>
           <h2 translate="no" aria-label="Candle Clash">Candle <em>Clash</em></h2>
         </div>
         <div className="showcase" ref={fan}>
@@ -139,29 +146,36 @@ export function Landing({hasPhantom, onConnect, replaying, setReplaying}: {
               return <div key={offset} className={`fan-slot fan-${offset+1}`}>
                 <div className="showcase-card">
                   <CardView card={{...card, power_bps: powerBps(card)}}
-                    onClick={() => select(offset ? asset : at(index+1))}/>
+                    onClick={offset ? () => select(asset) : preview}/>
                 </div>
               </div>;
             })}
           </div>
           <div className="showcase-nav">
             <button aria-label={es ? "Anterior" : "Previous"} onClick={() => select(at(index-1))}><ChevronLeft size={19}/></button>
-            {order.map((id, i) => <button className="pip" key={id} aria-label={guardians[id]} aria-pressed={index===i} onClick={() => select(id)} />)}
+            <button className="try-attack" onClick={preview} disabled={!!shot}>
+              <Zap size={16} fill="currentColor"/>{es ? "Ver ataque" : "See attack"} · {guardians[current]}
+            </button>
             <button aria-label={es ? "Siguiente" : "Next"} onClick={() => select(at(index+1))}><ChevronRight size={19}/></button>
           </div>
         </div>
         <div className="callout">
-          <p>{es ? <>Elige tres cartas. Predice el mercado.<br/>Vence a NEXUS en <b>60 segundos.</b></> :
-            <>Pick three cards. Call the market.<br/>Beat NEXUS in <b>60 seconds.</b></>}</p>
+          <p>{es ? <>Elige 3 cartas. Predice si cada precio<br/><b>↑ sube</b> o <b>↓ baja</b> y derrota a NEXUS.</> :
+            <>Pick 3 cards. Predict if each price goes<br/><b>↑ up</b> or <b>↓ down</b> to beat NEXUS.</>}</p>
           <div className="launch-actions">
-            <button onClick={() => {sfx.tap(); setJoin(true);}}><Swords aria-hidden />{es ? "Jugar ahora" : "Play now"}</button>
-            <button onClick={() => {sfx.tap(); setReplaying(true); window.scrollTo(0,0);}}><CirclePlay aria-hidden/>{es ? "Ver demo" : "Watch demo"}</button>
+            <button onClick={onLearn}><Play fill="currentColor" size={19} aria-hidden/>{es ? "Jugar gratis" : "Play free"}</button>
+            <button onClick={onDuel}><Swords aria-hidden/> {es ? "Duelo 2D" : "2D Duel"}</button>
           </div>
-          <small><i/>{es ? "Gratis" : "Free to play"} <span>•</span> Solana Devnet <span>•</span> {es ? "cUSDC de prueba" : "Test cUSDC"}</small>
+          <small><i/>{es ? "Primera batalla guiada · Sin cuenta ni wallet" : "Guided first battle · No account or wallet needed"}</small>
+          <div className="quick-modes">
+            <button onClick={onArcade}><Gamepad2 size={17} aria-hidden/> Arcade</button>
+            <button onClick={() => {sfx.tap(); onPlay();}}><Radio size={17} aria-hidden />{es ? "En vivo" : "Live"} <span>Devnet</span></button>
+            <button onClick={() => {sfx.tap(); setReplaying(true); window.scrollTo(0,0);}}><CirclePlay size={17}/>{es ? "Ver demo" : "Watch demo"}</button>
+          </div>
         </div>
       </section>
-      <Market selected={at(index)} onSelect={select}/>
-      {join && <WalletDialog hasPhantom={hasPhantom} onClose={() => setJoin(false)} onConnect={onConnect}/>}
+      <Market selected={current} onSelect={select}/>
+      {shot && <Cinematic shot={shot} ranks={[rarity[shot.asset]]} close={() => setShot(undefined)}/>}
     </>
   );
 }

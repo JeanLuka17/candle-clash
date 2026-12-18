@@ -8,6 +8,7 @@ import "@fontsource/exo-2/latin-900-italic.css";
 import "./styles.css";
 import App from "./App";
 import "./styles/shell.css";
+import "./styles/arenaplus.css";
 
 setLang(getLang());
 

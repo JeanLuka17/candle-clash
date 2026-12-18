@@ -1,0 +1,74 @@
+.battle-result.battle-finale {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  padding: 16px var(--pad);
+  border-color: color-mix(in srgb, var(--outcome) 55%, transparent);
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--outcome) 24%, #070c20), #070c20 74%);
+}
+
+.battle-finale::before {
+  content: "";
+  position: absolute;
+  inset: -50%;
+  z-index: -1;
+  opacity: 0;
+  background: repeating-conic-gradient(from 12deg, transparent 0deg 14deg,
+    color-mix(in srgb, var(--outcome) 38%, transparent) 18deg, transparent 23deg);
+  mask-image: radial-gradient(ellipse, #000 10%, transparent 57%);
+  pointer-events: none;
+}
+
+.finale-emblem {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  aspect-ratio: 1;
+  border: 1px solid currentColor;
+  border-radius: 14px;
+  background: #080e23;
+  color: var(--outcome);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--outcome) 35%, transparent);
+}
+
+.finale-heading, .finale-metric {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+
+.battle-finale .finale-heading h2 { margin: 0; }
+.battle-finale:not(.is-anomaly) h2 { font-size: clamp(25px, 5cqw, 50px); }
+.battle-finale small { color: var(--copy); font-size: 12px; }
+
+.finale-metric {
+  padding: 8px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: #070c20d9;
+}
+
+.battle-finale .finale-metric strong {
+  font-size: clamp(24px, 4.5cqw, 42px);
+  color: var(--outcome);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .battle-finale.is-win::before { animation: finale-rays 1.25s ease-out; }
+  .battle-finale .finale-emblem { animation: finale-pop .52s cubic-bezier(.18,.82,.33,1.25) both; }
+  .battle-finale .finale-metric { animation: finale-pop .46s .16s ease-out both; }
+}
+
+@keyframes finale-rays {
+  from { opacity: 0; transform: scale(.35) rotate(-12deg); }
+  30% { opacity: .9; }
+  to { opacity: 0; transform: scale(1.35) rotate(12deg); }
+}
+
+@keyframes finale-pop {
+  from { opacity: 0; transform: translateY(10px) scale(.82); }
+  to { opacity: 1; transform: none; }
+}

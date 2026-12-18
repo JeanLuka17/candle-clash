@@ -1,0 +1,190 @@
+/* Keep the full sprite between the live score and the attack name. */
+.em-scene, .em-fusion {
+  position: absolute; top: 38%; left: 50%; transform: translate(-50%,-50%);
+  width: min(97vw,70dvh); aspect-ratio: 1; color: var(--tone);
+}
+.em-fusion { top: 44%; width: min(78vw,54dvh); z-index: 3; }
+.em-plane, .em-portrait, .em-reflection, .em-echo {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; overflow: visible;
+}
+.em-portrait {
+  filter: drop-shadow(0 1vmin 1vmin #080820aa) drop-shadow(0 0 1.4vmin var(--tone));
+}
+.em-echo { transform: translateX(43%) scale(.76); opacity: .58; filter: brightness(1.4) saturate(.45); }
+.em-trace, .em-fusion .em-plane { filter: drop-shadow(0 0 5px currentColor); }
+.em-petal { transform-box: fill-box; transform-origin: center; }
+.fusion-slice:has(img[src^="/fighters/"]) {
+  background: radial-gradient(ellipse at 50% 40%,var(--aura),#121535 71%);
+}
+.fusion-slice img[src^="/fighters/"] { object-fit: contain; top: 4%; height: 70%; width: 112%; left: -6%; }
+.fusion-slice:nth-child(2) img[src^="/fighters/"] { scale: -1 1; }
+
+/* Combo names and their partners are visible before opening a preview. */
+.gallery-combos .gallery-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.gallery-combos button small { display: block; font-size: 13px; margin-top: 3px; }
+.move-gallery .gallery-list :is(svg,span) { flex-shrink: 0; }
+.move-gallery .gallery-poster:has(img[src^="/fighters/"]) {
+  background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb,var(--tone) 49%,#0c0d22),#080e22 72%);
+}
+.gallery-poster img[src^="/fighters/"] { object-fit: contain; height: 88%; }
+.move-gallery .gallery-poster strong { font-size: clamp(26px,4.5vw,58px); }
+@media (max-width: 680px) {
+  .gallery-combos .gallery-list { grid-template-columns: minmax(0,1fr); }
+  .move-gallery .gallery-roster { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .move-gallery .gallery-roster button { padding-inline: 0; }
+  .move-gallery .gallery-roster button:last-child { grid-column: 1/-1; flex-direction: row; }
+  .gallery-poster img[src^="/fighters/"] { width: 55%; right: 0; height: 100%; }
+  .move-gallery .gallery-poster strong { font-size: min(6vw,36px); }
+}
+@media (max-height: 510px) {
+  .em-scene { width: min(90vw,61dvh); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.em-scene,.em-fusion) * {
+    animation-duration: var(--dur); animation-timing-function: ease-out; animation-fill-mode: both;
+  }
+  .em-pounce { animation-name: em-pounce; }
+  .em-howl { animation-name: em-howl; }
+  .em-brace { animation-name: em-brace; }
+  .em-dash { animation-name: em-dash; }
+  .em-lunge { animation-name: em-lunge; }
+  .em-spin { animation-name: em-spin; }
+  .em-slam { animation-name: em-slam; }
+  .em-ascend { animation-name: em-ascend; }
+  .em-echo { animation-name: em-echo; }
+  .em-wave { animation-name: em-wave; }
+  .em-fly { animation-name: em-fly; }
+  .em-glint { animation-name: em-glint; }
+  .em-trace { animation-name: em-trace; stroke-dasharray: 1; }
+  .em-turn { animation-name: em-turn; }
+  .em-bite { animation-name: em-bite; }
+  .em-sting { animation-name: em-sting; }
+  .em-clap { animation-name: em-clap; }
+  .em-vortex { animation-name: em-vortex; }
+  .em-rise { animation-name: em-rise; }
+  .em-hit { animation-name: em-hit; }
+  .em-eye { animation-name: em-eye; }
+  .em-eclipse { animation-name: em-eclipse; }
+  .em-tail { animation-name: em-tail; }
+  .em-petal { animation-name: em-petal; }
+}
+
+@keyframes em-pounce {
+  0% { transform: scale(.5); }
+  26% { transform: translateY(-12%) scale(.8); }
+  44% { transform: scale(1.25); }
+  83%,to { transform: scale(1.03); }
+}
+@keyframes em-howl {
+  0% { transform: translateY(18%) scale(.84); }
+  27% { transform: translateY(-5%) rotate(-6deg) scale(1.11); }
+  74%,to { transform: translateY(1%) scale(1.04); }
+}
+@keyframes em-brace {
+  0% { transform: scale(1.54); }
+  23% { transform: scale(.93); }
+  40%,68% { transform: scale(1.06); }
+  55%,to { transform: none; }
+}
+@keyframes em-dash {
+  from { transform: translate(-115%,37%) rotate(-18deg) scale(.56); }
+  36% { transform: translate(9%,-4%) rotate(5deg) scale(1.2); }
+  66%,to { transform: none; }
+}
+@keyframes em-lunge {
+  from { transform: translateX(-40%) scale(.62); }
+  28% { transform: translateX(-11%) rotate(-14deg); }
+  42% { transform: translateX(7%) rotate(6deg) scale(1.17); }
+  81%,to { transform: none; }
+}
+@keyframes em-spin {
+  from { transform: rotate(-35deg) scale(.28); }
+  34% { transform: rotate(14deg) scale(1.04); }
+  to { transform: rotate(-9deg) scale(1.12); }
+}
+@keyframes em-slam {
+  from { transform: translateY(-65%) scale(.7); }
+  26% { transform: translateY(-24%); }
+  37%,48% { transform: translateY(8%) scale(1.16,.95); }
+  42% { transform: translateY(-4%); }
+  76%,to { transform: none; }
+}
+@keyframes em-ascend {
+  from { transform: translateY(42%) scale(.74); opacity: 0; }
+  34% { transform: translateY(-2%); opacity: 1; }
+  to { transform: scale(1.1); }
+}
+@keyframes em-echo {
+  0%,10% { transform: scale(.52); opacity: 0; }
+  42%,62% { transform: translateX(47%) scale(.77); opacity: .7; }
+  90%,to { transform: translateX(84%) scale(.6); opacity: 0; }
+}
+@keyframes em-wave {
+  from { transform: scale(.05); opacity: 0; }
+  24% { opacity: 1; }
+  to { transform: scale(2.75); opacity: 0; }
+}
+@keyframes em-fly {
+  from { transform: translateY(98px) scale(.24); opacity: 0; }
+  27% { opacity: 1; }
+  to { transform: translateY(-352px) scale(1.54); opacity: 0; }
+}
+@keyframes em-glint {
+  from,to { transform: scale(0); }
+  48% { transform: rotate(93deg) scale(1.32); }
+}
+@keyframes em-trace {
+  from { stroke-dashoffset: 1; opacity: 0; }
+  15% { opacity: 1; }
+  47%,72% { stroke-dashoffset: 0; opacity: 1; }
+  to { stroke-dashoffset: -1; opacity: 0; }
+}
+@keyframes em-turn { from { transform: rotate(-74deg) scale(.36); } to { transform: rotate(98deg) scale(1.18); } }
+@keyframes em-bite {
+  0%,16% { transform: translateY(510px); opacity: 0; }
+  41%,55% { transform: none; opacity: 1; }
+  to { transform: translateY(168px); opacity: 0; }
+}
+@keyframes em-sting {
+  0%,21% { transform: translateY(-551px); }
+  41%,53% { transform: none; }
+  84%,to { transform: translateY(-515px); }
+}
+@keyframes em-clap {
+  from,18% { transform: translateX(504px) rotate(19deg); }
+  42%,55% { transform: none; }
+  to { transform: translateX(240px); opacity: 0; }
+}
+@keyframes em-vortex {
+  from { transform: scale(.3); opacity: 0; }
+  36% { opacity: 1; }
+  to { transform: rotate(283deg) scale(1.45); opacity: 0; }
+}
+@keyframes em-rise {
+  from,8% { transform: translateY(204px); opacity: 0; }
+  38% { transform: translateY(-12px); opacity: 1; }
+  62%,to { transform: none; }
+}
+@keyframes em-hit {
+  from { transform: scale(.12) rotate(-38deg); opacity: 0; }
+  36% { transform: scale(1.27); opacity: 1; }
+  56% { transform: scale(1); opacity: 1; }
+  to { transform: scale(1.84); opacity: 0; }
+}
+@keyframes em-eye {
+  from,21%,79%,to { transform: scaleY(0); }
+  35%,65% { transform: scaleY(1); }
+  49% { transform: scale(1.23); }
+}
+@keyframes em-eclipse { from { transform: translateX(-740px); } 48%,to { transform: none; } }
+@keyframes em-tail {
+  from { transform: scale(.1) rotate(-42deg); }
+  37% { transform: scale(1.1) rotate(8deg); }
+  to { transform: scale(.93) rotate(-6deg); }
+}
+@keyframes em-petal {
+  from { translate: 65px -382px; rotate: -90deg; opacity: 0; }
+  34%,68% { opacity: 1; }
+  to { translate: -92px 388px; rotate: 296deg; opacity: 0; }
+}
