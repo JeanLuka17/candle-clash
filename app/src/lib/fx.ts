@@ -441,6 +441,14 @@ export const sfx = {
 
 // Short tactical cues share the hit bus so cinematics can duck them too.
 const skills: Record<string, Tone[]> = {
+  "market-bull": [330, 494, 659].map((f,i)=>({f,at:i*.075,type:"triangle",dur:.27,vol:.13})),
+  "market-bear": [311, 233, 147].map((f,i)=>({f,at:i*.1,type:"triangle",dur:.34,vol:.14})),
+  "market-storm": [130,740,82,494].map((f,i)=>({f,f2:f/2,at:i*.07,type:"sawtooth",dur:.1,vol:.07})),
+  "market-freeze": [1175,1760,2349].map((f,i)=>({f,at:i*.11,attack:.04,dur:.58,vol:.065})),
+  "market-reversal": [
+    {f:659,f2:247,type:"triangle",dur:.19,vol:.15},
+    {f:247,f2:880,at:.15,type:"triangle",dur:.26,vol:.15},
+  ],
   shield: [
     { f: 196, f2: 392, dur: 0.24, vol: 0.15 },
     { f: 588, at: 0.05, dur: 0.36, vol: 0.1 },

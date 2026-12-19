@@ -4,6 +4,7 @@ import { BookOpen, Gamepad2, Layers3, Swords, Trophy, Volume2, VolumeX } from "l
 import { isSoundOn, reducedMotion, setMusicScene, setSoundOn, sfx } from "./lib/fx";
 import { MusicControl } from "./components/MusicControl";
 import { Landing, WalletDialog } from "./components/Landing";
+import { useDimension } from "./components/Graphics";
 import { ProfileProvider, useProfile } from "./components/ProfileContext";
 import type { Screen } from "./components/Arcade";
 import { collect, snapshotDeck } from "./lib/progress";
@@ -141,6 +142,7 @@ function Game({wallet, phantom, setWallet}: {
   setWallet: (wallet: PublicKey | null) => void;
 }) {
   const [lang, setLangState] = useState<Lang>(getLang());
+  const dimension = useDimension();
   const chooseLang = (l: Lang) => {
     setLang(l);
     setLangState(l);
@@ -784,7 +786,7 @@ function Game({wallet, phantom, setWallet}: {
               ) : (<>
                 <div className="training-hint">
                   <button className="btn" disabled={!!busy || live} onClick={() => openArcade("training")}>
-                    <Gamepad2 size={20}/> {lang === "es" ? "Duelo 2D · Usa habilidades en combate · Sin apuesta" : "2D duel · Use skills in battle · No stakes"}
+                    <Gamepad2 size={20}/> {lang === "es" ? `Duelo ${dimension} · Usa habilidades en combate · Sin apuesta` : `${dimension} duel · Use skills in battle · No stakes`}
                   </button>
                 </div>
                 <DuelBuilder

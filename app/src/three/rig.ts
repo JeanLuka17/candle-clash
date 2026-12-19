@@ -38,17 +38,31 @@ export function actor(template: Group, id: number, rank = 0) {
   const skin = id < 5 ? rank : 0;
   const color = lights[skin] || hues[id];
   const materials = new Map<Material, Material>();
+  let armor: MeshStandardMaterial | undefined;
+  const powered = new Color(color), baseline = new Color();
   function costume(source: Material): Material {
     const existing = materials.get(source);
     if (existing) return existing;
     const mat = source.clone();
     if (mat instanceof MeshStandardMaterial) {
       // Keep the face, markings and weapons intact across cosmetic variants.
-      if (skin && /armor/i.test(mat.name)) {
-        mat.color.copy(new Color(trim[skin])).multiplyScalar(1.55);
-        mat.emissive.setHex(trim[skin]).multiplyScalar(.14);
-        mat.metalness = .32;
-        mat.roughness = .35;
+      if (/armor/i.test(mat.name)) {
+        armor = mat;
+        if (skin) {
+          // Tint brightness rather than multiplying complementary RGB values
+          // (e.g. blue Steel over orange plates would otherwise turn black).
+          mat.onBeforeCompile = shader => {
+            shader.vertexShader = shader.vertexShader.replace("#include <color_vertex>", `
+              #include <color_vertex>
+              float value = max(vColor.r, max(vColor.g, vColor.b));
+              vColor.rgb = vec3(value * .88) + .12 * vColor.rgb;`);
+          };
+          mat.color.setHex(trim[skin]).multiplyScalar(1.55);
+          mat.emissive.setHex(trim[skin]).multiplyScalar(.06);
+          mat.metalness = .32;
+          mat.roughness = .35;
+        }
+        baseline.copy(mat.emissive);
       }
       if (skin && /glow/i.test(mat.name)) mat.emissive.setHex(color);
     }
@@ -73,6 +87,10 @@ export function actor(template: Group, id: number, rank = 0) {
     m.scale.y = .68;
   }
   pivot.add(root, shadow, rim);
+  function charge(power: number) {
+    root.scale.setScalar(1 + .085 * power);
+    armor?.emissive.copy(baseline).lerp(powered, power * .5);
+  }
   function dispose() {
     motion.dispose();
     root.traverse((object: Object3D) => {
@@ -85,6 +103,6 @@ export function actor(template: Group, id: number, rank = 0) {
     }
     pivot.removeFromParent();
   }
-  return {id, rank, pivot, root, motion, color, rim, dispose};
+  return {id, rank, pivot, root, motion, color, rim, charge, dispose};
 }
 export type Actor = ReturnType<typeof actor>;

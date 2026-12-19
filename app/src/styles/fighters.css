@@ -126,6 +126,7 @@
   }
   .stage-spark i:nth-child(even) { width: 110%; }
   .stage-points {
+    --home: min(34cqw,81cqh);
     display: block; position: absolute; top: 32%; font: italic 900 clamp(16px,4cqw,34px)/1 var(--logo);
     left: calc(50% - var(--home)); text-shadow: 0 2px 3px #020514,0 0 8px #060616; animation: fighter-delta .75s both;
   }

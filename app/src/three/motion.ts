@@ -82,7 +82,7 @@ function walk(style: Style): Beat[] {
 // the hips and shoulders wind in opposition before committing the striking side.
 // +Z reach from the pivot, including .16 beyond Hand or .11 beyond Foot:
 // jab 1.12, cross/counter/special 1.23, kick .92, smash 1.07, dive 1.29,
-// rising 1.08, combo 1.12/1.23/1.20, ultimate 1.14, synergy 1.00, transform 1.03.
+// rising 1.10, combo 1.12/1.23/1.20, ultimate 1.14, synergy 1.00, transform 1.03.
 function score(name: Motion, id: number): Beat[] {
   const style = styles[id];
   const [h, lean, width, lift, flare, bob] = style;

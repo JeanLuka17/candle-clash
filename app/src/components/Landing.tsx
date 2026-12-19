@@ -10,6 +10,7 @@ import samples from "../data/replay.json";
 import { CardView, guardians } from "./CardView";
 import { Replay } from "./Replay";
 import { Cinematic, palette } from "./Cinematic";
+import { dimension } from "./Graphics";
 import { nextAttack, type Shot } from "../lib/moves";
 
 const rarity = [3, 2, 1, 2, 1];
@@ -134,7 +135,7 @@ export function Landing({onPlay, onLearn, onArcade, onDuel, replaying, setReplay
     <>
       <section className="splash" style={{"--guardian": palette[current]} as CSSProperties}>
         <div className="claim">
-          <span className="eyebrow"><span/>{es ? "Duelos de cartas · Combate 2D" : "Card duels · 2D combat"}</span>
+          <span className="eyebrow"><span/>{es ? `Duelos de cartas · Combate ${dimension()}` : `Card duels · ${dimension()} combat`}</span>
           <h2 translate="no" aria-label="Candle Clash">Candle <em>Clash</em></h2>
         </div>
         <div className="showcase" ref={fan}>
@@ -164,7 +165,7 @@ export function Landing({onPlay, onLearn, onArcade, onDuel, replaying, setReplay
             <>Pick 3 cards. Predict if each price goes<br/><b>↑ up</b> or <b>↓ down</b> to beat NEXUS.</>}</p>
           <div className="launch-actions">
             <button onClick={onLearn}><Play fill="currentColor" size={19} aria-hidden/>{es ? "Jugar gratis" : "Play free"}</button>
-            <button onClick={onDuel}><Swords aria-hidden/> {es ? "Duelo 2D" : "2D Duel"}</button>
+            <button onClick={onDuel}><Swords aria-hidden/> {es ? `Duelo ${dimension()}` : `${dimension()} Duel`}</button>
           </div>
           <small><i/>{es ? "Primera batalla guiada · Sin cuenta ni wallet" : "Guided first battle · No account or wallet needed"}</small>
           <div className="quick-modes">
