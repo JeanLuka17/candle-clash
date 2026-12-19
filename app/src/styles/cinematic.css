@@ -2,10 +2,10 @@
 .cinema {
   position: fixed; inset: 0; height: 100dvh; z-index: 80; isolation: isolate;
   display: flex; flex-direction: column; --side: #62edff; --ox: 18vw; --oy: 50vh;
-  background: #060819; color: white; --pad: 8px;
+  color: white; --pad: 8px;
 }
 .cinema.is-rival { --side: #deb1ff; --ox: 82vw; }
-.cine-frame { flex: 1; min-height: 0; position: relative; overflow: hidden; isolation: isolate; }
+.cine-frame { flex: 1; min-height: 0; position: relative; overflow: hidden; isolation: isolate; background: #060819; }
 .cine-stage, .cine-rays, .cine-gilded, .cine-frame::after {
   position: absolute; inset: 0; overflow: hidden; pointer-events: none;
 }
@@ -95,7 +95,9 @@
 .fusion-6 .fusion-burst { border-radius: 0; clip-path: polygon(50% 0,100% 90%,0 90%); }
 .fusion-6::after { content: ""; position: absolute; inset: 0; background: radial-gradient(transparent 32%,#61f5ffb0 34%,transparent 35%); }
 @media (prefers-reduced-motion:no-preference) {
-  .cinema { animation: cine-in var(--dur) both; }
+  /* Clip only the picture. Skip and the full-screen tap target stay above
+     the controls even on the first and last frames of the reveal. */
+  .cine-frame { animation: cine-in var(--dur) both; }
   .cine-rays { animation: cine-rays var(--dur) both; }
   .cine-title { animation: cine-name var(--dur) both; }
   .is-rival .cine-title { --entry: 36%; }

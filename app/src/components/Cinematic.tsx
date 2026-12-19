@@ -128,8 +128,8 @@ export function Cinematic({shot, close, board, ranks, arena=0}: {
   }, [shot, asset, variant, duration, rival]);
 
   return createPortal(<div ref={ref} className={`cinema${rival ? " is-rival" : ""}${legendary ? " is-legend" : ""}`}
-    data-move={text} style={{"--tone":tone, "--dur":`${duration}ms`} as CSSProperties}>
-    <div className="cine-frame" onClick={close}>
+    data-move={text} style={{"--tone":tone, "--dur":`${duration}ms`} as CSSProperties} onClick={close}>
+    <div className="cine-frame">
       <div className="cine-stage" data-rank={asset < NEXUS ? ranks?.[0] : undefined} aria-hidden>
         <Viewport view={{ids:models, ranks, arena, variant, duration, rival, startedAt, synergy:!!shot.synergy}} ready={setReady}/>
         {!ready && <div className="cine-rays"/>}
@@ -151,7 +151,7 @@ export function Cinematic({shot, close, board, ranks, arena=0}: {
           {final && "MVP · "}{actors[card.asset]} {pick.direction > 0 ? "↑" : "↓"} {fmtPts(damage)} pts
         </span>)}</div>}
       </div>
-      <button className="cine-skip" type="button">{l("Skip","Saltar")} ›</button>
     </div>
+    <button className="cine-skip" type="button">{l("Skip","Saltar")} ›</button>
   </div>, document.body);
 }
