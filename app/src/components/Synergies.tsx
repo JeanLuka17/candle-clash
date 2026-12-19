@@ -6,13 +6,13 @@ import { comboRules } from "../lib/tactics";
 import { local as l } from "./CardView";
 import "../styles/synergies.css";
 
-function PairTitle({reason}: {reason?:string}) {
+function PairTitle() {
   return <span className="pair-title">
     <Link2 size={17} aria-hidden/>{l("Synergies","Sinergias")}
     <b aria-label={l(`${comboRules.cost} energy, ${comboRules.seconds} seconds`,`${comboRules.cost} de energía, ${comboRules.seconds} segundos`)}>
       <Zap size={13} fill="currentColor" aria-hidden/>{comboRules.cost} · {comboRules.seconds} s
     </b>
-    {reason ? <span className="tactic-lock">{reason}</span> : <span>{l("Max 2.5 pts/card","Máx. 2,5 pts/carta")}</span>}
+    <span>{l("Max 2.5 pts/card","Máx. 2,5 pts/carta")}</span>
   </span>;
 }
 
@@ -35,21 +35,15 @@ export function SynergyList({assets, guide = false}: {assets:number[]; guide?:bo
   </div>;
 }
 
-export function PairKeys({assets, slot, reason, cast}: {
-  assets:number[]; slot:number; reason:string; cast:(partner:number)=>void;
-}) {
+export function pairOptions(assets:number[], slot:number) {
   const es = getLang() === "es";
-  return <div className="pair-keys" role="group" aria-label={l("Synergies","Sinergias")}>
-    <PairTitle reason={reason}/>
-    {assets.map((asset,partner) => {
-      const p = synergy(assets[slot],asset);
-      if (!p) return null;
-      const duplicate = assets.indexOf(asset) !== assets.lastIndexOf(asset);
-      return <button type="button" key={partner} className="tactic-key" data-skill="combo" data-partner={partner}
-        disabled={!!reason} onClick={() => cast(partner)}>
-        <strong>+ {ASSETS[asset]}{duplicate && ` #${partner+1}`} · {es ? p.es : p.en}</strong>
-        <span className="tactic-hint">{synergyEffect(p,es)}</span>
-      </button>;
-    })}
-  </div>;
+  return assets.flatMap((asset,partner) => {
+    const p = synergy(assets[slot],asset);
+    if (!p) return [];
+    const duplicate = assets.indexOf(asset) !== assets.lastIndexOf(asset);
+    const label = `+ ${ASSETS[asset]}${duplicate ? ` #${partner+1}` : ""}`;
+    const hint = [es ? p.es : p.en, synergyEffect(p,es), `${comboRules.seconds} s`,
+      l("Max 2.5 pts/card","Máx. 2,5 pts/carta")].join(" · ");
+    return [{partner, label, hint, coin: ASSETS[asset]}];
+  });
 }
