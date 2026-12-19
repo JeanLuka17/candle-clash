@@ -11,7 +11,7 @@ import { marketEvents, type MarketEvent } from "../lib/marketEvents";
 import { synergyName } from "../lib/synergies";
 import { MarketCue } from "./MarketCue";
 import { explorerTx } from "../lib/chain";
-import { RecordMatch, ShareResult } from "./MatchReview";
+import { useMatchReward, ShareResult } from "./MatchReview";
 import { ArenaEffects } from "./ArenaEffects";
 import { Cinematic, useBattleCinema } from "./Cinematic";
 import { cinemaId, COMBO, comboVariant, nextAttack, topCards } from "../lib/moves";
@@ -20,7 +20,7 @@ import { LiveCalls } from "./LiveCalls";
 import { guardians, local as l } from "./CardView";
 import { avatarUrl, useProfile } from "./ProfileContext";
 import { record } from "../lib/progress";
-import { fetchPrices, findEndPrices, MAX_QUOTE_AGE_S, scoreSide, toNumber } from "../lib/prices";
+import { callResult, fetchPrices, findEndPrices, MAX_QUOTE_AGE_S, scoreSide, toNumber } from "../lib/prices";
 import { BattleHud, BattleFeed } from "./BattleHud";
 import { BattleDeck } from "./BattleDeck";
 import { BattleResult, BattleSummary } from "./BattleResult";
@@ -174,7 +174,7 @@ function LiveSession(props: Props) {
     if (!resolved || isVoid(duel.winner)) return;
     let stopped = false;
     settlement(duel, ownMatch ? undefined : () => stopped).then(result => {
-      // RecordMatch saves the result immediately. Keep its wallet's updater even
+      // useMatchReward saves the result immediately. Keep its wallet's updater even
       // if a rematch replaces this screen before the settlement log arrives.
       if (ownMatch && result) update(p => {
         const match = p.history.find(m => m.mode === "live" && m.id === id);
@@ -249,7 +249,7 @@ function Battle({ data, final, ...props }: Props & { data: BattleReplay; final?:
   const verified = valid && exact && matches && !!me;
   const mode = practice?.mode ?? "live";
   const id = practice?.id ?? liveId(duel);
-  const report = valid && !watch && (!replay || (practice && mode !== "lesson"));
+  const report = valid && !watch && (!replay || (!!practice && !lesson));
   const active = !pending && !resolved && !delayed && left > 0 && !practice?.paused && !replay?.paused;
   const action = practice?.moves[practice.moves.length - 1];
   const skins = practice?.skins;
@@ -257,8 +257,17 @@ function Battle({ data, final, ...props }: Props & { data: BattleReplay; final?:
   const events = useMemo(() => data.events ?? observedEvents(data.samples ?? []), [data.events,data.samples]);
   const market = !resolved && !delayed ? events.find(e => frame >= e.warn && frame < e.end) : undefined;
   const danger = !!practice?.warning || practice?.turn || (!!market && frame < market.start && !!practice);
+  // Keep the final pose on screen briefly even when there's no MVP cut-in.
+  // A delayed settlement log can enrich the report but never reopen the arena.
+  const [curtain, setCurtain] = useState(resolved);
+  useEffect(() => {
+    if (!resolved || lesson || curtain) return;
+    if (voided || reducedMotion() || document.hidden) { setCurtain(true); return; }
+    const timer = window.setTimeout(() => setCurtain(true), 1450);
+    return () => window.clearTimeout(timer);
+  }, [resolved, lesson, curtain, voided]);
   const {shot, setShot, stars, finished} = useBattleCinema({
-    me, bot, tick: data.publishTime ?? now, left, active:active && !danger, verified,
+    me, bot, tick: data.publishTime ?? now, left, active:active && !danger, verified:verified && !curtain,
     mvp, winner: duel.winner, mode, comeback, boss:practice?.boss !== undefined ? cinemaId(practice.boss) : undefined,
   });
   const shown = useRef(-1);
@@ -290,15 +299,51 @@ function Battle({ data, final, ...props }: Props & { data: BattleReplay; final?:
     line.damage > team.lines[best].damage ? i : best,0) : 0;
   const [focusCard,setFocusCard] = useState(0);
   const [calls,setCalls] = useState(0);
+  const reward = useMatchReward(report, { duel, lines:verified ? me?.lines : undefined, id, mode,
+    initial:practice?.initial, moves:practice?.moves, challengeDay:practice?.challengeDay, comeback, sig,
+    callXP:calls*5, boss:practice?.boss });
   const quick = !replay && !watch && started && !resolved && left>0;
   const focus = quick ? focusCard : practice?.select ? practice.slot : bestSlot(me);
   const ally = duel.cards_a[focus]?.asset ?? 0;
   const rivalCard = duel.cards_b[bestSlot(bot)];
   const enemy = practice?.boss ?? rivalCard?.asset ?? 5;
+  const results = resolved && !lesson && curtain && (!shot || danger);
+  const rivalWin = duel.winner === 2;
+  const star = !rivalWin && mvp.length ? duel.cards_a.indexOf(mvp[0].card) : focus;
+  const champion = rivalWin ? (mode === "pvp" ? enemy : practice?.boss ?? 5) : duel.cards_a[star]?.asset ?? ally;
+  const finish = watch ? l("Other duels","Otros duelos") : practice?.action;
+  const hits = results && verified && me && !watch
+    ? me.lines.filter((line,i) => callResult({ ...line, pick:practice?.initial[i] ?? line.pick }) === "hit").length : null;
+  const pairCount = practice?.moves.filter(m => m.partner !== undefined).length ?? 0;
 
   return (
-    <section className={`battle brawl ${practice?.select ? "is-tactical" : ""}`} data-tour="live">
-      <div className={`battle-field ${active && left <= 10 ? "is-clutch" : ""}`}>
+    <section className={results ? "battle results" : `battle brawl ${practice?.select ? "is-tactical" : ""}`} data-tour="live">
+      {results ? <BattleResult duel={duel} player={player} rival={rival} watch={watch} demo={!!replay && !practice}
+        arcade={practice?.mode} fighter={champion} arena={practice?.arena ?? 0}
+        rank={rivalWin ? rivalCard?.rarity ?? 0 : skins?.[star] ?? duel.cards_a[star]?.rarity ?? 0}
+        onDone={onDone} action={finish} onRematch={props.onRematch} busy={!!busy} extra={props.children}
+        share={report && <ShareResult duel={duel} mode={mode} rival={rival} initial={practice?.initial}/>}
+        reward={<>
+          {(mvp.length > 0 || hits !== null) && <div className="finale-feats">
+            {mvp.length > 0 && <strong>MVP · {mvp.map(({card}) => guardians[card.asset]).join(" + ")} · {rivalWin ? rival : player}</strong>}
+            {hits !== null && <span>{hits}/{duel.cards_a.length} {l("opening calls correct","aciertos iniciales")}</span>}
+            {pairCount > 0 && <span>{l("Synergies","Sinergias")}: {pairCount}</span>}
+          </div>}
+          {reward}
+        </>}>
+        <BattleSummary duel={duel} me={me} bot={bot} matches={matches} replay={!!replay} watch={watch}
+          sig={sig ?? null} missing={final === "missing"} player={player} rival={rival} initial={practice?.initial}
+          action={finish} busy={!!busy} onDone={onDone}>
+          {mvp.length > 0 && <div className="mvp-banner">
+            {mvp.map(({card},i) => <img key={i} src={avatarUrl(card.asset)} alt="" className="fighter-skin"
+              data-rank={duel.winner===1 ? skins?.[duel.cards_a.indexOf(card)] ?? card.rarity : card.rarity}/>)}
+            MVP · {mvp.map(({card}) => guardians[card.asset]).join(" + ")} · {duel.winner === 1 ? player : rival}</div>}
+          {valid && <Suspense fallback={<p role="status">{l("Loading report…","Cargando análisis…")}</p>}>
+            <FightReport duel={duel} review={data.review} samples={data.samples} events={events}
+              verified={verified} watch={watch} rival={rival}/>
+          </Suspense>}
+        </BattleSummary>
+      </BattleResult> : <div className={`battle-field ${active && left <= 10 ? "is-clutch" : ""}`}>
         <BattleHud {...hud} />
         {started && !voided && <FighterStage arena={practice?.arena ?? 0} ally={ally} enemy={enemy}
           environment={market && frame >= market.start ? market.kind : undefined}
@@ -309,13 +354,8 @@ function Battle({ data, final, ...props }: Props & { data: BattleReplay; final?:
         <ArenaEffects active={active} paused={practice?.paused || replay?.paused} left={left} remaining={remaining} lead={a > b ? 1 : a < b ? -1 : 0}
           boss={mode==="boss"} outcome={valid && duel.winner ? duel.winner===1 ? "win" : "lose" : undefined}
           perfect={!!(verified && me?.lines.every(line => line.damage > 0n))} comeback={comeback} done={valid} watch={watch}/>
-        {resolved && !lesson && (!shot || danger) && (!verified || finished) &&
-          <BattleResult key={id} duel={duel} player={player} rival={rival} watch={watch} demo={!!replay && !practice}/>}
         {!watch && !replay && (pending || settling) && <PendingControls {...props} />}
-        {report && <RecordMatch duel={duel} lines={verified ? me?.lines : undefined} id={id} mode={mode}
-            initial={practice?.initial} moves={practice?.moves} challengeDay={practice?.challengeDay} comeback={comeback} sig={sig}
-            callXP={calls*5} boss={practice?.boss}/>}
-        {props.children}
+        {!resolved && props.children}
         <div className="battle-board">
           <BattleDeck name={player} duel={duel} history={data.history} lines={me?.lines} mvp={mvp} now={now}
             active={active} star={stars[0]} shot={shot} action={action} skins={skins}
@@ -332,7 +372,7 @@ function Battle({ data, final, ...props }: Props & { data: BattleReplay; final?:
           arena={practice?.arena} shot={shot} close={() => setShot(undefined)}
           ranks={shot.cards.map(({card}) => shot.rival ? card.rarity : skins?.[duel.cards_a.indexOf(card)] ?? card.rarity)}
           board={{a,b,left:remaining,player,rival}}/>}
-      </div>
+      </div>}
       {!replay && <details className="magic">
         <summary>MagicBlock Live · {pending ? "VRF" : resolved ? l("Final", "Final") : delayed || !data.publishTime
           ? l("Waiting for prices", "Esperando precios") : "Oracle 5/5"}</summary>
@@ -347,28 +387,6 @@ function Battle({ data, final, ...props }: Props & { data: BattleReplay; final?:
           {sig && <a target="_blank" rel="noreferrer" href={explorerTx(sig,"er")}>{l("Settlement","Liquidación")} ↗</a>}
         </div>
       </details>}
-      {resolved && !lesson && (
-        <BattleSummary
-          duel={duel} me={me} bot={bot} matches={matches} replay={!!replay}
-          sig={sig ?? null} missing={final === "missing"} player={player} rival={rival} initial={practice?.initial}
-          action={watch ? l("Arena","Arena") : practice?.action}
-          busy={!!busy} onDone={onDone}
-        >
-          {mvp.length > 0 && <div className="mvp-banner">
-            {mvp.map(({card},i) => <img key={i} src={avatarUrl(card.asset)} alt="" className="fighter-skin"
-              data-rank={duel.winner===1 ? skins?.[duel.cards_a.indexOf(card)] ?? card.rarity : card.rarity}/>)}
-            MVP · {mvp.map(({card}) => guardians[card.asset]).join(" + ")} · {duel.winner === 1 ? player : rival}</div>}
-          {valid && <Suspense fallback={null}>
-            <FightReport duel={duel} review={data.review} samples={data.samples} events={events}
-              verified={verified} watch={watch} rival={rival}/>
-          </Suspense>}
-          {report && <div className="arc-row review-actions">
-            <ShareResult duel={duel} mode={mode} rival={rival} initial={practice?.initial}/>
-            {props.onRematch && <button className="btn" disabled={!!busy} onClick={props.onRematch}>
-              {l("Rematch · review deck","Revancha · revisar mazo")}</button>}
-          </div>}
-        </BattleSummary>
-      )}
     </section>
   );
 }

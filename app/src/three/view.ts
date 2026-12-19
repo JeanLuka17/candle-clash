@@ -103,8 +103,9 @@ export function mount(host: HTMLElement, mode: Quality, read: () => View,
         actors[i]?.dispose();
         actors[i] = actor(source, ids[i], rank);
         if (!show && !fight) {
-          actors[i].motion.play("idle", 2.4);
-          actors[i].motion.update(.35);
+          const win = "celebrate" in view && view.celebrate;
+          actors[i].motion.play(win ? "win" : "idle", 2.4);
+          actors[i].motion.update(win ? .85 : .35);
         }
         scene.add(actors[i].pivot);
       }

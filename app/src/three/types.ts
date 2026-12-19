@@ -14,5 +14,5 @@ export type Show = {
   ids: number[]; ranks?: number[]; variant: number; duration: number;
   synergy?: boolean; rival: boolean; arena: number; startedAt: number;
 };
-export type Portrait = { arena: number; ids: [number]; ranks: [number] };
+export type Portrait = { arena: number; ids: [number]; ranks: [number]; celebrate?: boolean };
 export type View = BattleView | Show | Portrait;

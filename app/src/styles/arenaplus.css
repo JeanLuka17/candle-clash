@@ -82,7 +82,7 @@
   content: ""; position: absolute; inset: 0;
   background: url("/fx/spark.png") right top/40% no-repeat;
 }
-.battle-awards, .xp-reward, .mvp-banner, .action-trace {
+.battle-awards, .xp-reward, .mvp-banner {
   display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px;
   padding: 7px 10px; text-align: center; color: var(--accent); font: 700 14px var(--display);
 }
@@ -106,11 +106,10 @@
 .lead-wave[data-lead="-1"] { animation-direction: reverse; filter: hue-rotate(90deg); }
 .what-if { margin: 0 auto 20px; max-width: 780px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
 .what-if strong { font: 700 18px var(--display); }
-.what-if .arc-row, .review-actions { justify-content: center; }
+.what-if .arc-row { justify-content: center; }
 .battle-summary .what-if p { margin: 6px 0 12px; }
 .what-if .btn[aria-pressed=true] { color: var(--cyan); border-color: currentColor; }
 .what-if output { display: block; margin-top: 12px; }
-.review-actions { margin-bottom: 18px; }
 @media(prefers-reduced-motion: no-preference) {
   .is-streak .battle-art { animation: surge 1.2s ease-in-out infinite; }
   .battle-boost {

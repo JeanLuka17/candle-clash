@@ -1,16 +1,13 @@
 import { simulate, tactical, type Hand, type Move, type Scenario } from "./arcade";
 import type { Duel } from "./game";
-import { scoreSide, type CardLine } from "./prices";
+import { scoreSide } from "./prices";
 
 export type FightReview = { round: Scenario; hand: Hand; opponent: Hand; moves: Move[] };
 export type FightSample = { tick: number; prices: bigint[] };
 type Side = ReturnType<typeof scoreSide>;
 export type FightFrame = { tick: number; a: Side; b: Side; base: Side };
 
-// Judge the opening call on the raw price, before score truncation, flips or enemy hits.
-export function callResult({ start, end, pick }: CardLine) {
-  return end === start ? "flat" : (end > start) === (pick.direction > 0) ? "hit" : "miss";
-}
+export { callResult } from "./prices";
 
 export const margin = (frame: FightFrame) => frame.a.total - frame.b.total;
 const abs = (n: bigint) => n < 0n ? -n : n;

@@ -5,10 +5,20 @@ import type { Move } from "../lib/arcade";
 import { getLang } from "../lib/i18n";
 import { fmtPts, type CardLine } from "../lib/prices";
 import { record, snapshotDeck, type Mode } from "../lib/progress";
+import { arcadeValue, chipNet, signedChips, virtualDollars, virtualNet } from "../lib/rewards";
 import type { Duel, Pick } from "../lib/game";
 import { guardians, local as l } from "./CardView";
 import { avatarUrl, badges, modeName, useProfile } from "./ProfileContext";
 import { fighters } from "./FighterStage";
+
+export function ArcadeTerms({mode}: {mode: Exclude<Mode, "live" | "lesson">}) {
+  return <p className="arcade-terms">
+    <b>{l("Virtual dollars", "Dólares virtuales")}</b>
+    <span className="pos">{l("Win", "Victoria")} +${arcadeValue[mode]}</span>
+    <span className="neg">{l("Loss", "Derrota")} −${arcadeValue[mode]}</span>
+    <span>{l("Tie $0 · No cash value", "Empate $0 · Sin valor real")}</span>
+  </p>;
+}
 
 type Result = {
   duel: Duel;
@@ -24,18 +34,23 @@ type Result = {
   sig?: string;
 };
 
-export function RecordMatch({ duel, lines, id, mode, comeback, initial, moves, challengeDay, sig, callXP, boss }: Result) {
+// Record on settlement, independently of the celebration timer or selected tab.
+export function useMatchReward(enabled: boolean, { duel, lines, id, mode, comeback, initial, moves, challengeDay, sig, callXP, boss }: Result) {
   const { profile, update } = useProfile();
   const [before] = useState(profile);
-  const previous = profile.history.find(m => m.id === id);
+  const previous = enabled && profile.history.find(m => m.id === id);
   useEffect(() => {
-    if (previous && (!lines || previous.damage)) return;
+    if (!enabled || (previous && (!lines || previous.damage))) return;
     const match = {
       id, mode, at: Date.now(), comeback, moves, challengeDay, sig, callXP, boss, a: Number(duel.score_a), b: Number(duel.score_b),
+      chipNet: mode === "live" ? chipNet(duel.stake, duel.winner).toString() : undefined,
       deck: snapshotDeck(duel.cards_a, initial ?? duel.deck_a), damage: lines?.map(x => Number(x.damage)),
     };
     update(p => record(p, match));
-  }, [id, mode, comeback, sig, duel, initial, lines, moves, challengeDay, previous, update, callXP, boss]);
+  }, [enabled, id, mode, comeback, sig, duel, initial, lines, moves, challengeDay, previous, update, callXP, boss]);
+  if (!enabled) return null;
+  if (mode === "pvp" && before.signedMatches.includes(id))
+    return <small>{l("Replay · already counted", "Repetición · ya contabilizada")}</small>;
   const gained = profile.xp - before.xp;
   if (!gained) return null;
   return <div className="xp-reward" role="status">+{gained} XP
@@ -89,12 +104,15 @@ async function makeCard(duel: Duel, mode: Mode, rival: string, alias: string, in
   ctx.fillStyle = "#fff";
   ctx.fillText(`${modeName(mode)} · ${mode === "live" ? "Devnet" : mode === "pulse" ? "MagicBlock" : l("Historical","Histórico")}`, 66, 160, 510);
   ctx.fillText(alias || l("Player", "Jugador"), 66, 285, 490);
-  ctx.fillStyle = "#32f3bd";
+  ctx.fillStyle = duel.winner === 2 ? "#ff7696" : "#32f3bd";
   ctx.font = 'bold 78px "Oxanium Variable",sans-serif';
-  ctx.fillText(`${fmtPts(duel.score_a)} pts`, 66, 373, 490);
+  ctx.fillText(mode === "live" ? `${signedChips(chipNet(duel.stake, duel.winner))} cUSDC`
+    : virtualDollars(virtualNet(mode, duel.winner)), 66, 373, 490);
   ctx.fillStyle = "#fff";
   ctx.font = 'bold 32px "Oxanium Variable",sans-serif';
-  ctx.fillText(`VS ${rival} · ${fmtPts(duel.score_b)}`, 66, 449, 490);
+  ctx.fillText(mode === "live" ? l("Net · Devnet test tokens", "Neto · Fichas de prueba de devnet")
+    : l("Virtual dollars · No cash value", "Dólares virtuales · Sin valor real"), 66, 420, 490);
+  ctx.fillText(`VS ${rival}`, 66, 480, 490);
   ctx.fillText(location.host, 66, 560, 490);
   arts.forEach((art, i) => {
     const x = 578 + i * 198;

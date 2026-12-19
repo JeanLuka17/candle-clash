@@ -9,6 +9,7 @@ import { sfx } from "../lib/fx";
 import { getLang } from "../lib/i18n";
 import { combatLog, describe, effect, tactics } from "../lib/tactics";
 import { guardians, local as l } from "./CardView";
+import { ArcadeTerms } from "./MatchReview";
 import { skillName } from "./TacticsConsole";
 import "../styles/combat-lesson.css";
 
@@ -225,6 +226,7 @@ export function CombatLesson({ onComplete, onBack }: { onComplete: () => void; o
       </div>
       <p>{l("Your three cards are ready to face NEXUS. Tap a card, watch your energy and use your skills. The higher score wins.",
         "Tus tres cartas ya están listas para enfrentarse a NEXUS. Toca una carta, vigila tu energía y usa tus habilidades. Gana quien sume más puntos.")}</p>
+      <ArcadeTerms mode="training"/>
       <p className="combat-ready">{l("Continue to start the beginner match.", "Pulsa Continuar para iniciar la partida principiante.")}</p>
     </> : <>
       <p>{drill.intro}</p>

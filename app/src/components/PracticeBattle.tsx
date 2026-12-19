@@ -3,12 +3,11 @@ import { Pause, Play } from "lucide-react";
 import { simulate, tactical, type Hand, type Move, type Rule, type Scenario } from "../lib/arcade";
 import { DUEL_DURATION_S } from "../lib/config";
 import { confetti, playSkill, sfx } from "../lib/fx";
-import { getLang } from "../lib/i18n";
-import { fetchPrices, fmtPts, toNumber } from "../lib/prices";
-import { synergy, synergyName } from "../lib/synergies";
+import { fetchPrices, toNumber } from "../lib/prices";
+import { synergy } from "../lib/synergies";
 import { local as l } from "./CardView";
 import { tactics, type Skill } from "../lib/tactics";
-import { TacticsConsole, skillName } from "./TacticsConsole";
+import { TacticsConsole } from "./TacticsConsole";
 import { fighters } from "./FighterStage";
 import { LiveDuel } from "./LiveDuel";
 import { modeName } from "./ProfileContext";
@@ -107,13 +106,12 @@ export function PracticeBattle({mode, round:seed, hand, opponent = seed.bot, id,
   },[round,hand,opponent,frame,inputs,done]);
   const moves = battle.log.accepted;
   const won = battle.duel.winner === 1;
-  const passive = done && tactical(mode) ? simulate(round,hand,opponent,frame,[]).duel.score_a : null;
   const survival = mode === "survival";
   const rival = opponentName ?? (mode === "boss" ? boss===5 ? "NEXUS Ω" : fighters[boss ?? 5] : survival ? `NEXUS ${stage}` : "NEXUS");
   const proceed = () => onDone(won, battle);
   const action = lesson ? l("Continue", "Continuar")
     : survival && won && stage < 5 ? l("Next rival", "Siguiente rival")
-    : l("Back to modes", "Volver a modos");
+    : l("Back to lobby", "Volver al lobby");
   const {trailing} = battle;
   const status = tactics(frame,moves,battle.replay.side.lines.map(line => line.damage),trailing,battle.log,slot);
   const assets = hand.cards.map(card => card.asset);
@@ -219,16 +217,6 @@ export function PracticeBattle({mode, round:seed, hand, opponent = seed.bot, id,
             : l("Watch BTC. You picked Down, so you score if it falls.", "Mira BTC. Elegiste Baja: sumas puntos si baja."))
           : l("Only the final prices count. The higher total at 0 s wins.", "Solo cuentan los precios finales. Gana quien tenga más puntos al llegar a 0 s.")}
       </div>}
-      {passive !== null && <div className="coach-line">
-        {l("Without your actions","Sin tus acciones")}: {fmtPts(passive)} · {l("Your impact","Tu impacto")}:{" "}
-        <strong className={battle.duel.score_a>=passive ? "pos" : "neg"}>{fmtPts(battle.duel.score_a-passive)} pts</strong>
-      </div>}
-      {done && !!moves.length && <div className="action-trace">{moves.map(m => {
-        const asset = hand.cards[m.index].asset;
-        const name = m.partner === undefined ? skillName(m.kind) : synergyName(asset,assets[m.partner],getLang()==="es");
-        return <span key={m.frame}>{m.frame}s · {fighters[m.fighter ?? asset]} · {name}
-          {m.frame > 0 && ` · ${fmtPts(BigInt(m.locked))} ${l("pts before","pts antes")}`}</span>;
-      })}</div>}
       {done && survival && <div className="coach-line">{won ? (stage === 5 ? l("All five defeated!", "¡Venciste a los cinco!") : l("Round cleared!", "¡Ronda superada!"))
         : l(`Run over · ${stage - 1}/5`, `Fin de la racha · ${stage - 1}/5`)}</div>}
       {done && children}

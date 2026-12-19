@@ -38,19 +38,19 @@ export function Graphics() {
   </label>;
 }
 
-// Warm up only on an explicit selection. The lobby never downloads Three or GLBs.
+// Warm only the selected models. Opening the landing page does not preload them.
 export function warmUp(ids: number[]) {
   if (quality === "2d") return;
   void import("../three/view").then(({preload}) => preload(ids)).catch(() => {});
   void import("../three/show").catch(() => {});
 }
 
-export function Portrait({id, rank=0, arena=0, children}: {
-  id: number; rank?: number; arena?: number; children: React.ReactNode;
+export function Portrait({id, rank=0, arena=0, celebrate, children}: {
+  id: number; rank?: number; arena?: number; celebrate?: boolean; children: React.ReactNode;
 }) {
   const [ready, setReady] = useState(false);
   return <>
-    <Viewport key={id} view={{arena,ids:[id],ranks:[rank]}} ready={setReady}/>
+    <Viewport key={`${id}:${!!celebrate}`} view={{arena,ids:[id],ranks:[rank],celebrate}} ready={setReady}/>
     {!ready && children}
   </>;
 }
