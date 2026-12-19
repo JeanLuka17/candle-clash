@@ -16,8 +16,21 @@ const signals = new Map([
 const sides = [-1, 1];
 const tau = 2 * Math.PI;
 
+// One impact per arena, shared by the floor, front bevel and drifting dust.
+// Separate scenes (portraits/cut-ins) never inherit a battle's impact.
+const pulses = new WeakMap<THREE.Scene, { wave: THREE.Vector4; tint: THREE.Color }>();
+export function stagePulse(scene: THREE.Scene) {
+  let pulse = pulses.get(scene);
+  if (!pulse) {
+    pulse = { wave: new THREE.Vector4(0,0,0,0), tint: new THREE.Color() };
+    pulses.set(scene, pulse);
+  }
+  return pulse;
+}
+
 const uniformsGLSL = /* glsl */ `
-  uniform vec3 key, accent, signalColor;
+  uniform vec3 key, accent, signalColor, hitColor;
+  uniform vec4 wave; // floor origin x,z, expanding radius and strength
   uniform float clockTime, energy;
   // Keep the wings visible at 6:1, even when looking diagonally down the stage.
   float visibilityAt(vec3 world) {
@@ -144,6 +157,11 @@ const floor = /* glsl */ `
     col += neon*(.81*stripe(rim-.04,.026) + .32*stripe(rim-.17,.012));
     col += (neon+.12)*stripe(rim-.275,.031)*step(.25,fract(x*2.5))*.27;
     col += signalColor * energy*.13*exp(-abs(fract(r*.35-clockTime*.62)-.5)*16.);
+    if (wave.w > 0.) {
+      float dist = length(p-wave.xy), band = abs(dist-wave.z);
+      float trail = exp(-dist*1.9) + exp(-band*4.)*(.26 + .37*reflection);
+      col += wave.w * hitColor * (.51*stripe(band,.043) + .42*trail + halo*trail);
+    }
     col = shade(col,vec3(x,0.,z));
     ${writeColor}
   }
@@ -168,6 +186,10 @@ const solidFragment = /* glsl */ `
     float lane = abs(world.x)/(6.-world.z);
     float exposure = mix(.84,.48,smoothstep(.06,.22,lane));
     vec3 col = tint * mix(exposure,1.,smoothstep(-2.4,0.,world.z));
+    if (wave.w > 0. && world.z > .69) {
+      float crest = abs(abs(world.x-wave.x)-wave.z);
+      col += hitColor * wave.w * .55 * exp(-crest*3.);
+    }
     #ifdef FLOW
       vec2 f = world.xy*vec2(18.,4.);
       float streak = sin(f.y + clockTime*5. + sin(f.x)*3.);
@@ -202,6 +224,13 @@ const spriteVertex = /* glsl */ `
       #endif
       strength = (.55+.26*sin(seed+clockTime*2.)) * smoothstep(-.7,.1,center.y);
       strength *= .83+.48*energy;
+      if (wave.w > 0.) {
+        vec2 radial = center.xy - vec2(wave.x,1.);
+        float front = wave.w * max(0., 1.-abs(length(radial)-wave.z));
+        center.xy += radial * front * .22;
+        tint = mix(tint,hitColor,min(1.,front));
+        strength += front*.5;
+      }
     #else
       strength = .51+.07*sin(seed+clockTime*1.7);
     #endif
@@ -242,12 +271,13 @@ const primitives = {
 };
 type Shape = keyof typeof primitives;
 
-function builder(root: THREE.Group, arena: number, low: boolean) {
+function builder(root: THREE.Group, arena: number, low: boolean, pulse: ReturnType<typeof stagePulse>) {
   const [light, accent, zenith, horizon] = palettes[arena];
   const uniforms = {
     key: { value: new THREE.Color(light) }, accent: { value: new THREE.Color(accent) },
     zenith: { value: new THREE.Color(zenith) }, horizon: { value: new THREE.Color(horizon) },
     signalColor: { value: new THREE.Color(light) }, energy: { value: 0 },
+    wave: { value: pulse.wave }, hitColor: { value: pulse.tint },
     clockTime: { value: 0 }, travel: { value: 0 }, wind: { value: 0 },
   };
   function shader(vertexShader: string, fragmentShader: string, kind?: Shape) {
@@ -690,7 +720,7 @@ export function scenery(scene: THREE.Scene, arena: number, low: boolean) {
   if (!Number.isInteger(arena) || !stages[arena]) arena = 0;
   const root = new THREE.Group();
   root.name = "Candle Clash scenery";
-  const set = builder(root, arena, low);
+  const set = builder(root, arena, low, stagePulse(scene));
   const animate = stages[arena](set);
   platform(set, arena);
   set.flush();

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 // Fighter order (there is no "combo" fighter between Nexus and Frostfang).
-const colors = [
+export const colors = [
   [0xff501c, 0xffd84b], [0xffb014, 0xffef88], [0x36deff, 0x925aff],
   [0xff8931, 0x47faff], [0x97ff24, 0x13ffba], [0xff154d, 0xff7046],
   [0x51edff, 0xb0caff], [0xc4ff25, 0x30ee74], [0xffda16, 0x409dff],
@@ -26,8 +26,14 @@ const fragment = /* glsl */ `
   varying vec3 world;
   varying vec4 ink;
   uniform float spread, fade;
+  uniform vec3 faceA, faceB;
+  float cover(vec3 head, vec3 ray) {
+    vec2 d = world.xy + ray.xy * ((head.z-world.z)/max(.1,ray.z)) - head.xy;
+    return smoothstep(-.1,.2,world.z-head.z) * (1.-smoothstep(.18,.39,length(d)));
+  }
   float opacity() {
     vec3 ray = cameraPosition - world;
+    if (spread < 0.) return ink.a * (1.-.94*max(cover(faceA,ray),cover(faceB,ray)));
     vec2 atHead = world.xy + ray.xy * ((.2-world.z) / max(.1,ray.z));
     vec2 d = vec2(max(0.,abs(atHead.x)-spread), (atHead.y-1.71)*.83);
     float mask = smoothstep(-.18,.16,world.z) * (1.-smoothstep(.34,.59,length(d)));
@@ -74,7 +80,7 @@ function strokes(root: THREE.Group, low: boolean, uniforms: THREE.ShaderMaterial
         float d = abs(ray.y) * inversesqrt(dot(ray,ray)+.00001);
         float light = 1.-smoothstep(.035,.33+.27*smoothstep(.1,.32,girth),d);
         float haze = (1.-d)*(1.-d);
-        vec3 col = ink.rgb + light*light*.12 + .15*(1.-smoothstep(0.,.12,d));
+        vec3 col = ink.rgb + light*light*(spread < 0. ? .035 : .12) + .15*(1.-smoothstep(0.,.12,d));
         gl_FragColor = vec4(col,opacity() * (.44*light+.56*haze));
         #include <colorspace_fragment>
       }`,
@@ -140,8 +146,8 @@ function strokes(root: THREE.Group, low: boolean, uniforms: THREE.ShaderMaterial
 
 // One batch each for cut gems, rounded bodies and blocks. The same spherical
 // mesh can take a glossy liquid, fractured magma or light-absorbing finish.
-const gem = 0, drop = 1, stone = 2, voidCore = 3, block = 4;
-function solids(root: THREE.Group, low: boolean, uniforms: THREE.ShaderMaterialParameters["uniforms"]) {
+export const gem = 0, drop = 1, stone = 2, voidCore = 3, block = 4;
+function solids(root: THREE.Group, low: boolean, uniforms: THREE.ShaderMaterialParameters["uniforms"], battle: boolean) {
   const material = new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, toneMapped: false,
     vertexShader: common + /* glsl */ `
@@ -191,6 +197,13 @@ function solids(root: THREE.Group, low: boolean, uniforms: THREE.ShaderMaterialP
   const gems = batch(new THREE.OctahedronGeometry(1), low ? 112 : 208);
   const spheres = batch(new THREE.IcosahedronGeometry(1, low ? 1 : 2), low ? 48 : 96);
   const blocks = batch(new THREE.BoxGeometry(2,2,2), 80);
+  // Keep the sculpted cores readable over their own additive wakes. The
+  // thin facets (eyes, fins, etc.) sit on the rounded hulls.
+  if (battle) {
+    spheres.mesh.renderOrder = 4;
+    blocks.mesh.renderOrder = 5;
+    gems.mesh.renderOrder = 6;
+  }
   const batches = [gems, spheres, blocks];
   function body(form: number, color: number, alpha: number, x: number, y: number, z: number,
     w: number, h = w, d = w, roll = 0, yaw = 0, pitch = 0) {
@@ -228,23 +241,47 @@ function solids(root: THREE.Group, low: boolean, uniforms: THREE.ShaderMaterialP
   };
 }
 
-export function spectacle(scene: THREE.Scene, ids: number[], variant: number, low: boolean, synergy: boolean):
-  { update: (p: number) => void; dispose: () => void } {
+// Both presentations share the same bounded geometry pools. In a duel the two
+// faces can move independently (including a fall or jump) and leave a clear
+// lane for a projectile between them.
+export function energy(scene: THREE.Scene, low: boolean, spread = -1) {
   const root = new THREE.Group();
-  root.position.y = 1.25;
   root.visible = false;
   scene.add(root);
+  const faceA = new THREE.Vector3(), faceB = new THREE.Vector3();
+  const uniforms = { spread: {value: spread}, fade: {value: 1}, faceA: {value: faceA}, faceB: {value: faceB} };
+  const lines = strokes(root, low, uniforms), shapes = solids(root, low, uniforms, spread < 0);
+  const scratch = new THREE.Vector4();
+  return {
+    root, faceA, faceB, stroke: lines.stroke, body: shapes.body,
+    at: (x: number, y: number, z: number, radius: number) => scratch.set(x,y,z,radius),
+    begin(fade = 1) {
+      uniforms.fade.value = fade;
+      root.visible = fade > 0;
+      lines.begin();
+      shapes.begin();
+    },
+    end() { lines.end(); shapes.end(); },
+    dispose() {
+      root.removeFromParent();
+      lines.dispose();
+      shapes.dispose();
+      root.clear();
+    },
+  };
+}
+
+export function spectacle(scene: THREE.Scene, ids: number[], variant: number, low: boolean, synergy: boolean):
+  { update: (p: number) => void; dispose: () => void } {
   const team = ids.length > 1, victory = !team && variant === 4;
-  const uniforms = { spread: {value: ids.length === 3 ? 1.5 : team ? .8 : 0}, fade: {value: 0} };
-  const lines = strokes(root, low, uniforms), shapes = solids(root, low, uniforms);
-  const {stroke} = lines, {body} = shapes;
+  const fx = energy(scene, low, ids.length === 3 ? 1.5 : team ? .8 : 0);
+  const {root, stroke, body, at} = fx;
+  root.position.y = 1.25;
   const fighter = ids[0];
   const a = colors[fighter][0], b = team ? colors[ids[1]][0] : colors[fighter][1];
   const hues = team ? ids.map(id => colors[id][0]) : [a,b];
   const circle = low ? 28 : 48, arc = low ? 14 : 24;
   const scale = team ? 1.32 : 1;
-  const scratch = new THREE.Vector4();
-  const at = (x: number, y: number, z: number, radius: number) => scratch.set(x,y,z,radius);
   let p = 0, wind = 0, hit = 0, out = 0, flash = 0;
 
   function ring(color: number, alpha: number, radius: number, width: number, x: number, y: number, z: number,
@@ -922,27 +959,20 @@ export function spectacle(scene: THREE.Scene, ids: number[], variant: number, lo
     hit = smooth(.23,.4,p)*smooth(.92,.54,p);
     out = ease((p-.4)/.59);
     flash = smooth(.325,.4,p)*smooth(.59,.4,p);
-    uniforms.fade.value = smooth(0,.08,p)*smooth(1,.8,p);
-    root.visible = uniforms.fade.value > 0;
+    fx.begin(smooth(0,.08,p)*smooth(1,.8,p));
     if (!root.visible) return;
-    lines.begin();
-    shapes.begin();
     if (team) {
       if (synergy) paired();
       else combo();
     } else if (victory) celebrate();
     else attack();
     sparks();
-    lines.end();
-    shapes.end();
+    fx.end();
   }
 
   return { update, dispose() {
     if (disposed) return;
     disposed = true;
-    root.removeFromParent();
-    lines.dispose();
-    shapes.dispose();
-    root.clear();
+    fx.dispose();
   }};
 }
