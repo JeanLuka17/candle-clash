@@ -3,6 +3,7 @@
   height: clamp(178px,33svh,350px); border-block: 1px solid #709cff70;
   background: #0a112c; pointer-events: none;
 }
+.stage-frame { position: absolute; inset: 0; container-type: size; z-index: 1; }
 .stage-banner {
   position: absolute; inset: 0 0 auto; padding: 8px 4% 14px; z-index: 2;
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
@@ -22,13 +23,19 @@
   --recoil: -17%; --flinch: -13deg;
   position: absolute; inset: 0; direction: ltr;
 }
+.brawl .stage-play {
+  --size: min(91cqh,54cqw);
+  --home: min(23cqw,.85 * var(--size));
+  --floor: max(11cqh,50cqh - var(--size) * .44);
+  transform-origin: 50% 65%;
+}
 .stage-play[data-technique=rising] { --wind: 66deg; --swing: -9deg; --coil: .77; --height: .63; }
 .stage-play[data-technique=smash] { --wind: -68deg; --swing: 6deg; --lift: -7%; --height: .49; }
 .stage-play[data-technique=dive] { --wind: -40deg; --swing: 3deg; --lift: -14%; --coil: .78; --height: .52; }
 .stage-play[data-technique=kick] { --lift: -9%; --height: .47; --reach: .44; }
 .stage-play[data-block=true] { --target: .235; --recoil: -6%; --flinch: -4deg; --strike: #62faff; }
 .stage-body {
-  position: absolute; bottom: calc(16% - var(--size) * .06);
+  position: absolute; bottom: calc(var(--floor,16%) - var(--size) * .06);
   width: var(--size); height: var(--size); left: calc(50% - var(--home) - var(--size) / 2);
 }
 .stage-body.side-1 { left: calc(50% + var(--home) - var(--size) / 2); }
@@ -77,6 +84,10 @@
 .skill-ring.incoming { --aura: #ff2747; border-style: dotted; }
 .stage-fx, .stage-points { display: none; z-index: 2; }
 @media (prefers-reduced-motion: no-preference) {
+  /* Follow the exchange on its own beat, independent of price updates. */
+  .brawl .stage-play[data-finished=false] { animation: press-left var(--beat) both; }
+  .brawl .stage-play[data-finished=false][data-reverse=true] { animation-name: press-right; }
+  .brawl .stage-play[data-frozen=true] { animation-play-state: paused; }
   .stage-body { animation: fighter-in .32s ease-out both; }
   .stage-body.side-1 { animation-name: enemy-in; }
   .stage-body.lose .stage-breath { animation: fighter-down .6s ease-out both; }
@@ -104,7 +115,7 @@
   .stage-bolt {
     position: absolute;
     left: calc(50% - var(--home) + var(--size) * .28);
-    bottom: calc(16% + var(--height) * var(--size));
+    bottom: calc(var(--floor,16%) + var(--height) * var(--size));
     width: calc(var(--home) + var(--spot) - var(--size) * .28);
     height: calc(var(--size) * .065); color: var(--strike);
     background: linear-gradient(transparent,currentColor 20%,white 50%,currentColor 80%,transparent);
@@ -114,7 +125,7 @@
   .stage-play[data-attacker="4"] .stage-bolt { color: #ff4da2; border-radius: 10px; }
   .stage-play[data-attacker="2"] .stage-bolt { clip-path: polygon(0 30%,45% 48%,35% 0,100% 50%,52% 70%,59% 100%,0 55%); height: calc(var(--size) * .16); }
   .stage-spark {
-    position: absolute; left: calc(50% + var(--spot)); bottom: calc(16% + var(--height) * var(--size));
+    position: absolute; left: calc(50% + var(--spot)); bottom: calc(var(--floor,16%) + var(--height) * var(--size));
     translate: -50% 50%; width: calc(.12 * var(--size)); aspect-ratio: 1;
     color: var(--strike); border-radius: 50%; background: white; box-shadow: 0 0 16px 4px currentColor;
     animation: fighter-spark .31s calc(.4 * var(--beat)) both;
@@ -132,6 +143,8 @@
   }
   .stage-points.side-1 { left: calc(50% + var(--home)); }
 }
+@keyframes press-left { 40%,47% { transform: translateX(-1.5%) scale(1.08); } }
+@keyframes press-right { 40%,47% { transform: translateX(1.5%) scale(1.08); } }
 @keyframes fighter-in { from { translate: -5%; } }
 @keyframes fighter-rest { 0%,57% { visibility: visible; } 31% { visibility: var(--rest,hidden); } }
 @keyframes fighter-contact { 0%,57% { visibility: hidden; } 31% { visibility: var(--contact,visible); } }
@@ -233,8 +246,6 @@
 @keyframes fighter-spark { from { transform: scale(.2); opacity: 0; } 20% { opacity: 1; } to { transform: scale(1.6) rotate(25deg); opacity: 0; } }
 @keyframes fighter-delta { from { translate: -50% 10px; opacity: 0; } 30% { opacity: 1; } to { translate: -50% -28px; opacity: 0; } }
 
-/* Keep the stage, the team's hand and the action keys together. */
-.brawl .battle-field { background: #080e20; }
 .live-calls {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
   align-items: center; padding: 10px 14px; background: #111937; font-size: 14px;
@@ -248,82 +259,3 @@
 }
 .call-buttons button + button { color: var(--short); }
 .call-buttons button:disabled { opacity: .5; }
-.brawl:has(.live-calls) .battle-deck:not(.battle-rival) { cursor: pointer; }
-.brawl .battle-hud { padding: 7px 14px; grid-template-columns: 1fr 68px 1fr; }
-.brawl .battle-fighter { min-width: 0; }
-.brawl .battle-portrait { width: 58px; }
-.brawl .battle-value { font-size: 32px; }
-.brawl .battle-clock { font-size: 25px; }
-.brawl .battle-board { padding: 12px 14px 8px; grid-template-columns: 1fr 5cqw 1fr; }
-.brawl .battle-deck { gap: 10px; }
-.brawl .battle-slot { position: relative; }
-.brawl.is-tactical .battle-deck:not(.battle-rival) .battle-slot { cursor: pointer; }
-.brawl .battle-slot[data-chosen=true] { box-shadow: 0 0 0 2px var(--accent), 0 0 18px #ffb83b66; }
-.brawl .battle-art { height: clamp(68px,12svh,138px); aspect-ratio: auto; }
-.brawl .battle-art .cc-card { height: 100%; aspect-ratio: auto; }
-.brawl .battle-art .cc-art { background-position: center 30%; }
-.brawl .battle-art :is(.cc-name,.cc-foot,.cc-stripes) { display: none; }
-.brawl .battle-art .cc-symbol { font-size: clamp(12px,12cqw,19px); }
-.brawl .battle-art :is(.battle-streak,.battle-mvp,.battle-delta) { pointer-events: none; }
-.brawl .battle-stats { padding: 5px 6px; text-align: center; }
-.bench-name { font: 700 clamp(11px,11cqw,14px) var(--display); color: var(--copy); }
-.brawl .battle-spark { height: 18px; }
-.brawl.is-tactical .battle-market { display: none; }
-.brawl.is-tactical .battle-feed { padding-block: 8px; }
-.brawl .battle-hit { flex-direction: row; justify-content: space-evenly; }
-.brawl .battle-vs { font-size: 22px; }
-.brawl .battle-hit strong { font-size: clamp(12px,12cqw,17px); }
-.battle.brawl .fighter-stage { height: clamp(162px,calc(100svh - 480px),338px); }
-.battle.brawl.is-tactical .fighter-stage { height: clamp(150px,calc(88svh - 440px),348px); }
-.lesson .brawl .fighter-stage { height: clamp(110px,calc(100svh - 560px),260px); }
-.lesson .brawl .battle-art { height: clamp(45px,9svh,103px); }
-.lesson .brawl .battle-spark { display: none; }
-.lesson .brawl .battle-board { padding: 5px 8px 8px; }
-.lesson .brawl .battle-field .coach-line { margin-bottom: 4px; font-size: 13px; padding: 5px; }
-@container battle (max-width: 740px) {
-  .brawl .battle-hud { grid-template-columns: minmax(0,1fr) 54px minmax(0,1fr); padding: 5px 9px; }
-  .brawl .battle-portrait { display: none; }
-  .brawl .battle-name { padding: 0; height: auto; min-height: 14px; }
-  .brawl .battle-value { font-size: 22px; margin: 2px 0 3px; }
-  .brawl .battle-value.is-wide { font-size: 17px; }
-  .brawl .battle-clock { font-size: 20px; }
-  .brawl .battle-board { padding: 10px 7px 5px; grid-template-columns: 1fr; gap: 7px; }
-  .brawl .battle-vs, .brawl .battle-spark { display: none; }
-  .brawl .battle-deck { gap: 7px; width: 100%; }
-  .brawl .battle-art { height: clamp(54px,10svh,102px); }
-  .brawl .battle-stats { padding: 3px 1px; }
-  .brawl.is-tactical .battle-deck.battle-rival { grid-row: 1; }
-  .brawl.is-tactical .battle-rival .battle-slot { display: flex; align-items: center; }
-  .brawl.is-tactical .battle-rival .battle-art { width: 42%; height: 34px; }
-  .brawl.is-tactical .battle-rival .battle-stats { flex: 1; }
-  .brawl.is-tactical .battle-rival .battle-streak { display: none; }
-  .brawl.is-tactical .battle-rival .cc-symbol { font-size: 10px; }
-  .brawl .battle-hit span { font-size: 9px; }
-  .brawl.is-tactical .battle-rival .battle-hit { flex-direction: column; }
-  .brawl .battle-hit strong { font-size: 12px; }
-  .lesson .brawl .battle-hud { grid-template-columns: 1fr 48px 1fr; padding-block: 3px; }
-  .lesson .brawl .battle-art { height: clamp(32px,calc(50svh - 285px),86px); }
-  .lesson .brawl .battle-board { gap: 4px; }
-  .lesson .brawl .battle-stats { padding: 2px 1px; }
-  .lesson .brawl .battle-streak { display: none; }
-}
-@media (max-height:720px) {
-  .brawl .battle-spark { display: none; }
-  .brawl.is-tactical .battle-art { height: 57px; }
-  .brawl.is-tactical .battle-rival .battle-art { max-height: 57px; }
-  .battle.brawl.is-tactical .fighter-stage { height: clamp(135px,calc(100svh - 463px),250px); }
-  .practice:has(.is-tactical) .practice-bar { margin-bottom: 4px; }
-  .practice:has(.is-tactical) .practice-bar small { display: none; }
-  .practice:has(.is-tactical) .practice-bar strong { margin-right: auto; }
-}
-@media (max-width:760px) {
-  .battle.brawl.is-tactical .fighter-stage { height: clamp(126px,calc(90svh - 480px),286px); }
-  .battle.is-tactical .battle-stats .bench-name { font-size: 10px; }
-}
-@media (min-width:761px) and (max-height:610px) {
-  .battle.brawl.is-tactical .fighter-stage { height: clamp(125px,calc(100svh - 432px),180px); }
-  .brawl.is-tactical .battle-hud { grid-template-columns: 1fr 52px 1fr; padding-block: 4px; }
-  .brawl.is-tactical .battle-portrait { width: 48px; }
-  .brawl.is-tactical .battle-value { font-size: 24px; }
-  .brawl.is-tactical .battle-clock { font-size: 21px; }
-}

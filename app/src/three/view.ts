@@ -65,11 +65,18 @@ export function mount(host: HTMLElement, mode: Quality, read: () => View,
   let last = 0, first = 0, frames = 0, previous = "", wanted = "";
   const maxRatio = Math.min(devicePixelRatio || 1, lite ? 1.1 : mode === "auto" ? 1.5 : 2);
   let ratio = maxRatio;
+  const ring = fight && host.closest(".brawl") ? host.parentElement?.querySelector<HTMLElement>(".stage-frame") : null;
   const resize = () => {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    if (ring?.clientWidth && ring.clientHeight) {
+      // Exchange frames the fighters in the clear area. Extend that frustum
+      // under the HUD and cards so the scenery still fills the entire canvas.
+      camera.setViewOffset(ring.clientWidth, ring.clientHeight, -ring.offsetLeft, -ring.offsetTop, w, h);
+    } else {
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
     const dpr = Math.min(ratio, Math.sqrt((lite ? 480000 : 1800000) / (w*h)));
     renderer.setSize(Math.round(w*dpr), Math.round(h*dpr), false);
     dirty = true;
@@ -83,6 +90,7 @@ export function mount(host: HTMLElement, mode: Quality, read: () => View,
   });
   host.append(canvas);
   observer.observe(host);
+  if (ring) observer.observe(ring);
   visibility.observe(host);
   resize();
   canvas.addEventListener("webglcontextlost", fail);
@@ -140,7 +148,19 @@ export function mount(host: HTMLElement, mode: Quality, read: () => View,
         if (battle && view.winner) celebration += elapsed;
         world.update(reduced ? 1 : elapsed, battle ? view.environment : undefined, reduced);
         if (show) show.update(actors, now, reduced);
-        else if (battle) fight!.update(view,actors,elapsed,reduced);
+        else if (battle) {
+          fight!.update(view,actors,elapsed,reduced);
+          if (ring) {
+            // Track the actual closing distance, keeping aerial and ranged
+            // moves in frame and holding the camera still on pause.
+            const gap = Math.abs(actors[0].pivot.position.x - actors[1].pivot.position.x);
+            const zoom = 1.05 + (reduced ? 0 : Math.max(0, 2.1 - gap) * .085);
+            if (camera.zoom !== zoom) {
+              camera.zoom = zoom;
+              camera.updateProjectionMatrix();
+            }
+          }
+        }
         else {
           poseTime += elapsed;
           actors[0].root.rotation.y = .34 + .32 * Math.sin(poseTime * .68);

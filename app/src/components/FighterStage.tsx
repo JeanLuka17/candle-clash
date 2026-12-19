@@ -54,18 +54,22 @@ export function FighterStage(props: Props & { notice?: React.ReactNode }) {
   return <div className="fighter-stage" data-paused={!!paused} data-warning={!!alert}
     data-renderer={ready ? "3d" : "2d"} data-market={props.environment}>
     <Viewport view={props} ready={setReady}/>
-    {!ready && <FlatExchange {...props}/>}
+    {!ready && <StageScenery arena={arena} paused={!active || !!paused}/>}
+    {/* Both renderers use the same unobstructed space between the floating decks. */}
+    <div className="stage-frame">
+      {!ready && <FlatExchange {...props}/>}
+      {!winner && <ScoreChanges tick={tick} a={a} b={b} active={active && !paused}/>}
+    </div>
     <div className="stage-banner">
       <b>{fighters[ally]}</b>
       <span>{paused ? l("Paused","En pausa") : alert ? `${l("Attack","Ataque")} · ${alert}s` : arenas[arena]}</span>
       <b>{fighters[enemy]}</b>
     </div>
     {notice}
-    {!winner && <ScoreChanges tick={tick} a={a} b={b} active={active && !paused}/>}
   </div>;
 }
 
-function FlatExchange({arena, ally, enemy, allyRank, enemyRank, active, winner, tick, action, alert, paused}: Props) {
+function FlatExchange({ally, enemy, allyRank, enemyRank, active, winner, tick, action, alert, paused}: Props) {
   const [{round,command},setExchange] = useState<{round:number;command?:NonNullable<Props["action"]>["kind"]}>({round:0});
   // Act on the click, rather than waiting for the next price or idle cycle.
   useEffect(() => {
@@ -85,9 +89,9 @@ function FlatExchange({arena, ally, enemy, allyRank, enemyRank, active, winner, 
   const blocked = (right && (block || !!command)) || (!command && round % 3 === 1);
   const knockdown = !blocked && (command === "counter" || round % 8 === 3);
   const ranged = !command && (attacker===2 || attacker===4 || attacker===5) && Math.floor(round/2)%3===1;
-  return <>
-    <StageScenery arena={arena} paused={!active || !!paused}/>
+  return (
     <div className="stage-play" data-frozen={frozen} data-technique={technique} data-block={blocked}
+      data-reverse={right} data-finished={!!winner}
       style={{"--strike":tones[attacker]} as CSSProperties}
       data-knockdown={knockdown} data-command={command} data-ranged={ranged} data-attacker={attacker} aria-hidden>
       {[ally,enemy].map((id, i) => {
@@ -123,5 +127,5 @@ function FlatExchange({arena, ally, enemy, allyRank, enemyRank, active, winner, 
         </div>
       </div>}
     </div>
-  </>;
+  );
 }

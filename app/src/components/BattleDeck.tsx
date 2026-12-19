@@ -85,17 +85,23 @@ export function BattleDeck({ name, duel, history, lines, mvp, now, rival, hidden
       ref={deck}
       role="group"
       aria-label={name}
+      data-selectable={!!select}
       className={`battle-deck ${rival ? "battle-rival" : ""}`}
     >
       {cards.map((card, i) => {
         const line = lines?.[i];
         const long = picks[i].direction === DIRECTION_LONG;
         const dmg = line?.damage ?? 0n;
+        const score = line ? fmtPts(dmg) : "—";
+        const price = line ? fmtPrice(line.end, card.asset) : "—";
+        const move = line ? fmtMove(line.move) : "—";
         const best = line && mvp.includes(line);
         const streak = active && star === i;
         const surge = shot?.rival === !!rival && shot.cards.some(c => c.pick === line?.pick);
         return (
-          <div key={i} data-surge={surge} data-chosen={!!select && selected===i} className={`battle-slot ${best ? "is-mvp" : streak ? "is-streak" : ""}`}>
+          <div key={i} data-surge={surge} data-chosen={!!select && selected===i}
+            title={!hidden && line ? `${name} · ${guardians[card.asset]} · ${price} (${move})` : undefined}
+            className={`battle-slot ${best ? "is-mvp" : streak ? "is-streak" : ""}`}>
             <div className="battle-art" aria-hidden={hidden}>
               <CardView card={card} size="sm" faceDown={hidden} selected={select && selected===i} onClick={select && (() => select(i))}
                 skinRank={skins?.[i]}/>
@@ -110,7 +116,7 @@ export function BattleDeck({ name, duel, history, lines, mvp, now, rival, hidden
                 {select && <b className="bench-name">{guardians[card.asset]}</b>}
                 <div className="battle-hit">
                   <span className={long ? "pos" : "neg"}>{long ? "▲ LONG" : "▼ SHORT"}</span>
-                  <strong className={dmg > 0n ? "pos" : dmg < 0n ? "neg" : ""}>{line ? fmtPts(dmg) : "—"}</strong>
+                  <strong data-wide={score.length > 6} className={dmg > 0n ? "pos" : dmg < 0n ? "neg" : ""}>{score}</strong>
                 </div>
                 <Sparkline
                   points={line ? history[card.asset] ?? [] : []}
@@ -120,9 +126,9 @@ export function BattleDeck({ name, duel, history, lines, mvp, now, rival, hidden
                   tone={dmg > 0n ? "up" : dmg < 0n ? "down" : "flat"}
                 />
                 <div className="battle-market">
-                  <span>{line ? fmtPrice(line.end, card.asset) : "—"}</span>
+                  <span>{price}</span>
                   <span className={line && line.move > 0n ? "pos" : line && line.move < 0n ? "neg" : ""}>
-                    {line ? fmtMove(line.move) : "—"}
+                    {move}
                   </span>
                 </div>
               </div>
