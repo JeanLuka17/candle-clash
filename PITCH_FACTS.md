@@ -12,19 +12,32 @@ máximo vistos, no garantías. Las latencias de cliente salen de una sola ubicac
 Explorer del ER: `https://explorer.solana.com/tx/<firma>?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F`.
 Explorer de base: `https://explorer.solana.com/tx/<firma>?cluster=devnet`.
 
-## Combate 3D y Arcade · rama `feature/clash-3d`, 18 dic 2026
+## Combate 3D y Arcade · rama `feature/clash-3d`, 19 dic 2026
 
 Pruebas locales de la rama. La web pública ya incluye el Arcade anterior y el tutorial.
 Las cifras de duelos, latencia y costos de devnet del 17 dic corresponden al programa financiero.
 
+- [**Jugar gratis**](docs/arcade-home.webp) abre el [lobby](docs/arcade-lobby.webp) con seis
+  modos, cuatro misiones diarias y progreso local. El tutorial es opcional. En la portada se
+  puede invertir una predicción sobre precios grabados y ver cómo cambia el resultado.
 - **12 modelos 3D originales**, 15 huesos por modelo, 21 movimientos esqueléticos, 6 arenas
   y 5 apariencias para los guardianes de las cartas. La galería reproduce los 48 ataques,
   12 victorias y 12 combos originales en 3D, y permite probar las 10 sinergias jugables.
-  [Combate](docs/combat-3d.webp) · [Bóveda a 320 px](docs/synergy-320.webp).
+  [Combate con orbes de habilidad](docs/arcade-fight.webp) · [Aurum tras activar Sol dorado](docs/arcade-power.webp).
+- **Resultado neto en pantalla propia.** Arcade muestra antes del combate lo que se gana o
+  pierde: $100 en práctica y PvP, $150 en Diario y Draft, $200 por ronda de Supervivencia,
+  $250 en Jefes, $0 al empatar. Son dólares virtuales sin valor real. En Chromium se verificó
+  [+$250](docs/arcade-result.webp) tras ganar a NEXUS, una sola entrada al recargar, y
+  [−$250 a 320 px](docs/arcade-defeat-320.webp) al perder en otro perfil. En una segunda
+  prueba, ganar en Jefes y luego en Supervivencia dejó **+$450** al pasar a la ronda 2/5.
+- En devnet, apostar 5 cUSDC de prueba y cobrar 10 equivale a **+5 netos**. Perder son −5;
+  empate o anulación, 0. En modo espectador a 320 px se consultó un duelo ya liquidado:
+  apuesta 10, pago bruto 0, neto del jugador −10 cUSDC. El log confirmó −32,05 frente a
+  +1,36 puntos. El espectador conservó 0 XP y $0 virtuales. Fue una lectura, sin nueva apuesta.
 - **Mismos precios, mismas decisiones, mismo resultado** en 2D y 3D. Jefes → NEXUS Ω,
   `scenario("boss", 117)`, BTC LONG, SOL LONG y ETH SHORT en ese orden, sin habilidades:
   **+2,81 contra +2,43**. En el segundo 60, la diferencia pasó de −1,20 a +0,38.
-  El [análisis del combate](docs/fight-report.webp) muestra los tres aciertos, las penalizaciones,
+  El [análisis del combate](docs/arcade-analysis.webp) muestra los tres aciertos, las penalizaciones,
   el cambio de ventaja y la repetición de los segundos 56–60. Los golpes visuales no puntúan.
 - **3 297 eventos** en 1 326 ventanas históricas de 60 s, que se solapan: 718 impulsos alcistas,
   607 golpes bajistas, 720 tormentas, 650 heladas y 602 cambios de tendencia. Ninguna diferencia
@@ -44,10 +57,10 @@ Las cifras de duelos, latencia y costos de devnet del 17 dic corresponden al pro
 |---|---|
 | Geometría | `node app/scripts/forge-check.mjs`: 112 146 triángulos en los 12 archivos, entre 8 584 y 11 954 por modelo. Tres mallas con materiales Armor, Carbon y Glow. |
 | Tamaño de modelos | 4 457 076 bytes en disco; 1 317 348 bytes sumando `gzipSync` por archivo a nivel 6. Es compresión local, no tráfico medido en Vercel. |
-| JS inicial | `yarn --cwd app build`: app 119,15 kB gzip, React 45,44 y Solana/Anchor 112,80. Inicio sin Three.js ni GLB; tampoco se descargaron en una partida en modo Clásico. |
-| JS bajo demanda | Gzip: `three.core` 65,91 kB, `view` 119,91 y `show` 10,38; informe 6,74 y World Boss 7,26. |
-| Combate | Chromium, Windows, ANGLE/D3D11 en AMD Radeon Graphics `0x1636`, Auto, ventana 1440×900, lienzo inicial 1258×346. Aurum contra NEXUS en Nexus Core, partida anterior a 4× con ventanas de reacción a 1×. Muestras del lienzo: 19–29 llamadas de dibujo, 31 820–32 372 triángulos. |
-| FPS | En las primeras 73 ventanas activas de 45 fotogramas (`data-fps`): mediana **60**, p10 **58,1**. Conteo de `gl.clear` del lienzo principal: 3 488 fotogramas en 66,80 s, **52,2 FPS** de media incluyendo interrupciones. La arena se detiene durante las cinemáticas, que usan otro lienzo. No son 60 FPS sostenidos en todos los dispositivos. |
+| JS inicial | `yarn --cwd app build`: app 125,21 kB gzip, React 45,44 y Solana/Anchor 112,80. La parte interactiva bajo la portada suma 7,20 kB al acercarse al área visible. Inicio sin Three.js ni GLB. |
+| JS bajo demanda | Gzip: `three.core` 65,91 kB, `rig` 106,75 y `lobby` 1,09; `view` 19,64, `spectacle` 9,94 y `show` 0,83; informe 6,57 y World Boss 7,24. En el lobby 3D se descargó solo `0.glb` hasta cambiar a Aurum; en Clásico no se cargaron los módulos 3D ni los modelos. |
+| Combate | Chromium, Windows, ANGLE/D3D11 en AMD Radeon Graphics `0x1636`, Auto, ventana 1440×900, lienzo inicial 1258×641 (71 % de la altura). Aurum contra NEXUS en Nexus Core, escenario 117 a 4× con ventanas de reacción a 1×. Muestras del lienzo: 19–24 llamadas de dibujo, 31 820–40 550 triángulos. |
+| FPS | En 67 ventanas activas de 45 fotogramas (`data-fps`): mediana **56,8**, p10 **47,8**. Conteo de `gl.clear` del lienzo principal: 3 058 fotogramas en 62,20 s entre el primer y último dibujo, **49,2 FPS** de media incluyendo interrupciones. La arena se detiene durante las cinemáticas, que usan otro lienzo. El objetivo es 60 FPS; no se sostuvo en esta prueba. |
 | Ahorro y compatibilidad | En otra partida: 0 dibujos durante pausa, fuera de pantalla y tras la celebración. Comprobados el retorno al 2D al perder WebGL o fallar un GLB, la recuperación al cambiar de guardián y el avance manual del informe con movimiento reducido. |
 | Móvil | Chromium con ventana de **320×720**, español, sin desborde horizontal en selección, combate, galería ni informe. Falta medir FPS en un teléfono físico. |
 

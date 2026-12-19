@@ -20,18 +20,24 @@ Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**.
 **Live demo: <https://candle-clash-two.vercel.app>** (free, devnet only, no real money)
 
 The public demo includes Arcade and the three-chapter tutorial. [Run this branch
-locally](#run-it-locally) for **3D combat, market events, pair synergies and the fight report**.
+locally](#run-it-locally) for the **3D lobby, enlarged arena, guardian powers and net results**.
 **World Boss is disabled**: its program passed local MagicSVM tests but still needs an
 authorized upgrade and a live devnet test.
 
-![Aurum vs NEXUS in Nexus Core, with BTC, SOL and ETH price calls](docs/combat-3d.webp)
+![Aurum vs NEXUS in Nexus Core, with BTC, SOL and ETH price calls](docs/arcade-fight.webp)
 
-[Mobile synergy (320 px)](docs/synergy-320.webp) · [Fight report](docs/fight-report.webp) ·
-[Home](docs/home.webp) · [Classic duel](docs/arena.webp)
+[Home](docs/arcade-home.webp) · [Lobby](docs/arcade-lobby.webp) ·
+[Golden Sun](docs/arcade-power.webp) · [Victory](docs/arcade-result.webp) ·
+[Defeat at 320 px](docs/arcade-defeat-320.webp) · [Fight report](docs/arcade-analysis.webp)
 
 ### Start without Phantom
 
-- **Play free** opens **Learn by playing**. Start with a $10 coin, predict
+- **Play free** opens the **Arcade lobby**. Pick a mode and press **Play**, or customize the
+  guardian on the platform, visit your profile or preview an attack. Drag the guardian to
+  rotate it. The chosen appearance follows that card into practice. Scroll down the home
+  page to try LONG or SHORT against NEXUS, explore arenas and pairs, check market prices
+  or connect to devnet.
+- **Learn** opens the optional tutorial. Start with a $10 coin, predict
   up or down for Solana, then learn the terms LONG and SHORT. Use **Continue** at each step.
   SOL and ETH are already set to Up for the 15-second match against NEXUS. Try **Help** or
   **Pause**, then review the result. Use **Try again** to change BTC:
@@ -40,7 +46,8 @@ authorized upgrade and a live devnet test.
   teach card selection, energy, defense, attacks and the final decision. Chapter three starts
   a real practice match against NEXUS using the same cards, with optional pauses for tips.
 - **Watch demo** is a separate replay with fixed decks: one recorded minute at 4× speed.
-  The demo and first two chapters award no XP. Chapter three earns local practice XP.
+  The demo and first two chapters award no XP or virtual dollars. Chapter three counts
+  as a practice match.
 - Tap the center card on the home screen to see one of its four attacks. Use the arrows
   or the market prices to switch guardians.
 - **Arcade → Attack gallery** lets you preview all 72 moves: four attacks and a victory
@@ -68,7 +75,25 @@ Defeat Frostfang, Venom, Raijin, Titan, Nyx or Kitsu in **Bosses** to unlock the
 local avatar. Choose Neon District, Solar Forge, Crystal Palace, Toxic Jungle, Void Dimension
 or Nexus Core before fighting.
 
-- Tap a card to activate its guardian. Open **?** for descriptions and costs. Energy starts at 30,
+**Virtual dollars** track your simulated net in Arcade. The mode shows the amount before
+you start. A win adds it, a loss subtracts it, and a draw moves nothing. The running total
+starts at zero and can go negative without locking you out of play.
+
+| Mode | Virtual change per win / loss |
+|---|---:|
+| Duel (recorded or live practice), friendly PvP | ±$100 |
+| Daily challenge, Draft | ±$150 |
+| Survival, per round | ±$200 |
+| Bosses | ±$250 |
+
+The result screen shows the net change and running total. **View analysis** opens the
+points, replay and card breakdown separately. The lobby and profile use the same local
+record. Reopening a signed PvP result does not earn another reward. Virtual dollars have
+no cash value and never move cUSDC. The demo and introductory drills do not count.
+
+- Tap a card to activate its guardian. Ready skills glow with fire; the ring shows the
+  cooldown. Hover, focus or long-press an orb for details, or open **?** for the guide.
+  Use the expand button next to the rival for fullscreen. Energy starts at 30,
   recharges by 3 per tick and caps at 100. Falling 5 points behind at a five-second checkpoint
   grants a one-time 15 energy boost.
 - Shield, boost, flip while behind or use one ultimate. **More** reveals freeze and card power.
@@ -86,7 +111,8 @@ or Nexus Core before fighting.
   Event rows show how the margin changed during that interval, not points awarded by the event.
   Missing quotes leave gaps; unverified closes show the official total with limited analysis.
 
-Fighters close the gap and trade blows even when prices are flat.
+Fighters close the gap and trade blows even when prices are flat. Each has a signature
+effect, from Aurum's charging bull to Etherion's lightning dragon and NEXUS's singularity.
 These animations do not award points. **On fire** marks a card
 worth at least three points and more than half its team's positive contributions for two
 successive samples. The leading team can trigger up to two cut-ins during play. Tactical
@@ -145,7 +171,7 @@ fallback. Keep `VITE_WORLD_BOSS_EVENT` unset until a separate test event passes 
 
 ### Play live
 
-Choose **Live · Devnet** for a 60-second devnet duel against NEXUS. Setup takes about two minutes.
+Choose **Connect · Devnet** in the home page's Explore bar for a 60-second devnet duel against NEXUS. Setup takes about two minutes.
 Quick calls during a staked duel award 5 local XP per correct prediction on completion; they do
 not change the signed opening hand, score or payout. The separate [Rust practice prototype](docs/tactical-devnet.md)
 is not deployed and is not required for browser play.
@@ -166,8 +192,10 @@ is not deployed and is not required for browser play.
    Save up to three decks. Set a stake (0.1–100 cUSDC) and choose **Start battle**. Calls are
    final: no Arcade powers or turns. Expand **MagicBlock Live** to check oracle freshness, VRF,
    session status, Hydra settlement and transaction links.
-6. **Review the result.** The finale shows the total payout and net change in test cUSDC.
-   Check each card's prices and damage, see the MVP and try reversing one
+6. **Review the result.** The headline is the **net change in test cUSDC**, with stake and gross
+   payout below. A 5 cUSDC stake pays 10 on a win (net +5), 0 on a loss (net −5), or 5 on
+   a tie or void (net 0; an expired stake may require a claim). Open **View analysis** to
+   check each card's prices and damage, see the MVP and try reversing one
    call in the what-if analysis. Save or share the result card, or choose **Rematch** to review
    the deck and stake before starting again.
 7. **Funds → Cash out** brings the table balance back to your wallet: ~5–8 s.
@@ -270,19 +298,22 @@ the PvP minute. The invitation exposes the host's picks, so PvP is non-competiti
 `app/src/three/`. The 3D view loads Three.js and selected GLBs on demand, shares geometry,
 clones skeletons and materials, and reuses at most one idle renderer for 15 seconds.
 Each of the 12 original models has 15 bones, three skinned meshes and 21 runtime motions.
-The side camera tracks contact, defense, evasion and reactions; cut-ins use a separate camera
+The side camera frames the fighters between the floating decks and zooms at contact.
+Summons and trails share geometry batches. Cut-ins use a separate camera
 and the original audio clock. Rendering never supplies prices, damage or a settlement trigger.
 
 Use **Arcade → Graphics** for Auto, High, Battery saver or Classic. Auto adjusts resolution;
 combat targets 60 FPS, portraits and Battery saver target 30. The first successful WebGL2
 draw replaces the fallback. Failed imports, missing models and context loss restore 2D.
-Reduced motion uses static poses and manual report stepping. The landing page and explicit
-Classic mode fetched no Three.js or GLBs in the production preview.
+Reduced motion uses static poses and manual report stepping. The initial home screen
+and explicit Classic mode fetched no Three.js or GLBs in the production preview. Opening
+the 3D lobby loads the selected guardian; other models load as needed.
 
-**Measured locally, 18 Dec 2026:** 12 GLBs total 4,457,076 bytes (1,317,348 with local gzip).
-In Chromium on AMD Radeon at 1440×900, Aurum vs NEXUS in Nexus Core had a median **60 FPS**
-in active 45-frame windows, 19–29 draw calls and 31,820–32,372 triangles. Counting the main
-arena across the entire run, including interruptions, gave **52.2 FPS**. The 320×720 check
+**Measured locally, 19 Dec 2026:** 12 GLBs total 4,457,076 bytes (1,317,348 with local gzip).
+In Chromium on AMD Radeon at 1440×900, the arena opened at 1258×641. Aurum vs NEXUS
+in Nexus Core had a median **56.8 FPS** in 67 active 45-frame windows, 19–24 draw calls
+and 31,820–40,550 triangles. The main canvas averaged **49.2 FPS** from its first to
+its last draw, including interruptions. The 320×720 check
 used a desktop browser viewport, not a phone GPU. [Method and limits](PITCH_FACTS.md).
 
 **Live play on devnet**
