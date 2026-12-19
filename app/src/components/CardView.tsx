@@ -10,6 +10,9 @@ import "../styles/guardian-skins.css";
 
 export const guardians = ["Helion", "Aurum", "Etherion", "Blitz", "Virox"] as const;
 export const local = (en: string, es: string) => (numLocale() === "es" ? es : en);
+export const skinNames = () => [
+  local("Classic","Clásico"), local("Steel","Acero"), local("Storm","Tormenta"), local("Gold","Oro"), local("Inferno","Infernal"),
+];
 
 type Props = {
   card: Card;
@@ -67,8 +70,7 @@ export function CardView({ card, skinRank = card.rarity, selected, disabled, fac
   const asset = ASSETS[card.asset] ?? "?";
   const name = guardians[card.asset];
   const rank = Number.isInteger(skinRank) && skinRank >= 0 && skinRank <= 4 ? skinRank : card.rarity;
-  const skinName = rank === 4 ? local("Mythic", "Mítica") : rarityName(rank);
-  const appearance = rank === card.rarity ? "" : ` · ${local("Skin", "Apariencia")}: ${skinName}`;
+  const appearance = rank === card.rarity ? "" : ` · ${local("Skin", "Apariencia")}: ${skinNames()[rank]}`;
   const rarity = rarityName(card.rarity);
   const power = fmtPower(card);
   const label = faceDown

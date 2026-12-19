@@ -4,7 +4,7 @@ import { describe } from "../lib/tactics";
 import { ASSETS } from "../lib/config";
 import { playSkill } from "../lib/fx";
 import { getLang } from "../lib/i18n";
-import { local as l } from "./CardView";
+import { local as l, skinNames } from "./CardView";
 import { arenas, fighterArt, fighters } from "./FighterStage";
 import { StageScenery } from "./StageScenery";
 import { SynergyList } from "./Synergies";
@@ -16,7 +16,7 @@ export function FighterSetup({assets, skins, arena, setArena, styleCard}: {
 }) {
   const [slot, select] = useState(0);
   const id = assets[slot];
-  const styles = [l("Classic","Clásico"),l("Steel","Acero"),l("Storm","Tormenta"),l("Gold","Oro"),l("Inferno","Infernal")];
+  const styles = skinNames();
   return <section className="fighter-setup">
     <div className="stage-select">
       <Portrait id={id} rank={skins[slot]} arena={arena}>

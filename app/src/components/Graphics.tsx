@@ -22,11 +22,12 @@ function change(value: Quality) {
   listeners.forEach(fn => fn());
 }
 const snapshot = () => quality;
+export const useQuality = () => useSyncExternalStore(subscribe, snapshot);
 export const dimension = () => quality === "2d" ? "2D" : "3D";
 export const useDimension = () => useSyncExternalStore(subscribe, dimension);
 
 export function Graphics() {
-  const selected = useSyncExternalStore(subscribe, snapshot);
+  const selected = useQuality();
   return <label className="graphic-quality">
     {l("Graphics", "Gráficos")}
     <select value={selected} disabled={!enabled} onChange={e => change(e.target.value as Quality)}>
@@ -58,7 +59,7 @@ export function Portrait({id, rank=0, arena=0, celebrate, children}: {
 /** Render one layer over the existing arena. CSS drops the SVG only after
  * the first draw succeeds, and restores it on import, model or context failure. */
 export function Viewport({view, ready}: {view: View; ready: (ok: boolean) => void}) {
-  const mode = useSyncExternalStore(subscribe, snapshot);
+  const mode = useQuality();
   const host = useRef<HTMLDivElement>(null);
   const latest = useRef(view);
   latest.current = view;
