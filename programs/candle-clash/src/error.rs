@@ -86,4 +86,14 @@ pub enum ErrorCode {
     InvalidPracticeMove,
     #[msg("practice move outside its time window")]
     PracticeWindow,
+    #[msg("invalid World Boss event, validator or contribution")]
+    InvalidBossEvent,
+    #[msg("unexpected World Boss round or state")]
+    InvalidBossRound,
+    #[msg("outside the World Boss time window")]
+    BossWindow,
+    #[msg("prediction already committed for this round")]
+    BossAlreadyCommitted,
+    #[msg("World Boss round is full")]
+    BossRoundFull,
 }

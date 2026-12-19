@@ -1,3 +1,4 @@
+#[path = "magicsvm/world_boss.rs"] mod world_boss;
 use {
     anchor_lang::{
         prelude::{Instructions, Pubkey},
