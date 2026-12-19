@@ -692,7 +692,7 @@ function Game({wallet, phantom, setWallet}: {
             onConnect={() => phantom ? connect() : setJoin(true)}
             onGuide={ready && player && !tracked ? openTour : undefined}/>
         </Suspense> : <>
-        {!wallet && <Landing onPlay={() => setJoin(true)} onLearn={() => openArcade("lesson")} onArcade={() => openArcade("hub")} onDuel={() => openArcade("training")}
+        {!wallet && <Landing onConnect={() => setJoin(true)} onMode={openArcade}
           replaying={replaying} setReplaying={setReplaying} />}
         {wallet && !ready && !tracked && <button className="btn" disabled={!!busy} onClick={() => openArcade("hub")}>
           Arcade · {lang === "es" ? "Practicar sin saldo" : "Practice without funds"}

@@ -1,14 +1,7 @@
 /* Controls shared by the live game, demo and Arcade. */
-.arc-row, .quick-modes, .quick-modes button, .training-hint, .deck-saves, .deck-saves span {
+.arc-row, .training-hint, .deck-saves, .deck-saves span {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
 }
-.quick-modes { margin-top: 7px; gap: 22px; }
-.quick-modes button {
-  background: none; border: 0; color: var(--text); min-height: 44px;
-  font: 700 15px var(--display); padding: 2px 0; gap: 8px;
-}
-.quick-modes svg, .quick-modes button:hover { color: var(--cyan); }
-.quick-modes span { font-size: 10px; background: #48deff13; border: 1px solid #48deff42; color: var(--cyan); padding: 3px 5px; border-radius: 5px; text-transform: uppercase; }
 .callout small { margin-top: 18px; flex-wrap: wrap; }
 .launch-actions button { padding-inline: clamp(10px, 2.1vw, 32px); }
 .launch-actions button:first-child { font-size: clamp(17px, 1.55vw, 22px); }
@@ -164,7 +157,6 @@
   .launch-actions button { font-size: 13px; padding-inline: 10px; }
 }
 @media(max-width:760px) {
-  .quick-modes { justify-content: center; margin-top: 9px; }
   .callout { width: 100%; }
   .launch-actions button:first-child { flex: 1.35; }
   .app .tabs button { min-width: 0; }
@@ -177,9 +169,6 @@
   .launch-actions button svg { width: 16px; }
   .callout small { font-size: clamp(11px,3.2vw,13px); }
   .launch-actions button { font-size: 15px; }
-  .quick-modes { gap: 14px; }
-  .quick-modes span { display: none; }
-  .quick-modes button { font-size: 14px; gap: 6px; }
   .battle .what-if .btn { width: auto; flex: 1; font-size: 12px; padding: 5px 7px; }
   .battle-name { font-size: 10px; gap: 1px; }
   .battle-name svg { width: 10px; }

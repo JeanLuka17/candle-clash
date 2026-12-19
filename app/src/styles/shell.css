@@ -143,10 +143,10 @@ button svg { flex-shrink: 0; }
 .app .splash {
   display: grid;
   grid-template-columns: 45fr 55fr;
-  grid-template-rows: 1.15fr 1fr;
+  grid-template-rows: 1.32fr 1fr;
   position: relative;
   min-height: clamp(510px, 43.5vw, 665px);
-  padding: 16px 0;
+  padding: 22px 0 32px;
 }
 .claim { align-self: end; z-index: 1; }
 .eyebrow {
@@ -220,8 +220,9 @@ button svg { flex-shrink: 0; }
 }
 .launch-actions button:hover { transform: translateY(-3px); filter: brightness(1.12); }
 .launch-actions button:active { transform: translateY(2px); }
-.callout small {
+.splash .callout small {
   display: flex;
+  flex-wrap: nowrap;
   gap: 9px;
   align-items: center;
   color: #c2c5df;
@@ -229,7 +230,7 @@ button svg { flex-shrink: 0; }
   font-size: 13px;
   font-weight: 500;
 }
-.callout small i { width: 7px; height: 7px; border-radius: 50%; background: var(--long); box-shadow: 0 0 10px var(--long); }
+.callout small i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--long); box-shadow: 0 0 10px var(--long); }
 .showcase {
   grid-area: 1/2/3;
   display: grid;
@@ -300,12 +301,8 @@ button svg { flex-shrink: 0; }
 @keyframes cc-spin { to {transform: rotate(360deg);} }
 @keyframes cc-float { 50% {transform: translateY(-2.6%);} }
 @keyframes cc-enter { from {opacity: 0; transform: translateY(16px);} }
-.market { padding: 12px 0 14px; }
-.market header, .market h2, .market header span { display: flex; align-items: center; gap: 9px; }
-.market header { justify-content: space-between; margin-bottom: 15px; }
-.market h2 { font: 800 16px var(--display); letter-spacing: .09em; text-transform: uppercase; }
+.market h2, .market header span { display: flex; align-items: center; gap: 9px; }
 .market h2 svg { color: var(--accent); }
-.market header span { font-size: 12px; color: #bec5e2; }
 .market header span svg { color: var(--long); }
 .market-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 12px; }
 .market-grid button {
@@ -365,7 +362,7 @@ html:has(.join[open]) { overflow: hidden; }
   .market-grid svg { display: none; }
   .app.is-connected .topbar__right { margin-left: auto; }
   .launch-actions { gap: 9px; }
-  .launch-actions button { padding: 0 14px; gap: 7px; font-size: 14px; }
+  .splash .launch-actions button { padding: 0 14px; gap: 7px; font-size: 14px; }
   .launch-actions svg { width: 19px; }
   .claim h2 { font-size: 8.6vw; }
   .eyebrow { letter-spacing: .12em; }
@@ -418,11 +415,9 @@ html:has(.join[open]) { overflow: hidden; }
   .fan { margin: 0; }
   .orbit { top: -7%; }
   .callout p { font-size: 16px; line-height: 1.4; margin: 6px 0 18px; }
-  .launch-actions button { flex: 1; padding: 0 clamp(10px,3.8vw,24px); min-height: 51px; }
-  .callout small { margin-top: 18px; justify-content: center; font-size: 11px; gap: 6px; }
-  .market { padding-top: 16px; }
-  .market h2 { font-size: 13px; letter-spacing: .025em; }
-  .market header span { font-size: 10px; }
+  .splash .launch-actions { max-width: 460px; margin-inline: auto; }
+  .splash .launch-actions button { flex: 1; padding: 0 6px; min-height: 51px; }
+  .splash .callout small { margin-top: 18px; justify-content: center; font-size: clamp(11px,3vw,13px); gap: 6px; text-wrap: balance; }
   .market-grid button { flex-direction: column; text-align: center; padding: 12px 0; }
   .market-grid svg { display: block; width: 74%; height: 16px; margin: 0; }
   .market-grid small { font-size: 10px; }
@@ -439,15 +434,15 @@ html:has(.join[open]) { overflow: hidden; }
   .app.is-connected .brand { display: none; }
   .market-grid { gap: 4px; padding: 4px 0; }
   .market-grid button { border-radius: 10px; }
-  .market header { margin-bottom: 7px; gap: 5px; }
   .app .tabs button { font-size: 13px; }
   .app .tabs svg { width: 15px; }
 }
 @media(max-width:374px) {
   .app { --space: 10px; }
   .music-control summary { width: 27px; }
-  .launch-actions button { font-size: 12px; padding: 0 9px; }
-  .market header, .is-connected .topbar__right { flex-wrap: wrap; }
+  .splash .launch-actions button { font-size: 12px; gap: 4px; }
+  .splash .launch-actions button:first-child { font-size: 15px; }
+  .is-connected .topbar__right { flex-wrap: wrap; }
   .app .tabs button svg { display: none; }
   .market-grid small { font-size: 9px; }
 }
