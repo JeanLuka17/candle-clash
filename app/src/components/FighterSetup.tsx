@@ -7,6 +7,8 @@ import { getLang } from "../lib/i18n";
 import { local as l } from "./CardView";
 import { arenas, fighterArt, fighters } from "./FighterStage";
 import { StageScenery } from "./StageScenery";
+import { SynergyList } from "./Synergies";
+import { Portrait } from "./Graphics";
 
 export function FighterSetup({assets, skins, arena, setArena, styleCard}: {
   assets: number[]; skins: number[]; arena: number;
@@ -17,8 +19,10 @@ export function FighterSetup({assets, skins, arena, setArena, styleCard}: {
   const styles = [l("Classic","Clásico"),l("Steel","Acero"),l("Storm","Tormenta"),l("Gold","Oro"),l("Inferno","Infernal")];
   return <section className="fighter-setup">
     <div className="stage-select">
-      <StageScenery arena={arena} paused={false}/>
-      <img className="fighter-skin" data-rank={skins[slot]} src={fighterArt(id)} alt={fighters[id]} key={id}/>
+      <Portrait id={id} rank={skins[slot]} arena={arena}>
+        <StageScenery arena={arena} paused={false}/>
+        <img className="fighter-skin" data-rank={skins[slot]} src={fighterArt(id)} alt={fighters[id]} key={id}/>
+      </Portrait>
       <div>
         <button aria-label={l("Previous arena","Escenario anterior")} onClick={() => setArena((arena+5)%6)}><ChevronLeft/></button>
         <b>{arenas[arena]}</b>
@@ -44,5 +48,6 @@ export function FighterSetup({assets, skins, arena, setArena, styleCard}: {
       </>}
       <p><b>{fighters[id]} · {l("Ultimate","Definitiva")}</b> {describe("ultimate",id,getLang()==="es")}</p>
     </div>
+    <SynergyList assets={assets}/>
   </section>;
 }

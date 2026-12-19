@@ -150,7 +150,7 @@ export function FirstBattle({ onArcade, onComplete }: Props) {
     go(8);
   }}/>;
   if (step === 8) return <PracticeBattle mode="training" id={firstId} beginner boss={5}
-    opponentName="NEXUS" round={{...round, mode:"training"}} hand={hand} onDone={onArcade}/>;
+    opponentName="NEXUS" round={{...round, mode:"training", market:false}} hand={hand} onDone={onArcade}/>;
 
   const titles = [
     "", l("1 · Know your cards", "1 · Conoce tus cartas"),

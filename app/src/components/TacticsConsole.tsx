@@ -4,8 +4,11 @@ import { type Skill, attackPenalty, describe, effect, impacts, type tactics } fr
 import type { Move } from "../lib/arcade";
 import { ASSETS, DUEL_DURATION_S } from "../lib/config";
 import { getLang } from "../lib/i18n";
+import { marketEffect, marketLabel } from "../lib/marketEvents";
+import { synergyName } from "../lib/synergies";
 import { local as l } from "./CardView";
 import { fighters } from "./FighterStage";
+import { PairKeys, SynergyList } from "./Synergies";
 import "../styles/tactics.css";
 
 const icons = {
@@ -26,13 +29,14 @@ const extra: Skill[] = ["freeze","power"];
 const situational: Skill[] = ["counter","combo","turn","guard","risk"];
 type Props = {
   status: ReturnType<typeof tactics>; fighter: number; asset: number; frame:number; paused:boolean;
-  remaining: number; moves: Move[]; use: (skill: Skill) => void; hold: () => void;
+  remaining: number; moves: Move[]; use: (skill: Skill, partner?: number) => void; hold: () => void;
+  assets: number[]; slot: number; market: boolean;
   trailing:boolean; selectedScore?:bigint; direction?:number; beginner?:boolean; reactionSeconds?:number;
   onGuide:(open:boolean)=>void;
 };
 
 export function TacticsConsole({status, fighter, asset, frame, paused, remaining, moves, use, hold, trailing,
-  selectedScore = 0n, direction, beginner, reactionSeconds = status.seconds, onGuide}: Props) {
+  selectedScore = 0n, direction, beginner, reactionSeconds = status.seconds, onGuide, assets, slot, market}: Props) {
   const es = getLang()==="es";
   const {energy,ready,costs,attack} = status;
   const guide = useRef<HTMLDialogElement>(null);
@@ -48,13 +52,17 @@ export function TacticsConsole({status, fighter, asset, frame, paused, remaining
   const target = direction ? (direction > 0 ? "↓" : "↑") : "";
   const ultimate = effect("ultimate", asset);
   const [name, bonus] = (es ? ultimate.es : ultimate.en).split(": ");
-  const explain = (k:Skill) => describe(k,asset,es);
+  const explain = (k:Skill) => k==="invert" && status.market==="reversal"
+    ? marketEffect("reversal",es) : describe(k,asset,es);
+  const moveName = (m: Move) => m.partner === undefined ? skillName(m.kind)
+    : synergyName(assets[m.index],assets[m.partner],es);
   const label = (k:Skill) => k==="ultimate" ? `${skillName(k)} · ${name}`
     : k==="power" ? l("Card power","Poder de carta") : skillName(k);
   const running = moves.flatMap(m => {
     const e = effect(m.kind,m.fighter??0);
     const left = Math.min(DUEL_DURATION_S, m.frame + (e.seconds ?? 0)) - frame;
-    return left>0 && (e.team || m.fighter === fighter) ? [`${skillName(m.kind)} ${left} s`] : [];
+    const applies = m.partner === undefined ? e.team || m.index === slot : m.index === slot || m.partner === slot;
+    return left>0 && applies ? [`${moveName(m)} ${left} s`] : [];
   });
   const recommended = paused || finish ? null : turn ? "turn" : attack ? ready.counter ? "counter" : "shield"
     : selectedScore < 0n ? ready.invert ? "invert" : "shield" : combo ? "combo"
@@ -70,7 +78,7 @@ export function TacticsConsole({status, fighter, asset, frame, paused, remaining
     }
     if (finish) return l("Team gains & losses until the end","Ganancias y pérdidas del equipo hasta el final");
     if (hit) return l("Enemy hit · −1.5 pts","Golpe rival · −1,5 pts");
-    if (last && frame-last.frame < 2) return `✓ ${skillName(last.kind)} · ${fighters[last.fighter ?? fighter]}`;
+    if (last && frame-last.frame < 2) return `✓ ${moveName(last)} · ${fighters[last.fighter ?? fighter]}`;
     if (status.rally>=0 && frame-status.rally<4) return l("Comeback! +15 energy","¡Remontada! +15 de energía");
     if (running.length) return running.join(" · ");
     if (beginner && frame < 5) return l("Tap a card first. Skills only affect new points.","Toca una carta. Solo cambian los puntos futuros.");
@@ -84,16 +92,16 @@ export function TacticsConsole({status, fighter, asset, frame, paused, remaining
     return l("Tap a card, then choose a skill.","Toca una carta y elige una habilidad.");
   }
 
-  function blocked(k:Skill) {
+  function blocked(k:Skill, pair = false) {
     if (paused) return l("Paused","En pausa");
-    if (ready[k]) return "";
+    if (pair ? status.pairReady : ready[k]) return "";
     const wait = status.wait(k);
     if (wait && (k==="ultimate" || k==="power")) {
       const owner = moves.find(m => m.kind===k)?.fighter;
       return l("Used",k==="ultimate"?"Usada":"Usado") + (owner == null ? "" : ` · ${fighters[owner]}`);
     }
     if (wait) return l(`Cooldown ${wait} s`,`Recarga ${wait} s`);
-    if (k==="invert" && !trailing) return l("Only if behind","Si vas detrás");
+    if (k==="invert" && !trailing && status.market!=="reversal") return l("Only if behind","Si vas detrás");
     const need = costs[k] - energy;
     if (need>0) return l(`Need +${need}`,`Falta${need===1?"":"n"} ${need}`) + " ⚡";
     return l("One per second","1 por segundo");
@@ -147,7 +155,11 @@ export function TacticsConsole({status, fighter, asset, frame, paused, remaining
       {button("turn")}<button type="button" className="tactic-key" disabled={paused} onClick={hold}>{l("Hold","Mantener")}</button>
     </div> : <>
       {!more && <div className="tactic-keys">{basics.map(button)}</div>}
-      <div className="last-call tactic-extra" id={extraId} hidden={!more}>{extra.map(button)}</div>
+      <div className="last-call tactic-extra" id={extraId} hidden={!more}>
+        {extra.map(button)}
+        <PairKeys assets={assets} slot={slot} reason={blocked("combo",true)}
+          cast={partner => {setMore(false); use("combo",partner);}}/>
+      </div>
     </>}
     <dialog className="skill-book" ref={guide} onClose={()=>onGuide(false)} aria-label={l("Skill guide","Guía de habilidades")}>
       <button type="button" className="skill-help" aria-label={l("Close","Cerrar")} onClick={() => guide.current?.close()}><X/></button>
@@ -162,6 +174,17 @@ export function TacticsConsole({status, fighter, asset, frame, paused, remaining
         <summary>{l("More skills and special moments","Más habilidades y momentos clave")}</summary>
         <ul>{extra.map(entry)}{situational.map(entry)}</ul>
       </details>
+      <details>
+        <summary>{l("Pair synergies","Sinergias de pareja")}</summary>
+        <SynergyList assets={assets} guide/>
+      </details>
+      {market && <details>
+        <summary>{l("Market events","Eventos del mercado")}</summary>
+        <p>{l("Three ticks of warning, then six ticks of play. Your score never changes just because an event starts.",
+          "Tres pulsos de aviso y seis de efecto. El evento por sí solo no cambia tus puntos.")}</p>
+        <ul>{(["bull","bear","storm","freeze","reversal"] as const).map(k =>
+          <li key={k}><b>{marketLabel(k,es)}</b> {marketEffect(k,es)}</li>)}</ul>
+      </details>}
       <button type="button" className="btn btn--primary" onClick={() => guide.current?.close()}>{l("Back to battle","Volver al combate")}</button>
     </dialog>
   </section>;
