@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ArrowDownUp, Check, ChevronDown, ChevronsUp, CircleHelp, Crosshair, Crown, Eclipse, Flame, Hand,
   Link2, LockKeyhole, Rocket, Shield, ShieldCheck, Skull, Snowflake, Sparkles, Swords, TrendingDown,
   TrendingUp, X, Zap } from "lucide-react";
-import { type Skill, attackPenalty, describe, effect, impacts, type tactics } from "../lib/tactics";
+import { type Skill, attackPenalty, describe, effect, impacts, type tactics, ultimateName } from "../lib/tactics";
 import type { Move } from "../lib/arcade";
 import { ASSETS, DUEL_DURATION_S } from "../lib/config";
 import { reducedMotion } from "../lib/fx";
@@ -162,8 +162,7 @@ export function TacticsConsole({status, fighter, asset, frame, paused, remaining
   const hit = attackPenalty(frame,moves).some((n,i) => n && frame === impacts[i]);
   const card = ASSETS[asset];
   const target = direction ? (direction > 0 ? "↓" : "↑") : "";
-  const ultimate = effect("ultimate", asset);
-  const [name] = (es ? ultimate.es : ultimate.en).split(": ");
+  const name = ultimateName(asset,es);
   const explain = (k:Skill) => k==="invert" && status.market==="reversal"
     ? marketEffect("reversal",es) : describe(k,asset,es);
   const moveName = (m: Move) => m.partner === undefined ? skillName(m.kind)

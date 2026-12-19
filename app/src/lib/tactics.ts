@@ -81,6 +81,11 @@ export function describe(skill: Skill, fighter: number, es: boolean): string {
   return (es ? e.es : e.en) + (e.seconds ? ` · ${e.seconds} s` : "");
 }
 
+export function ultimateName(asset: number, es: boolean) {
+  const move = effect("ultimate",asset);
+  return (es ? move.es : move.en).split(": ")[0];
+}
+
 // Telegraphs include the last playable second; impacts settle on the next tick.
 export const impacts = [17, 37, 49];
 function defended(hit: number, moves: Move[]) {

@@ -74,7 +74,7 @@ function combination(lines: CardLine[]) {
 
 export type Shot = {
   asset: number; variant: number; cards: CardLine[]; rival: boolean;
-  duration: number; comeback?: boolean; synergy?: string; previewPair?: [number, number];
+  duration: number; comeback?: boolean; synergy?: string; ultimate?: string; previewPair?: [number, number];
 };
 
 type Sample = {

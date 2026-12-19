@@ -95,10 +95,11 @@ export function Cinematic({shot, close, board, ranks, arena=0}: {
   const name = combo ? ids.map(a => actors[a]).join(" × ") : actors[asset];
   const label = final ? `${owner} · ${shot.comeback ? l("Comeback win","¡Remontada!") : l("Victory","Victoria")}` : shot.comeback ? `${owner} · ${l("Comeback","Remontada")}`
     : combo ? `${owner} · ${shot.synergy ? l("Synergy","Sinergia") : variant === TRIPLE ? l("Three hits","Tres aciertos") : "Combo"}`
+    : shot.ultimate ? `${owner} · ${l("Ultimate","Definitiva")}`
     : rival ? l("Rival attack","Ataque rival") : `${owner} · ${l("On fire","En racha")}`;
   const legendary = cards.some(c => c.card.rarity === 3);
   const borrowed = combo && ids.length === 2 && !comboActors[variant].every(id => ids.includes(id));
-  const text = shot.synergy ?? (borrowed ? l("Team combo", "Combo de equipo") : attacks[asset][variant]);
+  const text = shot.ultimate ?? shot.synergy ?? (borrowed ? l("Team combo", "Combo de equipo") : attacks[asset][variant]);
   const models = (combo ? ids : [asset]).map(n => n > COMBO ? n - 1 : n);
   const latest = useRef(close);
   latest.current = close;

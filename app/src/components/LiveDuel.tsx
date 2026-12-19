@@ -14,7 +14,8 @@ import { explorerTx } from "../lib/chain";
 import { useMatchReward, ShareResult } from "./MatchReview";
 import { ArenaEffects } from "./ArenaEffects";
 import { Cinematic, useBattleCinema } from "./Cinematic";
-import { cinemaId, COMBO, comboVariant, nextAttack, topCards } from "../lib/moves";
+import { cinemaId, COMBO, comboVariant, topCards } from "../lib/moves";
+import { ultimateName } from "../lib/tactics";
 import { FighterStage } from "./FighterStage";
 import { LiveCalls } from "./LiveCalls";
 import { guardians, local as l } from "./CardView";
@@ -278,7 +279,9 @@ function Battle({ data, final, ...props }: Props & { data: BattleReplay; final?:
     if (action.kind === "ultimate") {
       const line = me.lines[action.index];
       const asset = line.card.asset;
-      setShot({asset, variant:nextAttack(asset), cards:[line], rival:false, duration:1700});
+      // The fourth clip is each guardian's finisher, except Blitz's Rocket.
+      setShot({asset, variant:asset === 3 ? 2 : 3, ultimate:ultimateName(asset,numLocale()==="es"),
+        cards:[line], rival:false, duration:1700});
     } else if (action.kind === "combo") {
       const cards = action.partner !== undefined ? [me.lines[action.index],me.lines[action.partner]]
         : me.lines.filter(line => line.damage > 0n);
