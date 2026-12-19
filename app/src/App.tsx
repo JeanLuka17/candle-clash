@@ -19,6 +19,7 @@ import { base, explorerTx, setBatchNotice, waitFor, type SentTx } from "./lib/ch
 import {
   AIRDROP_SOL,
   ASSETS,
+  BOSS_ROUTE,
   DUEL_PENDING_VRF,
   DUEL_RESOLVED,
   DUEL_RUNNING,
@@ -163,7 +164,8 @@ function Game({wallet, phantom, setWallet}: {
   const [airdropError, setAirdropError] = useState<string | null>(null);
   const [now, setNow] = useState(nowS());
   const [tour, setTour] = useState(false);
-  const [arcade, setArcade] = useState<Screen | null>(() => hasInvite() ? "pvp" : null);
+  const [arcade, setArcade] = useState<Screen | null>(() =>
+    hasInvite() ? "pvp" : location.hash === BOSS_ROUTE ? "world" : null);
   const [join, setJoin] = useState(false);
   const [rematch, setRematch] = useState<Duel>();
   const [startTx, setStartTx] = useState<{ id: bigint; sig: string }>();
@@ -352,7 +354,7 @@ function Game({wallet, phantom, setWallet}: {
     setMusicScene(wallet && tab === "collection" ? "collection" : wallet && tab === "duel" ? "select" : "lobby");
   }, [arcade, replaying, live, tab, !!tracked, !!wallet]);
   const exitArcade = useCallback(() => {
-    if (hasInvite()) history.replaceState(null, "", location.pathname + location.search);
+    if (hasInvite() || location.hash === BOSS_ROUTE) history.replaceState(null, "", location.pathname + location.search);
     setArcade(null);
     window.scrollTo(0, 0);
   }, []);
@@ -372,6 +374,7 @@ function Game({wallet, phantom, setWallet}: {
   }, [player, update]);
   useEffect(() => {
     if (live) {
+      if (location.hash === BOSS_ROUTE) history.replaceState(null, "", location.pathname + location.search);
       setTour(false);
       setArcade(null);
     }

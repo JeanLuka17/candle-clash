@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, CalendarDays, ChevronRight, Clapperboard, Copy, Crown, Eye, GraduationCap, Layers3, Radio, Shield, Swords, Target, UserRound, Users } from "lucide-react";
 import type { PublicKey } from "@solana/web3.js";
 import { scenario, type Hand, type Rule } from "../lib/arcade";
 import { challengeId, challengeSeed, inviteInUrl, inviteLink, readChallenge, rememberReply, signChallenge, unpack, type Challenge } from "../lib/challenge";
-import { ASSETS } from "../lib/config";
+import { ASSETS, BOSS_ROUTE, WORLD_BOSS_EVENT } from "../lib/config";
 import { setMusicScene, sfx } from "../lib/fx";
 import { numLocale } from "../lib/i18n";
 import { getPhantom } from "../lib/phantom";
@@ -18,10 +18,13 @@ import { Profile } from "./Profile";
 import { Spectator } from "./Spectator";
 import { MoveGallery } from "./MoveGallery";
 import { FighterSetup } from "./FighterSetup";
+import { Graphics, warmUp } from "./Graphics";
 import { fighters, fighterArt } from "./FighterStage";
 import "../styles/arcade.css";
 
-export type Screen = "hub" | "profile" | "watch" | "moves" | Rule;
+const WorldBoss = lazy(() => import("./WorldBoss").then(m => ({default:m.WorldBoss}))
+  .catch(() => ({default: () => <p role="status">{l("Event unavailable.", "Evento no disponible.")}</p>})));
+export type Screen = "hub" | "profile" | "watch" | "moves" | "world" | Rule;
 type Props = {
   initial: Screen;
   wallet: PublicKey | null;
@@ -36,6 +39,7 @@ function heading(screen: Screen) {
   if (screen === "watch") return l("Spectate", "Espectador");
   if (screen === "profile") return l("My profile", "Mi perfil");
   if (screen === "moves") return l("Attack gallery", "Galería de ataques");
+  if (screen === "world") return l("World Boss", "Jefe mundial");
   return modeName(screen);
 }
 
@@ -55,7 +59,13 @@ function Modes({ open }: { open: (s: Screen) => void }) {
   return <>
     <p className="arc-note">{l("Practice with recorded or live prices. No stakes or ranked wins. Spectator mode follows devnet matches.",
       "Practica con precios históricos o en vivo, sin apuestas ni victorias de ranking. El modo espectador sigue partidas de devnet.")}</p>
+    <Graphics/>
     <div className="mode-grid">
+      {WORLD_BOSS_EVENT !== null && <button onClick={() => open("world")}>
+        <img src="/art/nexus.webp" alt=""/>
+        <span><Radio/><strong>{heading("world")}</strong><small>{l("Co-op · Devnet SOL fees · No stakes",
+          "Cooperativo · Comisión en SOL de devnet · Sin apuesta")}</small></span><ChevronRight/>
+      </button>}
       {items.map(([mode,Icon,image,desc]) => <button key={mode} onClick={() => open(mode)}>
         <img src={`/art/${image}.webp`} alt=""/>
         <span><Icon/><strong>{heading(mode)}</strong><small>{desc}</small></span><ChevronRight/>
@@ -125,6 +135,11 @@ function PlayMode({ mode, wallet, onConnect, exit }: {
   const { profile, update } = useProfile();
   const [hints,setHints] = useState(() => mode==="training" && !profile.history.some(m => m.mode==="training" || m.mode==="pulse"));
   const skins = selection.map(i => styles[i] ?? round.pool[i].rarity);
+  useEffect(() => {
+    if (selection.length !== 3 || match || pvp) return;
+    warmUp([...selection.map(i => round.pool[i].asset),
+      ...mode === "boss" ? [boss] : round.bot.cards.map(c => c.asset)]);
+  }, [selection, match, pvp, mode, boss, round]);
   useEffect(() => {
     if (match || invitation?.proof) return;
     setMusicScene("select");
@@ -268,6 +283,7 @@ function PlayMode({ mode, wallet, onConnect, exit }: {
         </div>;
       })}
     </div>
+    {!pvp && selection.length === 3 && <Graphics/>}
     {!pvp && selection.length === 3 && <FighterSetup arena={arena} setArena={setArena}
       assets={selection.map(i => round.pool[i].asset)} skins={skins}
       styleCard={mode !== "training" ? undefined : (slot,rank) => setStyles(prev => {
@@ -289,7 +305,9 @@ function PlayMode({ mode, wallet, onConnect, exit }: {
 export default function Arcade({initial, wallet, onExit, onConnect, onGuide, onLesson}:Props) {
   const [screen, setScreen] = useState(initial);
   const open = (s: Screen) => {
-    if (s !== "pvp" && inviteInUrl()) history.replaceState(null,"",location.pathname + location.search);
+    if (s === "world" && BOSS_ROUTE) history.replaceState(null,"",BOSS_ROUTE);
+    else if (location.hash === BOSS_ROUTE || (s !== "pvp" && inviteInUrl()))
+      history.replaceState(null,"",location.pathname + location.search);
     window.scrollTo(0,0);
     setScreen(s);
   };
@@ -306,6 +324,7 @@ export default function Arcade({initial, wallet, onExit, onConnect, onGuide, onL
     </header>
     {screen === "hub" ? <Modes open={open}/> : screen === "watch" ? <Spectator/> : screen === "profile" ? <Profile/>
       : screen === "moves" ? <MoveGallery/>
+      : screen === "world" ? <Suspense fallback={<p role="status">…</p>}><WorldBoss wallet={wallet} onConnect={onConnect}/></Suspense>
       : screen === "lesson" ? <FirstBattle onArcade={back} onComplete={onLesson}/>
       : <PlayMode key={screen} mode={screen} wallet={wallet} onConnect={onConnect} exit={() => open("hub")}/>}
   </section>;
