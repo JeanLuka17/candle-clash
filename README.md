@@ -19,12 +19,15 @@ Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**.
 
 **Live demo: <https://candle-clash-two.vercel.app>** (free, devnet only, no real money)
 
-**Arcade and the three-chapter tutorial have not been deployed yet.**
-[Run the branch locally](#run-it-locally) to try the steps below.
+The public demo includes Arcade and the three-chapter tutorial. [Run this branch
+locally](#run-it-locally) for **3D combat, market events, pair synergies and the fight report**.
+**World Boss is disabled**: its program passed local MagicSVM tests but still needs an
+authorized upgrade and a live devnet test.
 
-![Candle Clash — Helion, Aurum and Etherion above the market](docs/home.webp)
+![Aurum vs NEXUS in Nexus Core, with BTC, SOL and ETH price calls](docs/combat-3d.webp)
 
-[Duel preview](docs/arena.webp) · [Mobile preview](docs/mobile.webp)
+[Mobile synergy (320 px)](docs/synergy-320.webp) · [Fight report](docs/fight-report.webp) ·
+[Home](docs/home.webp) · [Classic duel](docs/arena.webp)
 
 ### Start without Phantom
 
@@ -41,27 +44,29 @@ Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**.
 - Tap the center card on the home screen to see one of its four attacks. Use the arrows
   or the market prices to switch guardians.
 - **Arcade → Attack gallery** lets you preview all 72 moves: four attacks and a victory
-  sequence per guardian (including NEXUS), eleven pairs and Triple Synergy. Enable sound in
-  the top bar to hear each move. Tap the scene or press Escape to skip.
+  sequence per guardian (including NEXUS), eleven pairs and Triple Synergy. **Combos** also
+  previews the ten playable guardian synergies and their effects. Enable sound in the top
+  bar to hear each move. Tap the scene or press Escape to skip.
 
 ### Arcade
 
-Arcade matches have **no stakes, payouts or ranked wins**. Try **2D Duel** from the home screen,
+Arcade matches have **no stakes, payouts or ranked wins**. Try **3D Duel** (or **2D Duel** in Classic),
 the **Daily challenge** (same round for everyone each UTC day), **Survival** (five
 increasingly rare decks), **Draft** (pick three of six) or **Bosses** (seven legendary opponents).
 
 All five solo modes work without Phantom. At 1× each market second takes 1.4 seconds:
 about 90 seconds per match including halftime, plus pauses and cut-ins. Historical rounds
-offer 2× and 4×, returning to 1× for incoming attacks (seven seconds to react) and the finish.
-**2D Duel → MagicBlock · Live** instead waits for 60 fresh oracle observations after opening.
+offer 2× and 4×, returning to 1× for warnings, halftime and the finish.
+**3D Duel → MagicBlock · Live** instead waits for 60 fresh oracle observations after opening.
 The clock advances by one per sample; pauses and delayed quotes can extend the match. This
 is a local simulation, independent of the staked program.
 
 Pick three cards and call each LONG or SHORT. Every asset has a permanent guardian:
 SOL → Helion, BTC → Aurum, ETH → Etherion, BONK → Blitz, PEPE → Virox. Rarity changes
-their armor. In 2D Duel you can try five cosmetic styles without changing power or skills.
+their armor. In training you can try five cosmetic styles without changing power or skills.
 Defeat Frostfang, Venom, Raijin, Titan, Nyx or Kitsu in **Bosses** to unlock their
-local avatar. Regenerate the articulated sprites with `node app/scripts/fighters.mjs`.
+local avatar. Choose Neon District, Solar Forge, Crystal Palace, Toxic Jungle, Void Dimension
+or Nexus Core before fighting.
 
 - Tap a card to activate its guardian. Open **?** for descriptions and costs. Energy starts at 30,
   recharges by 3 per tick and caps at 100. Falling 5 points behind at a five-second checkpoint
@@ -70,9 +75,18 @@ local avatar. Regenerate the articulated sprites with `node app/scripts/fighters
   Two positive cards unlock Combo. At 30 seconds choose a free flip or hold.
 - Block or counter the three incoming strikes. Each missed strike costs 1.5 points.
   For the last ten seconds, protect or double both future gains and losses.
-- Compare your score against the same round played without actions on the result screen.
+- For a **pair synergy**, select a card → **More** → choose a different asset. All ten pairs
+  work in either order, even when behind. For example, **Golden Sun** absorbs 75% of SOL's
+  new losses and adds 75% to BTC's new gains. **Vault** absorbs 75% of losses on both BTC and
+  PEPE. Each pair costs 35 energy, lasts six ticks and shares a 12-tick cooldown with team
+  Combo. The bonus uses each card's net move in that window and caps at 2.5 points per card.
+- The **fight report** compares both scores and each opening prediction with actual damage.
+  Scrub the chart or replay the last lead change. Try reversing one opening call or removing
+  a skill: the replay rechecks energy and later moves. Individual impacts need not add up.
+  Event rows show how the margin changed during that interval, not points awarded by the event.
+  Missing quotes leave gaps; unverified closes show the official total with limited analysis.
 
-Fighters close the gap and trade blows every 2.4 seconds even when prices are flat.
+Fighters close the gap and trade blows even when prices are flat.
 These animations do not award points. **On fire** marks a card
 worth at least three points and more than half its team's positive contributions for two
 successive samples. The leading team can trigger up to two cut-ins during play. Tactical
@@ -97,6 +111,37 @@ keeps the badges and suppresses automatic cut-ins.
 - **My profile** tracks XP, levels, daily missions, achievements, cosmetics, streaks, card stats
   and the last 50 Arcade and live matches. Progress stays in this browser, separately for guests
   and each wallet. Watching a duel earns no progress.
+
+### What moves the arena?
+
+The detector uses the last four observed changes across the five feeds. It announces an
+event three ticks ahead, runs it for six and waits eight before another warning. A sustained
+signal must ease before it can trigger again. One basis point (bp) is 0.01%.
+
+| Event | Trigger, in priority order | Tactical Arcade effect |
+|---|---|---|
+| Trend Reversal | Two consecutive four-tick median moves change sign, each ≥ 0.75 bp in magnitude | Flip for 10 energy even when ahead |
+| Volatility Storm | Highest minus lowest move ≥ 6 bp, or back-and-forth movement ≥ 1 bp per step | Regenerate 5 energy per tick instead of 3 |
+| Market Freeze | Mean absolute step ≤ 0.24 bp | Shield or Freeze for 8 energy |
+| Bull Rally | Median move ≥ 1.75 bp | Boost LONG for 10 energy |
+| Bear Strike | Median move ≤ −1.75 bp | Boost SHORT for 10 energy |
+
+The guided tutorial skips market events. Ordinary training includes them even with tips.
+In **staked duels** the signals and combo animations are informational. The signed calls,
+on-chain scoring and Hydra settlement determine the result; no skill or visual effect changes it.
+
+### Cooperative World Boss · local verification only
+
+The optional NEXUS event uses separate delegated accounts, with **12,000 shared HP**, three
+phases and at most 12 rounds. VRF selects three assets and an attack (Weak spot, Shield or
+Fury). Each wallet locks three calls before Hydra captures common start and end prices.
+Rust calculates damage, apportions the last HP, and credits event XP, a cosmetic badge at
+1,000 cumulative damage and a top five of synced players. No stakes or cUSDC accounts.
+
+The [program contract](docs/world-boss.md) and [operator runbook](docs/world-boss-client.md)
+cover the upgrade, concurrent smoke test, receipt audit and Phantom verification. The
+client checks delegation and the ER account before allowing actions. It has no simulated boss
+fallback. Keep `VITE_WORLD_BOSS_EVENT` unset until a separate test event passes on devnet.
 
 ### Play live
 
@@ -221,6 +266,25 @@ uses `replay.json` (CSV rows 1281–1341), also the labeled fallback for Market 
 the PvP minute. The invitation exposes the host's picks, so PvP is non-competitive.
 `progress.ts` and `ProfileContext.tsx` keep profiles and saved decks in `localStorage`.
 
+**Rendering.** `FighterStage` feeds the same battle state to the classic renderer or
+`app/src/three/`. The 3D view loads Three.js and selected GLBs on demand, shares geometry,
+clones skeletons and materials, and reuses at most one idle renderer for 15 seconds.
+Each of the 12 original models has 15 bones, three skinned meshes and 21 runtime motions.
+The side camera tracks contact, defense, evasion and reactions; cut-ins use a separate camera
+and the original audio clock. Rendering never supplies prices, damage or a settlement trigger.
+
+Use **Arcade → Graphics** for Auto, High, Battery saver or Classic. Auto adjusts resolution;
+combat targets 60 FPS, portraits and Battery saver target 30. The first successful WebGL2
+draw replaces the fallback. Failed imports, missing models and context loss restore 2D.
+Reduced motion uses static poses and manual report stepping. The landing page and explicit
+Classic mode fetched no Three.js or GLBs in the production preview.
+
+**Measured locally, 18 Dec 2026:** 12 GLBs total 4,457,076 bytes (1,317,348 with local gzip).
+In Chromium on AMD Radeon at 1440×900, Aurum vs NEXUS in Nexus Core had a median **60 FPS**
+in active 45-frame windows, 19–29 draw calls and 31,820–32,372 triangles. Counting the main
+arena across the entire run, including interruptions, gave **52.2 FPS**. The 320×720 check
+used a desktop browser viewport, not a phone GPU. [Method and limits](PITCH_FACTS.md).
+
 **Live play on devnet**
 
 ```mermaid
@@ -319,13 +383,15 @@ flowchart LR
 `cash_out` accept the wallet **or** a session key (`#[session_auth_or]`): a token bound to this
 program, the session key and the wallet, with on-chain expiry.
 
-**What the wallet signs for live play.** Only base-layer transactions, and never an SPL `Approve`, `Revoke` or
+**What the wallet signs for cUSDC play.** Only base-layer transactions, and never an SPL `Approve`, `Revoke` or
 `SetAuthority` (Phantom blocks those as a drainer pattern): entry (player + session; faucet + game
 account + deposit) and cash out (first time: open its own account on the ER; then the eSPL
 withdraw). `node app/scripts/check-wallet-txs.mjs --simulate` builds every one of them with the app's
 code, fails on any ER transaction, SPL Token instruction, unknown program, foreign eATA or foreign
 deposit/withdraw destination, and simulates them on devnet checking the inner instructions and that
 the wallet's token account ends with no delegate. Its self-test feeds it the old approve transaction.
+The gated World Boss client uses a separate flow: base registration and direct ER signatures
+for event actions. Phantom compatibility for that flow still needs a live test.
 
 **Cash out.** The session key signs `cash_out(amount)` on the ER, which moves cUSDC from the game
 account to the ER copy of the wallet's own token account (the program fixes that destination); the
@@ -383,20 +449,30 @@ For the frontend, use Node 24 and Yarn 1. Run these commands from the repository
 Live play and Spectate connect to the deployed devnet program.
 
 ```sh
-yarn --cwd app install
+yarn --cwd app install --frozen-lockfile
 yarn --cwd app dev                 # http://localhost:5173
 ```
 
 ```sh
 # Frontend checks (from the repository root)
 node app/scripts/check-arcade.mjs  # offline: tutorial, modes, powers, turn, attacks, MVP, decks, XP and signed PvP
+node app/scripts/forge-check.mjs   # GLB skin weights, bind poses, clone independence and all 21 clips
+node app/scripts/check-market.mjs  # event timing, fair replay, pair caps, 1,326 historical windows
+node app/scripts/check-fight-report.mjs  # verified totals, gaps, counterfactuals, EN/ES
+node app/scripts/check-wallet-txs.mjs    # 70 static cUSDC wallet cases
 yarn --cwd app build               # type-check and bundle
+
+# Optional asset regeneration (the binaries are checked in)
+node app/scripts/forge.mjs         # 3D models; append 1 5 to regenerate just Aurum and NEXUS
+node app/scripts/fighters.mjs      # classic 2D fallback
 
 # Only when the oracle capture changes: regenerate app/src/data/arcade.json
 node app/scripts/arcade-prices.mjs
 ```
 
 Optional environment variables for the app: `VITE_BASE_RPC`, `VITE_ER_RPC`, `VITE_ER_VALIDATOR`.
+`VITE_COMBAT_3D=off` forces Classic mode at build time. `VITE_WORLD_BOSS_EVENT` is reserved
+for the verified public event ID (positive decimal `u64`).
 They are public (Vite inlines every `VITE_*` value into the bundle): never put a secret in them.
 
 **Deploy to Vercel:** import the repo, set **Root Directory** to `app` (Vite is detected; `app/vercel.json`
@@ -409,9 +485,16 @@ Deployment also requires the Agave 4.5.0 CLI (see `scripts/`).
 ```sh
 # Program (from the repository root)
 yarn build          # IDL + SBPF v3 .so (scripts/build-sbf.sh)
-yarn test           # 51 MagicSVM integration tests (base + ER, VRF, Hydra, session keys, cUSDC)
-cargo test --lib --manifest-path programs/candle-clash/Cargo.toml   # 12 unit tests
+yarn test           # 52 MagicSVM integration tests (base + ER, VRF, Hydra, session keys, cUSDC, co-op)
+cargo test --locked --lib  # 32 native tests
+node app/scripts/smoke-world-boss.mjs --check-idl  # offline against the generated IDL
+node app/scripts/smoke-world-boss.mjs --preflight  # read-only devnet binary, capacity, authority and rent
+```
 
+The following commands are for **financial setup and testing**, separate from the
+[World Boss upgrade](docs/world-boss-client.md).
+
+```sh
 # Deploy the cUSDC program and set up the Arena, faucet and table vault (asks before sending)
 bash scripts/deploy-devnet.sh
 
@@ -419,7 +502,7 @@ bash scripts/deploy-devnet.sh
 # the game account, pack, duel, sale and cash out
 node app/scripts/smoke-devnet.mjs
 
-# Every transaction the wallet can be asked to sign: base only, no SPL approvals (+ devnet simulation)
+# cUSDC wallet transactions: base only, no SPL approvals (+ devnet simulation)
 node app/scripts/check-wallet-txs.mjs --simulate
 
 # The app's eSPL instruction builders match the official SDK byte for byte
@@ -432,7 +515,8 @@ and late VRF callbacks, crank authentication, pack odds and limits, selling card
 expired, belong to another wallet, or are missing, and the cUSDC rules: stake limits, vault coverage,
 the game account (no key can move it with a raw SPL transfer, nobody can spend another player's),
 `cash_out` (only to the wallet's own account, only up to the balance, never for another wallet), the
-faucet limits and expired duels.
+faucet limits and expired duels. The two-player World Boss test uses a controlled clock,
+prices and VRF delivery to check Hydra, receipt conservation, ranking, rewards and financial isolation.
 
 ## Project layout
 
@@ -440,6 +524,8 @@ faucet limits and expired duels.
 programs/candle-clash/   Anchor program (lib.rs, duel.rs scoring, oracle.rs feeds, state.rs)
 tests-magicsvm-rs/       MagicSVM integration tests
 app/                     Vite + React frontend (live play, tutorial, Arcade, profiles)
+app/src/three/           rig playback, contact effects, scenery, presentation and WebGL lifecycle
+app/public/rigs/         original skinned GLBs, generated by app/scripts/forge.mjs
 app/scripts/             Arcade data and checks, devnet smoke test, arena setup, wallet and ranking checks
 scripts/                 SBPF v3 build and devnet deploy
 analysis/                volatility study and recorded oracle samples
@@ -453,6 +539,7 @@ automatic settlement by the crank, the live duel screen, cash out and a leaderbo
 
 Next:
 
+- Upgrade and verify World Boss on devnet before enabling a public event.
 - Commit the Player back to Solana periodically (`commit_player`). While delegated, the
   authoritative state lives on the ER.
 - Competitive on-chain PvP with live prices and stakes. The local Arcade supports friendly challenges.
@@ -467,8 +554,8 @@ Next:
 - **Illustrations:** SVG artwork generated with AI and directed by Steve Ricapa. Tool, as reported and
   still **to be confirmed**: GPT 6.3 Astra Max. The character sources are in `art-src/`; the app ships WebP versions.
 - **Sound effects and particles:** edited from [Kenney](https://kenney.nl)'s CC0 packs
-  ([audio](app/public/audio/LICENSE.txt), [particles](app/public/fx/LICENSE.txt)). The music is
-  synthesized in the browser (`app/src/lib/fx.ts`).
+  ([audio](app/public/audio/LICENSE.txt), [particles](app/public/fx/LICENSE.txt)). The original
+  MP3 soundtrack is generated with `app/scripts/music.py` and mixed by `app/src/lib/soundtrack.ts`.
 - **Fonts:** Exo 2, Oxanium and Space Grotesk ([licenses](app/public/licenses/)).
 
 ## License

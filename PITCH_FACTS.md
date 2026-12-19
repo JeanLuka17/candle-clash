@@ -12,6 +12,66 @@ máximo vistos, no garantías. Las latencias de cliente salen de una sola ubicac
 Explorer del ER: `https://explorer.solana.com/tx/<firma>?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F`.
 Explorer de base: `https://explorer.solana.com/tx/<firma>?cluster=devnet`.
 
+## Combate 3D y Arcade · rama `feature/clash-3d`, 18 dic 2026
+
+Pruebas locales de la rama. La web pública ya incluye el Arcade anterior y el tutorial.
+Las cifras de duelos, latencia y costos de devnet del 17 dic corresponden al programa financiero.
+
+- **12 modelos 3D originales**, 15 huesos por modelo, 21 movimientos esqueléticos, 6 arenas
+  y 5 apariencias para los guardianes de las cartas. La galería reproduce los 48 ataques,
+  12 victorias y 12 combos originales en 3D, y permite probar las 10 sinergias jugables.
+  [Combate](docs/combat-3d.webp) · [Bóveda a 320 px](docs/synergy-320.webp).
+- **Mismos precios, mismas decisiones, mismo resultado** en 2D y 3D. Jefes → NEXUS Ω,
+  `scenario("boss", 117)`, BTC LONG, SOL LONG y ETH SHORT en ese orden, sin habilidades:
+  **+2,81 contra +2,43**. En el segundo 60, la diferencia pasó de −1,20 a +0,38.
+  El [análisis del combate](docs/fight-report.webp) muestra los tres aciertos, las penalizaciones,
+  el cambio de ventaja y la repetición de los segundos 56–60. Los golpes visuales no puntúan.
+- **3 297 eventos** en 1 326 ventanas históricas de 60 s, que se solapan: 718 impulsos alcistas,
+  607 golpes bajistas, 720 tormentas, 650 heladas y 602 cambios de tendencia. Ninguna diferencia
+  de puntaje sin acciones. Con el mismo plan de acciones cambiaron 207 puntajes y el jugador
+  pasó de 961 a 964 victorias. Es una prueba de regresión con una estrategia fija.
+- **10 parejas**, 35 de energía, 6 pulsos de efecto, 12 de recarga compartida. Cada pareja
+  se probó en las 1 326 ventanas; el extra medio por activación fue de **1,26 a 1,58 puntos**
+  según la pareja, con un tope de 2,5 por carta. Fuente: `node app/scripts/check-market.mjs`.
+  En los duelos con apuesta las señales son informativas y las sinergias no modifican el pago.
+- El informe usa muestras observadas y el total oficial. Si faltan muestras marca los huecos;
+  si falta un cierre verificado, limita el análisis. Para estimar el impacto de cada habilidad
+  repite la partida sin ella y revalida las posteriores. Esos impactos no se suman.
+
+### Rendimiento medido en local
+
+| Medición | Resultado y método |
+|---|---|
+| Geometría | `node app/scripts/forge-check.mjs`: 112 146 triángulos en los 12 archivos, entre 8 584 y 11 954 por modelo. Tres mallas con materiales Armor, Carbon y Glow. |
+| Tamaño de modelos | 4 457 076 bytes en disco; 1 317 348 bytes sumando `gzipSync` por archivo a nivel 6. Es compresión local, no tráfico medido en Vercel. |
+| JS inicial | `yarn --cwd app build`: app 119,15 kB gzip, React 45,44 y Solana/Anchor 112,80. Inicio sin Three.js ni GLB; tampoco se descargaron en una partida en modo Clásico. |
+| JS bajo demanda | Gzip: `three.core` 65,91 kB, `view` 119,91 y `show` 10,38; informe 6,74 y World Boss 7,26. |
+| Combate | Chromium, Windows, ANGLE/D3D11 en AMD Radeon Graphics `0x1636`, Auto, ventana 1440×900, lienzo inicial 1258×346. Aurum contra NEXUS en Nexus Core, partida anterior a 4× con ventanas de reacción a 1×. Muestras del lienzo: 19–29 llamadas de dibujo, 31 820–32 372 triángulos. |
+| FPS | En las primeras 73 ventanas activas de 45 fotogramas (`data-fps`): mediana **60**, p10 **58,1**. Conteo de `gl.clear` del lienzo principal: 3 488 fotogramas en 66,80 s, **52,2 FPS** de media incluyendo interrupciones. La arena se detiene durante las cinemáticas, que usan otro lienzo. No son 60 FPS sostenidos en todos los dispositivos. |
+| Ahorro y compatibilidad | En otra partida: 0 dibujos durante pausa, fuera de pantalla y tras la celebración. Comprobados el retorno al 2D al perder WebGL o fallar un GLB, la recuperación al cambiar de guardián y el avance manual del informe con movimiento reducido. |
+| Móvil | Chromium con ventana de **320×720**, español, sin desborde horizontal en selección, combate, galería ni informe. Falta medir FPS en un teléfono físico. |
+
+### World Boss · pendiente de devnet
+
+**Demostrado en MagicSVM local:** dos participantes, capturas de precios controladas, VRF
+determinista y ejecución de Hydra. Daños de 1 032 y 612; NEXUS pasó de 12 000 a 10 356 HP.
+Se acreditaron 113 y 71 XP y una insignia. Repetir la sincronización no volvió a acreditar.
+El test compara antes y después la Arena, los Player, las cuentas de juego y el vault.
+Fuente: `tests-magicsvm-rs/tests/magicsvm/world_boss.rs`.
+
+**Límites de diseño**, no cifras de concurrencia medida: 3 fases, 3 ataques, 12 rondas,
+1 024 predicciones por ronda, una por wallet, y hasta 2 000 HP de daño individual por ronda.
+No hay apuestas ni premios canjeables. La clasificación muestra las cinco mejores contribuciones
+sincronizadas. El límite por wallet no impide que una persona use varias.
+
+**Estado comprobado en modo lectura** (`node app/scripts/smoke-world-boss.mjs --preflight`):
+el binario SBPFv3 local mide 752 848 bytes; el ProgramData de devnet tiene 511 544 bytes de
+capacidad en el slot 534 089 250. `baseBinaryMatches: false`. Ampliación: 241 304 bytes,
+0,621357800 SOL de renta adicional y 1,939008475 SOL de buffer temporal estimado, más comisiones.
+Se requiere la firma de la autoridad de actualización. Faltan la VRF y la liquidación reales del
+evento en el ER, las firmas con Phantom y la [auditoría de recibos](docs/world-boss-client.md).
+`VITE_WORLD_BOSS_EVENT` queda sin definir.
+
 ## Velocidad
 
 | Dato | Valor | Fuente / cómo verificarlo |
@@ -115,14 +175,17 @@ en el futuro"), así que se cambió a la cuenta de juego en PDA.
 
 ## Calidad
 
-- **51 tests de integración** (MagicSVM: base + ER en proceso con los programas reales de oracle, VRF, Hydra,
-  session keys y eSPL) + **12 unitarios**. Todos pasan (`yarn test`, `cargo test --lib`, 17 dic).
+- **Rama 3D, 18 dic:** 52 pruebas de integración en MagicSVM y 32 nativas aprobadas
+  (35 al compilar con `idl-build`, no adicionales). Build de producción con TypeScript,
+  ABI del cliente vs. IDL generado y 70 casos estáticos de firmas de cUSDC aprobados.
+- **Versión del 17 dic:** 51 tests de integración (MagicSVM: base + ER en proceso con los programas de oracle, VRF, Hydra,
+  session keys y eSPL) + 12 unitarios (`yarn test`, `cargo test --lib`).
 - Cubren: precios anómalos del oracle, callbacks VRF falsos o tardíos, crank no autenticado, session keys vencidas o
   de otra wallet, feeds equivocados o viejos (> 10 s), duelos anulados con reembolso, empates, movimientos < 1 bps,
   venta de cartas y cuenta de juego cUSDC.
 - Tutorial e idioma probados en producción con Chromium (17 dic), a 1280 y 375 px: abre en inglés aunque el
   navegador esté en español, los 5 pasos funcionan con y sin wallet, sin errores de consola.
-- JavaScript de producción: 190,8 KB app + 141,6 KB React + 391,9 KB Solana/Anchor (gzip 60,4 / 45,4 / 112,8 KB).
+- JavaScript medido el 17 dic: 190,8 KB app + 141,6 KB React + 391,9 KB Solana/Anchor (gzip 60,4 / 45,4 / 112,8 KB).
 
 ## Integraciones de MagicBlock usadas
 
@@ -147,6 +210,6 @@ Ephemeral Rollup (Player y Arena delegados), Pricing Oracle en el ER (5 feeds Py
 - El crank usa ~75 transacciones por duelo (solo una liquida); ajustable con `CRANK_ITERATIONS`.
 - 8 slots de duelo en la Arena: máximo 8 duelos simultáneos.
 - El Player no se commitea de vuelta a base todavía (`commit_player` pendiente).
-- Solo duelos contra el bot; PvP es la siguiente fase.
+- Duelos con apuesta solo contra el bot. El PvP de Arcade es amistoso, asíncrono y sin apuestas.
 - Si un activo sale de verdad de su banda de precio, se anulan todos los duelos hasta ampliar la banda con un upgrade.
 - Phantom no le dice a la app en qué red está: la app detecta el problema por el saldo de devnet.
