@@ -91,6 +91,10 @@
 .orb-lock svg { width: 12px; height: 12px; stroke-width: 2.6; }
 .orb-face:has(.orb-time) .orb-icon { opacity: .15; }
 .orb-ring { position: absolute; inset: -3px; transform: rotate(-90deg); fill: none; stroke: var(--tone); stroke-width: 3; }
+.tactic-key[data-skill=ultimate] .orb-ring { inset: -6px; }
+.tactic-key[data-skill=ultimate][aria-disabled=false] .tactic-cost {
+  color: #2e1501; background: #ffe482; border-color: #fff3bc;
+}
 .orb-time { position: absolute; color: white; font-size: 15px; text-shadow: 0 1px 2px #000; }
 .tactic-key:focus-visible { outline: 2px solid white; outline-offset: -1px; }
 

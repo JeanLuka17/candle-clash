@@ -8,7 +8,7 @@ export const comboRules = { cost: 35, seconds: 6, cooldown: 12 };
 
 const costs: Record<Skill, number> = {
   turn: 0, power: 20, shield: 15, boost: 25, freeze: 15, counter: 20,
-  ultimate: 65, combo: comboRules.cost, risk: 0, guard: 0, invert: 20,
+  ultimate: 45, combo: comboRules.cost, risk: 0, guard: 0, invert: 20,
 };
 const cooldown: Record<Skill, number> = {
   turn: 60, power: 60, shield: 10, boost: 10, freeze: 9, counter: 10,

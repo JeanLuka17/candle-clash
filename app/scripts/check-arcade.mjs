@@ -64,6 +64,11 @@ for (const mode of ["lesson","pvp"]) {
   assert.equal(duelAt(60,rescue,scoped).duel.score_a,0n);
 }
 assert.deepEqual(duelAt(60,[cast("ultimate",0),cast("combo",2),cast("turn",29),cast("invert",8)]).log.accepted,[]);
+// With no other spending, the fifth market tick charges one team-wide ultimate.
+const earlyUlt = [cast("ultimate",4),cast("ultimate",5),cast("ultimate",35,1)];
+assert.equal(duelAt(5,earlyUlt).log.energy,0);
+assert.deepEqual(duelAt(60,earlyUlt).log.accepted.map(m=>m.frame),[5]);
+assert.deepEqual(duelAt(10,[cast("shield",0),...earlyUlt,cast("ultimate",10)]).log.accepted.map(m=>m.frame),[0,10]);
 const finalCall = duelAt(60,[cast("risk",49),cast("guard",50),cast("risk",52)]);
 assert.deepEqual(finalCall.log.accepted.map(m=>m.kind),["guard"]);
 const tilt = {...flat,prices:flat.prices.map((row,t)=>row.map((v,i)=>i===0 && t>=5?v-100n:v))};

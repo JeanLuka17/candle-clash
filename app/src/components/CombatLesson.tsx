@@ -45,8 +45,8 @@ function drills(selected: number): Drill[] {
       title: l("Charge your energy", "Recarga tu energía"),
       intro: l("Your team starts with 30 energy and gains 3 per second, up to 100. Fast-forward five seconds.",
         "Tu equipo empieza con 30 de energía y recupera 3 por segundo, hasta 100. Avanza cinco segundos."),
-      result: l("30 + 15 = 45. The number on each skill is its energy cost.",
-        "30 + 15 = 45. El número de cada habilidad indica cuánta energía gasta."),
+      result: l("30 + 15 = 45. That’s enough for an Ultimate! Each skill shows its energy cost.",
+        "30 + 15 = 45. ¡Ya te alcanza para una definitiva! Cada habilidad indica su coste de energía."),
     },
     {
       kind: "shield", frame: 5, target: 1, choices: ["shield", "boost"],

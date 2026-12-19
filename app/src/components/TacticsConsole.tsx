@@ -33,7 +33,7 @@ export function skillName(kind: Skill) {
 type OrbProps = {
   kind: keyof typeof icons; label: string; hint: string; cost?: number; reason?: string;
   partner?: number; coin?: typeof ASSETS[number]; recommended?: boolean; used?: boolean;
-  cooldown?: { left: number; total: number }; onCast: () => void;
+  cooldown?: { left: number; total: number }; charge?: number; onCast: () => void;
 };
 
 // The cast may immediately replace the entire row (More, Counter, halftime).
@@ -54,8 +54,9 @@ function flashOrb(button: HTMLButtonElement) {
   window.setTimeout(() => burst.remove(), 600);
 }
 
-export function BattleOrb({kind, label, hint, cost, reason, cooldown, partner, coin, used, recommended, onCast}: OrbProps) {
+export function BattleOrb({kind, label, hint, cost, reason, cooldown, charge, partner, coin, used, recommended, onCast}: OrbProps) {
   const Icon = partner !== undefined ? Link2 : kind==="ultimate" && coin ? ultimateIcons[coin] : icons[kind];
+  const progress = cooldown ? 1 - cooldown.left / cooldown.total : charge;
   const tipId = useId();
   const [peek, setPeek] = useState(false);
   const timer = useRef<number>();
@@ -114,16 +115,16 @@ export function BattleOrb({kind, label, hint, cost, reason, cooldown, partner, c
         </>}
         <span className="orb-face">
           <Icon className="orb-icon" strokeWidth={2.35}/>
-          {cooldown && <>
+          {progress !== undefined &&
             <svg className="orb-ring" viewBox="0 0 48 48">
               <circle cx="24" cy="24" r="22" pathLength="100" strokeDasharray="100"
-                strokeDashoffset={100 * cooldown.left / cooldown.total}/>
-            </svg>
-            <span className="orb-time">{cooldown.left}s</span>
-          </>}
+                strokeDashoffset={100 * (1 - progress)}/>
+            </svg>}
+          {cooldown && <span className="orb-time">{cooldown.left}s</span>}
         </span>
         {reason && !cooldown && <span className="orb-lock">{used ? <Check/> : <LockKeyhole/>}</span>}
-        {!!cost && <span className="tactic-cost"><Zap size={12} fill="currentColor"/>{cost}</span>}
+        {used ? <span className="tactic-cost">{l("Used",kind==="ultimate" ? "Usada" : "Usado")}</span>
+          : !!cost && <span className="tactic-cost"><Zap size={12} fill="currentColor"/>{cost}</span>}
       </span>
       <span className="tactic-name">{label}</span>
     </button>
@@ -174,8 +175,8 @@ export function TacticsConsole({status, fighter, asset, frame, paused, remaining
     return left>0 && applies ? [`${moveName(m)} ${left} s`] : [];
   });
   const recommended = paused || finish ? null : turn ? "turn" : attack ? ready.counter ? "counter" : "shield"
-    : selectedScore < 0n ? ready.invert ? "invert" : "shield" : combo ? "combo"
-    : ready.ultimate ? "ultimate" : selectedScore > 0n ? "boost" : null;
+    : selectedScore < 0n ? ready.invert ? "invert" : "shield" : ready.ultimate ? "ultimate"
+    : combo ? "combo" : selectedScore > 0n ? "boost" : null;
 
   function prompt() {
     if (paused) return l("Paused","En pausa");
@@ -193,8 +194,8 @@ export function TacticsConsole({status, fighter, asset, frame, paused, remaining
     if (beginner && frame < 5) return l("Tap a card first. Skills only affect new points.","Toca una carta. Solo cambian los puntos futuros.");
     if (selectedScore < 0n && ready.invert) return l(`${card} is negative. Flip to switch sides.`,`${card} va en negativo. Invierte su dirección.`);
     if (selectedScore < 0n && ready.shield) return l(`Shield ${card} against further losses.`,`Usa Escudo para frenar las pérdidas de ${card}.`);
+    if (ready.ultimate && !more) return l(`Ultimate ready: ${name} · Once per battle`,`Definitiva lista: ${name} · Una por combate`);
     if (combo) return l("2 positive cards · Team gains ×1.5","2 cartas en positivo · El equipo gana ×1,5");
-    if (ready.ultimate) return l(`${name} ready · One ultimate per battle`,`${name} · Una definitiva por combate`);
     if (selectedScore > 0n && ready.boost) return l(`Boost to double new gains on ${card}.`,`Potencia ${card} para duplicar sus ganancias.`);
     if (trailing && ready.invert) return l("Flip a losing card to change direction.","Invierte una carta que vaya en negativo.");
     if (!ready.shield && !ready.boost) return l("Energy refills automatically.","La energía se recarga sola.");
@@ -227,6 +228,7 @@ export function TacticsConsole({status, fighter, asset, frame, paused, remaining
     const label = pair?.label ?? [skillName(k),suffix].filter(Boolean).join(" ");
     const hint = pair?.hint ?? explain(k) + (k==="power" ? l(" · Until the end"," · Hasta el final") : "");
     return <BattleOrb key={pair?.partner ?? k} kind={k} label={label} hint={hint} cost={costs[k]}
+      charge={k==="ultimate" && !used && energy < costs[k] ? energy / costs[k] : undefined}
       reason={blocked(k,left,!!pair)} used={used} cooldown={cooldown} recommended={!pair && k===recommended}
       partner={pair?.partner} coin={k==="ultimate" ? card : pair?.coin}
       onCast={() => {setMore(false); use(k,pair?.partner);}}/>;
