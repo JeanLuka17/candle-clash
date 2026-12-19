@@ -44,24 +44,25 @@ export function RecordMatch({ duel, lines, id, mode, comeback, initial, moves, c
   </div>;
 }
 
-export function Analysis({ duel, lines, alternatives, rival, initial }: {
-  duel: Duel; lines: CardLine[]; alternatives?: bigint[]; rival: string; initial?: Pick[];
+export function Analysis({ duel, flips, rival }: {
+  duel: Duel; flips: {asset: number; direction: number; gain: bigint; dropped: number}[]; rival: string;
 }) {
   const [choice, setChoice] = useState<number | null>(null);
-  const deck = initial ?? duel.deck_a;
-  const alt = choice !== null ? alternatives?.[choice] ?? (duel.score_a - lines[choice].damage * 2n) : null;
+  const flip = choice !== null ? flips[choice] : undefined;
+  const alt = flip ? duel.score_a + flip.gain : null;
   return <div className="what-if">
     <strong>{l("What if you had called it differently?", "¿Y si hubieras elegido otra dirección?")}</strong>
-    <p>{l("Flip one initial call. Same prices and actions.", "Invierte una predicción inicial. Mismos precios y acciones.")}</p>
+    <p>{l("Flip one opening call. Replay the same prices and recheck later actions.",
+      "Invierte una predicción inicial. Se usan los mismos precios y se revalidan las acciones posteriores.")}</p>
     <div className="arc-row">
-      {lines.map((line, i) => <button key={i} className="btn" aria-pressed={choice === i}
+      {flips.map(({asset,direction}, i) => <button key={i} className="btn" aria-pressed={choice === i}
         onClick={() => setChoice(choice === i ? null : i)}>
-        {ASSETS[line.card.asset]} {deck[i].direction > 0 ? "↓ SHORT" : "↑ LONG"}
+        {ASSETS[asset]} {direction < 0 ? "↓ SHORT" : "↑ LONG"}
       </button>)}
     </div>
     {alt !== null && <output>{fmtPts(alt)} vs {rival} {fmtPts(duel.score_b)} · <b>
       {alt === duel.score_b ? l("Tie", "Empate") : alt > duel.score_b ? l("Win", "Victoria") : l("Loss", "Derrota")}
-    </b></output>}
+    </b>{!!flip?.dropped && <small> · {l("Later actions ruled out","Acciones posteriores invalidadas")}: {flip.dropped}</small>}</output>}
   </div>;
 }
 

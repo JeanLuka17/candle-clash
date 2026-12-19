@@ -1,0 +1,146 @@
+.fight-report {
+  --fr-rival: #c09aff;
+  --fr-pad: clamp(10px, 2cqw, 20px);
+  container: report / inline-size;
+  margin: 0 auto 20px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: linear-gradient(125deg, #111d37, #0d1329 54%, #171530);
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.fight-report :is(h3,h4) { margin: 0; font: 800 17px/1.3 var(--hud); }
+.fight-report h3 { display: flex; align-items: center; gap: 8px; font-size: clamp(18px, 3cqw, 23px); }
+.fight-report h3 svg, .fr-tip :is(svg,b), .fr-moment > b { color: var(--accent); }
+.fight-report p { margin: 5px 0 0; color: var(--copy); font-size: 13px; }
+.fight-report .neg { color: #ff809d; }
+.fight-report :is(button, input) { min-height: 44px; min-width: 0; }
+.fight-report button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: #0a1125;
+  border: 1px solid var(--line-strong);
+  color: var(--copy);
+  font: 700 14px/1.3 var(--hud);
+}
+.fight-report button:hover { border-color: var(--ice); }
+.fight-report :is(button,input):focus-visible { outline: 3px solid var(--ice); outline-offset: 3px; }
+.fr-heading, .fr-final, .fr-counts, .fr-controls, .fr-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+}
+.fr-heading { justify-content: space-between; padding: var(--fr-pad) var(--fr-pad) 6px; }
+.fr-heading strong { font: 800 18px var(--hud); margin-left: 4px; }
+.fr-final { padding: 0 var(--fr-pad) var(--fr-pad); color: var(--copy); }
+.fr-final b, .fr-moment p b, .fr-heading strong { display: inline-block; }
+.fr-a, .fr-score > span:first-child { color: var(--ice); }
+.fr-b, .fr-score > span:last-child { color: var(--fr-rival); }
+.fight-report .fr-limit { color: #ffe196; background: #ffcb4710; padding: 10px var(--fr-pad); margin: 0; }
+.fr-columns, .fr-ledger { display: grid; grid-template-columns: minmax(0,1fr); }
+.fr-columns > div, .fr-ledger > div { min-width: 0; padding: var(--fr-pad); border-top: 1px solid var(--edge); }
+
+/* The score, price calls and damage share one cursor. Keep changes in the
+   readout from shifting the controls as the decisive window plays. */
+.fr-score {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 6px;
+  font-size: 13px;
+}
+.fr-score > span:last-child { text-align: right; }
+.fr-score > span::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 18px;
+  margin-right: 6px;
+  border-top: 3px solid currentColor;
+}
+.fr-score > span:last-child::before { border-top-style: dashed; }
+.fr-score b { display: block; font: 800 clamp(18px, 3cqw, 24px) var(--hud); }
+.fr-score > strong { color: var(--accent); font: 700 15px var(--hud); }
+.fr-plot { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 6px; align-items: stretch; }
+.fr-plot > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: end;
+  font-size: 12px;
+  color: var(--copy);
+}
+.fr-plot > div:has(:only-child) { justify-content: center; }
+.fr-plot svg {
+  display: block;
+  width: 100%;
+  height: clamp(110px, 18cqw, 162px);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background:
+    linear-gradient(#abbaff13 1px, transparent 1px) center / 100% 25%,
+    linear-gradient(90deg, #abbaff13 1px, transparent 1px) center / 20% 100%, #070e20;
+}
+.fr-line { stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.fr-b .fr-line { stroke-dasharray: 6 5; }
+.fr-mark { stroke: var(--accent); stroke-width: 4; opacity: .7; }
+.fr-scrub { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--copy); }
+.fr-scrub input { margin: 0; flex: 1; width: 0; accent-color: var(--ice); cursor: pointer; }
+.fr-context { color: var(--copy); min-height: 26px; font-size: 13px; }
+.fr-context span { color: var(--accent); font-weight: 700; }
+.fr-moment { margin-top: 10px; padding-left: 12px; border-left: 2px solid var(--accent); }
+.fr-controls { margin-top: 10px; gap: 8px; }
+.fr-controls button:first-child { background: #ffcb4714; border-color: #ffcb4773; color: #ffe096; }
+
+.fr-tabs { display: flex; gap: 6px; margin: 10px 0; }
+.fr-tabs button { flex: 1; }
+.fr-tabs button[aria-pressed=true] { border-color: currentColor; background: #133049; color: var(--ice); }
+.fr-tabs button:last-child[aria-pressed=true] { background: #281e47; color: var(--fr-rival); }
+.fr-counts { font-weight: 700; font-size: 13px; color: var(--copy); margin-bottom: 8px; }
+.fr-card { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; border-top: 1px solid var(--edge); padding: 10px 0; }
+.fr-card > div { display: flex; gap: 4px 8px; align-items: center; justify-content: space-between; }
+.fr-card > div:first-child { flex-wrap: wrap; }
+.fr-card span { color: var(--copy); font-size: 13px; }
+.fr-card > div:last-child span { flex: 0 0 4.8em; }
+.fr-card span b { display: block; font: 800 16px var(--hud); }
+.fr-card span:last-child { text-align: right; }
+.fr-card svg { flex: 1; width: 0; min-width: 0; height: 28px; background: #070e20; border-radius: 4px; }
+.fr-ledger ul { padding: 0; margin: 10px 0; list-style: none; }
+.fr-ledger li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--edge);
+}
+.fr-ledger li b { flex-shrink: 0; }
+.fr-ledger small { display: block; color: var(--copy); font-size: 12px; }
+.fr-tip { display: flex; gap: 10px; background: #ffcb470b; border-top: 1px solid var(--edge); padding: var(--fr-pad); }
+.fr-tip svg, .fight-report h3 svg { flex: none; }
+
+@container report (min-width: 710px) {
+  .fr-columns, .fr-ledger { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .fr-columns > div + div, .fr-ledger > div + div { border-left: 1px solid var(--edge); }
+  .fr-ledger > div:only-child { grid-column: 1/-1; }
+}
+@container report (max-width: 340px) {
+  .fr-final { gap: 3px 10px; font-size: 13px; }
+  .fr-final span { flex-basis: 100%; }
+  .fr-card, .fr-ledger, .fr-controls button, .fr-tabs button { font-size: 13px; }
+  .fr-card span, .fr-counts { font-size: 12px; }
+  .fr-card span b { font-size: 14px; }
+  .fr-controls button { flex: auto; padding: 6px; }
+  .fr-ledger li { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fight-report * { animation: none !important; transition: none !important; }
+}
