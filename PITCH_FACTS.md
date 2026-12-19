@@ -23,7 +23,8 @@ Las cifras de duelos, latencia y costos de devnet del 17 dic corresponden al pro
 - **12 modelos 3D originales**, 15 huesos por modelo, 21 movimientos esqueléticos, 6 arenas
   y 5 apariencias para los guardianes de las cartas. La galería reproduce los 48 ataques,
   12 victorias y 12 combos originales en 3D, y permite probar las 10 sinergias jugables.
-  [Combate con orbes de habilidad](docs/arcade-fight.webp) · [Aurum tras activar Sol dorado](docs/arcade-power.webp).
+  [Combate con orbes de habilidad](docs/arcade-fight.webp) · [Sol dorado](docs/arcade-power.webp) ·
+  [Fiebre de oro, la definitiva de Aurum](docs/arcade-ultimate.webp).
 - **Resultado neto en pantalla propia.** Arcade muestra antes del combate lo que se gana o
   pierde: $100 en práctica y PvP, $150 en Diario y Draft, $200 por ronda de Supervivencia,
   $250 en Jefes, $0 al empatar. Son dólares virtuales sin valor real. En Chromium se verificó
@@ -41,8 +42,13 @@ Las cifras de duelos, latencia y costos de devnet del 17 dic corresponden al pro
   el cambio de ventaja y la repetición de los segundos 56–60. Los golpes visuales no puntúan.
 - **3 297 eventos** en 1 326 ventanas históricas de 60 s, que se solapan: 718 impulsos alcistas,
   607 golpes bajistas, 720 tormentas, 650 heladas y 602 cambios de tendencia. Ninguna diferencia
-  de puntaje sin acciones. Con el mismo plan de acciones cambiaron 207 puntajes y el jugador
-  pasó de 961 a 964 victorias. Es una prueba de regresión con una estrategia fija.
+  de puntaje sin acciones. Con un plan fijo de acciones cambiaron 505 puntajes: 952 victorias
+  sin eventos y 963 con eventos. Es una prueba de regresión, no una estimación de la tasa de victoria.
+- **Definitiva de Arcade: 45 de energía**. Con 30 iniciales y 3 por pulso se alcanza en
+  cinco pulsos sin gastar (antes, doce). El anillo dorado indica la carga. Solo se permite
+  una por equipo y combate, incluso al cambiar de guardián. Se probaron las cinco definitivas
+  en Chromium, alternando 2D y 3D, español e inglés. En cada caso, al cambiar de carta
+  tras la cinemática, el orbe quedó marcado como usado.
 - **10 parejas**, 35 de energía, 6 pulsos de efecto, 12 de recarga compartida. Cada pareja
   se probó en las 1 326 ventanas; el extra medio por activación fue de **1,26 a 1,58 puntos**
   según la pareja, con un tope de 2,5 por carta. Fuente: `node app/scripts/check-market.mjs`.
@@ -57,12 +63,14 @@ Las cifras de duelos, latencia y costos de devnet del 17 dic corresponden al pro
 |---|---|
 | Geometría | `node app/scripts/forge-check.mjs`: 112 146 triángulos en los 12 archivos, entre 8 584 y 11 954 por modelo. Tres mallas con materiales Armor, Carbon y Glow. |
 | Tamaño de modelos | 4 457 076 bytes en disco; 1 317 348 bytes sumando `gzipSync` por archivo a nivel 6. Es compresión local, no tráfico medido en Vercel. |
-| JS inicial | `yarn --cwd app build`: app 125,21 kB gzip, React 45,44 y Solana/Anchor 112,80. La parte interactiva bajo la portada suma 7,20 kB al acercarse al área visible. Inicio sin Three.js ni GLB. |
-| JS bajo demanda | Gzip: `three.core` 65,91 kB, `rig` 106,75 y `lobby` 1,09; `view` 19,64, `spectacle` 9,94 y `show` 0,83; informe 6,57 y World Boss 7,24. En el lobby 3D se descargó solo `0.glb` hasta cambiar a Aurum; en Clásico no se cargaron los módulos 3D ni los modelos. |
-| Combate | Chromium, Windows, ANGLE/D3D11 en AMD Radeon Graphics `0x1636`, Auto, ventana 1440×900, lienzo inicial 1258×641 (71 % de la altura). Aurum contra NEXUS en Nexus Core, escenario 117 a 4× con ventanas de reacción a 1×. Muestras del lienzo: 19–24 llamadas de dibujo, 31 820–40 550 triángulos. |
-| FPS | En 67 ventanas activas de 45 fotogramas (`data-fps`): mediana **56,8**, p10 **47,8**. Conteo de `gl.clear` del lienzo principal: 3 058 fotogramas en 62,20 s entre el primer y último dibujo, **49,2 FPS** de media incluyendo interrupciones. La arena se detiene durante las cinemáticas, que usan otro lienzo. El objetivo es 60 FPS; no se sostuvo en esta prueba. |
-| Ahorro y compatibilidad | En otra partida: 0 dibujos durante pausa, fuera de pantalla y tras la celebración. Comprobados el retorno al 2D al perder WebGL o fallar un GLB, la recuperación al cambiar de guardián y el avance manual del informe con movimiento reducido. |
-| Móvil | Chromium con ventana de **320×720**, español, sin desborde horizontal en selección, combate, galería ni informe. Falta medir FPS en un teléfono físico. |
+| JS inicial | `yarn --cwd app build`: app 125,39 kB gzip, React 45,44 y Solana/Anchor 112,80. La parte interactiva bajo la portada suma 7,21 kB al acercarse al área visible. Inicio sin Three.js ni GLB. |
+| JS bajo demanda | Gzip: `Arcade` 25,29 kB, `arcade` 33,53, `three.core` 65,91, `rig` 106,80 y `lobby` 1,09; `view` 19,90, `spectacle` 9,94 y `show` 0,83; informe 6,57 y World Boss 7,24. En el lobby 3D se descargó solo `0.glb` hasta cambiar a Aurum; en Clásico no se cargaron los módulos 3D ni los modelos. |
+| Combate | Compilación de producción local `39f1895`, Chromium, Windows, ANGLE/D3D11 en AMD Radeon Graphics `0x1636`, Auto, ventana 1440×900. Aurum contra NEXUS en Nexus Core, escenario 117 y predicciones indicadas arriba, 4× con ventanas de reacción a 1×. Muestras: 19–24 llamadas de dibujo y 31 820–40 686 triángulos. |
+| Arena | Superficie visible **1440×825** (92 % del alto), antes 1258×641 (71 %). El render interno de Auto empezó en 1386×794, bajó hasta 1053×603 y volvió a 1386×794. El marcador y los controles se dibujan por separado en HTML. |
+| FPS activos | 76 ventanas de 45 fotogramas (`data-fps`), mediana **60,0**, p10 **56,8**. Referencia anterior: 67 ventanas, mediana 56,8 y p10 47,8. |
+| FPS de la partida | Conteo de `gl.clear` del lienzo principal, desde el primer dibujo hasta el último: **3 474 en 62,70 s (55,4 FPS)**, antes 3 058 en 62,20 s (49,2 FPS). Incluye interrupciones. La arena se detiene durante las cinemáticas, que usan otro lienzo. Es una comparación local del mismo escenario, no una garantía de 60 FPS sostenidos. |
+| Ahorro y compatibilidad | En otras partidas: 0 dibujos del lienzo principal durante 500 ms en pausa y 400 ms de cinemática. Comprobados el retorno al 2D al perder WebGL o fallar un GLB, la recuperación al cambiar de guardián y el avance manual del informe con movimiento reducido. |
+| Móvil | Chromium con ventana de [320×720](docs/arcade-fight-320.webp), español, sin desborde horizontal en selección, combate, galería ni informe. También se probaron los controles a 320×568, 568×320 y 844×390. Falta medir FPS en un teléfono físico. |
 
 ### World Boss · pendiente de devnet
 

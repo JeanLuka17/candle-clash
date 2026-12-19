@@ -27,7 +27,8 @@ authorized upgrade and a live devnet test.
 ![Aurum vs NEXUS in Nexus Core, with BTC, SOL and ETH price calls](docs/arcade-fight.webp)
 
 [Home](docs/arcade-home.webp) · [Lobby](docs/arcade-lobby.webp) ·
-[Golden Sun](docs/arcade-power.webp) · [Victory](docs/arcade-result.webp) ·
+[Golden Sun](docs/arcade-power.webp) · [Gold rush](docs/arcade-ultimate.webp) ·
+[Combat at 320 px](docs/arcade-fight-320.webp) · [Victory](docs/arcade-result.webp) ·
 [Defeat at 320 px](docs/arcade-defeat-320.webp) · [Fight report](docs/arcade-analysis.webp)
 
 ### Start without Phantom
@@ -96,7 +97,10 @@ no cash value and never move cUSDC. The demo and introductory drills do not coun
   Use the expand button next to the rival for fullscreen. Energy starts at 30,
   recharges by 3 per tick and caps at 100. Falling 5 points behind at a five-second checkpoint
   grants a one-time 15 energy boost.
-- Shield, boost, flip while behind or use one ultimate. **More** reveals freeze and card power.
+- Shield, boost, flip while behind or use one ultimate per team. The gold ring shows
+  progress toward **45 energy**. Without spending, you can cast by market tick 5
+  (about seven real seconds at 1×). Switching cards changes the ultimate, but doesn't
+  reset its single use. **More** reveals freeze and card power.
   Two positive cards unlock Combo. At 30 seconds choose a free flip or hold.
 - Block or counter the three incoming strikes. Each missed strike costs 1.5 points.
   For the last ten seconds, protect or double both future gains and losses.
@@ -120,13 +124,13 @@ practice waits for each cut-in to finish or be skipped. The final MVP
 requires a positive contribution on the winning side and a verified result. Reduced motion
 keeps the badges and suppresses automatic cut-ins.
 
-| Card | Power | Effect on future moves |
+| Card | Card power (20 energy) | Ultimate (45 energy, 8 ticks) |
 |---|---|---|
-| SOL | Rebirth | Halve losses |
-| BTC | Stampede | Multiply gains by 1.5 |
-| ETH | Inversion | Reverse direction |
-| BONK | Overload | Double gains and losses |
-| PEPE | Toxic shield | Absorb up to 5 points of loss per segment |
+| SOL · Helion | Rebirth: halve losses | Rebirth: add 1.5 points and turn half of any loss into a gain |
+| BTC · Aurum | Stampede: gains ×1.5 | Gold rush: gains ×3 |
+| ETH · Etherion | Inversion: reverse direction | Mirror: score in either direction |
+| BONK · Blitz | Overload: gains and losses ×2 | Rocket: gains ×4 and losses ×2 |
+| PEPE · Virox | Toxic shield: absorb up to 5 points of loss per segment | Venom: add 0.5 points per tick |
 
 - **PvP** is for friendly, asynchronous challenges. Enter a friend's Solana address, sign three
   picks with Phantom and send the invitation link. Your friend signs their picks and sends the
@@ -153,6 +157,9 @@ signal must ease before it can trigger again. One basis point (bp) is 0.01%.
 | Bear Strike | Median move ≤ −1.75 bp | Boost SHORT for 10 energy |
 
 The guided tutorial skips market events. Ordinary training includes them even with tips.
+Across 1,326 overlapping historical minutes, `check-market.mjs` detected 3,297 events.
+Passive scores matched exactly. With the same scripted inputs, 505 scores changed and
+wins went from 952 to 963. This comparison tests one fixed strategy.
 In **staked duels** the signals and combo animations are informational. The signed calls,
 on-chain scoring and Hydra settlement determine the result; no skill or visual effect changes it.
 
@@ -298,23 +305,28 @@ the PvP minute. The invitation exposes the host's picks, so PvP is non-competiti
 `app/src/three/`. The 3D view loads Three.js and selected GLBs on demand, shares geometry,
 clones skeletons and materials, and reuses at most one idle renderer for 15 seconds.
 Each of the 12 original models has 15 bones, three skinned meshes and 21 runtime motions.
-The side camera frames the fighters between the floating decks and zooms at contact.
+The arena fills the width of the window. The side camera frames the fighters between
+the floating decks, above the skill dock, and zooms at contact. On phones in landscape
+the cards move to short side rails so the abilities stay within reach.
 Summons and trails share geometry batches. Cut-ins use a separate camera
 and the original audio clock. Rendering never supplies prices, damage or a settlement trigger.
 
-Use **Arcade → Graphics** for Auto, High, Battery saver or Classic. Auto adjusts resolution;
-combat targets 60 FPS, portraits and Battery saver target 30. The first successful WebGL2
+Use **Arcade → Graphics** for Auto, High, Battery saver or Classic. Auto adjusts the
+internal resolution based on sustained frame times. Combat targets 60 FPS, portraits
+and Battery saver target 30. Paused, offscreen and covered arenas suspend the animation
+loop until a visible change or resume. The first successful WebGL2
 draw replaces the fallback. Failed imports, missing models and context loss restore 2D.
 Reduced motion uses static poses and manual report stepping. The initial home screen
 and explicit Classic mode fetched no Three.js or GLBs in the production preview. Opening
 the 3D lobby loads the selected guardian; other models load as needed.
 
 **Measured locally, 19 Dec 2026:** 12 GLBs total 4,457,076 bytes (1,317,348 with local gzip).
-In Chromium on AMD Radeon at 1440×900, the arena opened at 1258×641. Aurum vs NEXUS
-in Nexus Core had a median **56.8 FPS** in 67 active 45-frame windows, 19–24 draw calls
-and 31,820–40,550 triangles. The main canvas averaged **49.2 FPS** from its first to
-its last draw, including interruptions. The 320×720 check
-used a desktop browser viewport, not a phone GPU. [Method and limits](PITCH_FACTS.md).
+In the production preview on Chromium and AMD Radeon, the arena filled **1440×825**
+of a 1440×900 window, up from 1258×641. Auto varied the internal render size between
+1053×603 and 1386×794. In the same Aurum vs NEXUS scenario, active median FPS rose
+from **56.8 to 60.0** and the 10th percentile from **47.8 to 56.8**. The main canvas
+averaged **55.4 FPS** including interruptions, up from 49.2. Phone layouts were
+checked in a desktop browser. [Method, sample counts and limits](PITCH_FACTS.md).
 
 **Live play on devnet**
 
