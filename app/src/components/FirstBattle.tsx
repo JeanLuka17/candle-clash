@@ -121,7 +121,8 @@ export function FirstBattle({ onArcade, onComplete }: Props) {
   };
 
   useEffect(() => {
-    if (screen !== 8) window.scrollTo(0, 0);
+    if (screen === "playing") heading.current?.closest(".arcade")?.scrollIntoView({block:"start"});
+    else if (screen !== 8) window.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
   }, [screen]);
   useEffect(() => {

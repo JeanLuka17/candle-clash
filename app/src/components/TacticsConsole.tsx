@@ -185,15 +185,15 @@ export function TacticsConsole({status, fighter, asset, frame, paused, remaining
         : ready.shield ? l("Use Shield","Usa Escudo") : l("Defense unavailable","Sin defensa disponible");
       return l(`Hit in ${reactionSeconds} s · ${advice}`,`Golpe en ${reactionSeconds} s · ${advice}`);
     }
-    if (finish) return l("Team gains & losses until the end","Ganancias y pérdidas del equipo hasta el final");
+    if (finish) return l("Team gains & losses","Ganancias y pérdidas del equipo");
     if (hit) return l("Enemy hit · −1.5 pts","Golpe rival · −1,5 pts");
     if (last && frame-last.frame < 2) return `✓ ${moveName(last)} · ${fighters[last.fighter ?? fighter]}`;
     if (status.rally>=0 && frame-status.rally<4) return l("Comeback! +15 energy","¡Remontada! +15 de energía");
     if (running.length) return running.join(" · ");
     if (beginner && frame < 5) return l("Tap a card first. Skills only affect new points.","Toca una carta. Solo cambian los puntos futuros.");
+    if (ready.ultimate && !more) return l(`Ultimate ready: ${name} · Once per battle`,`Definitiva lista: ${name} · Una por combate`);
     if (selectedScore < 0n && ready.invert) return l(`${card} is negative. Flip to switch sides.`,`${card} va en negativo. Invierte su dirección.`);
     if (selectedScore < 0n && ready.shield) return l(`Shield ${card} against further losses.`,`Usa Escudo para frenar las pérdidas de ${card}.`);
-    if (ready.ultimate && !more) return l(`Ultimate ready: ${name} · Once per battle`,`Definitiva lista: ${name} · Una por combate`);
     if (combo) return l("2 positive cards · Team gains ×1.5","2 cartas en positivo · El equipo gana ×1,5");
     if (selectedScore > 0n && ready.boost) return l(`Boost to double new gains on ${card}.`,`Potencia ${card} para duplicar sus ganancias.`);
     if (trailing && ready.invert) return l("Flip a losing card to change direction.","Invierte una carta que vaya en negativo.");

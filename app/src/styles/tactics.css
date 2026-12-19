@@ -81,7 +81,7 @@
   @media (max-height: 530px) {
     .battle .tactics { padding-bottom: 2px; }
     .battle .tactic-charge button { min-height: 36px; }
-    .battle .tactic-prompt { min-height: 48px; }
+    .battle .tactic-prompt { min-height: 46px; }
     .battle .tactics > :is(.tactic-keys,.last-call) .tactic-key { --orb-size: 40px; padding-top: 10px; }
   }
 }
@@ -89,25 +89,23 @@
   .battle .tactics { padding-bottom: 4px; }
   .battle .tactic-prompt { min-height: 52px; margin: 0 auto; padding-block: 1px; }
   .battle .tactic-keys .tactic-key, .battle .last-call .tactic-key { padding-top: 10px; }
-  .battle .tactic-prompt .last-call .tactic-key { padding-top: 3px; }
   @media (max-height: 670px) {
     .battle .tactic-prompt { min-height: 46px; }
     .battle .tactics .tactic-charge button { min-height: 36px; }
     .battle .tactics > :is(.tactic-keys,.last-call) .tactic-key { --orb-size: 40px; padding-top: 8px; }
   }
 }
-@container tactics (max-width: 820px) {
-  .tactic-charge, .tactic-prompt { gap: 10px; font-size: 12px; }
+@container tactics (max-width: 900px) {
+  .tactic-charge, .tactic-prompt { gap: 5px; font-size: 12px; }
   .tactic-charge b, .tactic-more { gap: 1px; }
   .tactic-prompt .last-call { gap: 4px; }
   .tactics .tactic-prompt .tactic-key { --orb-size: 34px; padding-inline: 2px; gap: 10px; }
-  .tactic-prompt .last-call .tactic-name { max-width: 5em; }
+  .tactics .tactic-prompt .last-call .tactic-key { --orb-size: 30px; gap: 4px; padding: 2px; }
+  .tactics .tactic-prompt .last-call .tactic-name { max-width: 4.4em; font-size: 11px; }
 }
 @container tactics (max-width: 420px) or (525px <= width <= 700px) {
   .tactic-charge { gap: 2px; font-size: 11px; }
   .tactic-charge meter { mask: none; height: 7px; }
-  .tactics .tactic-prompt .last-call .tactic-key { flex-direction: column; justify-content: flex-start; gap: 3px; }
-  .tactic-prompt .last-call .tactic-name { max-width: 6em; }
 }
 
 .skill-book {

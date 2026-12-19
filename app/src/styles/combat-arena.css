@@ -252,13 +252,13 @@
   .lesson[data-playing=true] .lesson-actions { padding-block: 4px max(4px,env(safe-area-inset-bottom)); }
   .lesson[data-playing=true] .lesson-actions .btn { min-height: 44px; padding-block: 6px; }
   .lesson .brawl .battle-field .coach-line { padding: 5px; font-size: 13px; line-height: 1.25; }
-  .lesson[data-playing=true] .battle.brawl .battle-field {
+  .lesson .battle.brawl .battle-field {
     --slot: 46px;
     --hud-height: 50px;
   }
   @container battle (max-width: 620px) {
     .battle.brawl.is-tactical .battle-field { --slot: 48px; --ring-min: 122px; }
-    .lesson[data-playing=true] .battle.brawl .battle-field { --ring-min: 120px; }
+    .lesson .battle.brawl .battle-field { --ring-min: 120px; }
   }
   @container battle (max-width: 549px) {
     .battle.brawl.is-tactical .battle-field { --dock: 164px; }
@@ -268,33 +268,41 @@
    off screen. Use short side rails instead, leaving the center for contact. */
 @media (max-height: 530px) {
   @container battle (min-width: 550px) {
-    .battle.brawl.is-tactical .battle-field {
+    .battle.brawl:is(.is-tactical,.lesson *) .battle-field {
       --hud-height: 40px;
-      --cap: 54px;
+      --cap: calc(var(--hud-height) + 14px);
       --rail: clamp(94px, 17cqw, 142px);
       --slot: clamp(40px, 12.5dvh, 58px);
       --gap: 4px;
+      --rail-pad: 4px;
       --ring-side: calc(var(--rail) + var(--edge-pad));
       --ring-top: var(--cap);
       --ring-bottom: 0px;
-      --ring-min: calc(3 * var(--slot) + 16px);
-      --dock: 90px;
+      --ring-min: calc(3 * var(--slot) + 2 * (var(--gap) + var(--rail-pad)));
     }
-    .battle.brawl.is-tactical .battle-board {
+    .battle.brawl.is-tactical .battle-field { --dock: 90px; }
+    .battle.brawl:is(.is-tactical,.lesson *) .battle-board {
       align-self: center;
       grid-template-columns: repeat(2, var(--rail));
       margin-top: var(--cap);
-      padding-block: 4px;
+      padding-block: var(--rail-pad);
       background: none;
     }
-    .is-tactical .battle-deck { grid-template-columns: minmax(0,1fr); }
-    .is-tactical .battle-deck.battle-rival { grid-row: auto; }
-    .battle.brawl.is-tactical .bench-name, .is-tactical .battle-portrait { display: none; }
-    .battle.brawl.is-tactical .battle-readout { display: grid; }
-    .battle.brawl.is-tactical .battle-value { font-size: 18px; margin: 0; }
-    .is-tactical .arena-toggle { height: 36px; }
-    .is-tactical .stage-banner { font-size: 11px; }
+    :is(.is-tactical,.lesson) .battle-deck { grid-template-columns: minmax(0,1fr); }
+    :is(.is-tactical,.lesson) .battle-deck.battle-rival { grid-row: auto; }
+    :is(.is-tactical,.lesson) :is(.bench-name,.battle-portrait) { display: none; }
+    .battle.brawl:is(.is-tactical,.lesson *) .battle-readout { display: grid; }
+    .battle.brawl:is(.is-tactical,.lesson *) .battle-value { font-size: 18px; margin: 0; }
+    :is(.is-tactical,.lesson) .arena-toggle { height: 36px; }
+    :is(.is-tactical,.lesson) .stage-banner { font-size: 11px; }
     .battle.brawl.is-tactical .battle-feed { padding-block: 2px; }
+    @media (max-height: 350px) {
+      .battle.brawl:is(.is-tactical,.lesson *) .battle-field {
+        --slot: 40px; --gap: 3px; --rail-pad: 2px; --hud-height: 36px;
+      }
+      .battle.brawl.is-tactical .battle-field { --dock: 86px; }
+      .battle.brawl.is-tactical .battle-feed { padding-block: 0; font-size: 11px; }
+    }
   }
   .arcade:has(> .practice .fighter-stage) :is(.arc-title,.practice-bar) .btn { min-height: 34px; padding-block: 5px; }
 }
@@ -349,4 +357,20 @@ html:has(.arena-toggle[aria-pressed=true]) { overflow: hidden; }
 @media (max-width: 490px) {
   .arcade:has(.fighter-stage) .practice-bar { justify-content: end; }
   .arcade:has(.fighter-stage) .practice-bar strong { display: none; }
+}
+@media (min-width: 550px) and (max-height: 530px) {
+  .arcade:has(> .lesson[data-playing=true]) {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr);
+    grid-template-rows: auto auto 1fr auto;
+    gap: 0 8px;
+    min-height: 100dvh;
+  }
+  .arcade:has(> .lesson[data-playing=true]) .arc-title h2 { display: none; }
+  .arcade .lesson[data-playing=true] { display: contents; }
+  .lesson[data-playing=true] :is(#lesson-hint,.practice,.lesson-actions) { grid-column: 1 / -1; }
+  .lesson[data-playing=true] .practice { grid-row: 3; display: flex; flex-direction: column; }
+  .lesson[data-playing=true] .lesson-actions { grid-row: 4; }
+  .lesson[data-playing=true] .brawl { display: flex; flex-direction: column; }
+  .lesson[data-playing=true] :is(.brawl,.battle-field) { min-height: 0; flex: 1 0 auto; }
 }
