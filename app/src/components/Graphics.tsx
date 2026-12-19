@@ -62,12 +62,16 @@ export function Viewport({view, ready}: {view: View; ready: (ok: boolean) => voi
   const mode = useQuality();
   const host = useRef<HTMLDivElement>(null);
   const latest = useRef(view);
+  const renderer = useRef<ReturnType<typeof import("../three/view").mount>>();
   latest.current = view;
   const cinema = "variant" in view;
   const [state, setState] = useState("pending");
   useEffect(() => {
     let disposed = false;
-    let release: (() => void) | undefined;
+    const release = () => {
+      renderer.current?.dispose();
+      renderer.current = undefined;
+    };
     const status = (value: string) => {
       if (disposed) return;
       setState(value);
@@ -75,12 +79,13 @@ export function Viewport({view, ready}: {view: View; ready: (ok: boolean) => voi
     };
     status(mode === "2d" ? "off" : "pending");
     if (mode === "2d") return;
-    const fail = () => { status("fallback"); release?.(); };
+    const fail = () => { if (!disposed) { status("fallback"); release(); } };
     void Promise.all([import("../three/view"), cinema ? import("../three/show") : undefined]).then(([{mount},show]) => {
       if (disposed || !host.current) return;
-      release = mount(host.current, mode, () => latest.current, () => status("ready"), fail, show?.presentation);
+      renderer.current = mount(host.current, mode, () => latest.current, () => status("ready"), fail, show?.presentation);
     }).catch(fail);
-    return () => { disposed = true; release?.(); };
+    return () => { disposed = true; release(); };
   }, [mode, ready, view.arena, cinema]);
+  useEffect(() => { renderer.current?.wake(); }, [view]);
   return <div className="clash-viewport" aria-hidden data-state={state} ref={host}/>;
 }

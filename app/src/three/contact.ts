@@ -213,13 +213,13 @@ export function contacts(scene: Scene, lite: boolean) {
     const kick = attack === "kick";
     const left = attack === "jab" || attack === "dive" || (multi && swing !== 1);
     const joint = kick ? "FootR" : left ? "HandL" : "HandR";
-    striker.root.getObjectByName(joint)!.localToWorld(hand.set(0,kick ? 0 : -.115,kick ? .14 : 0));
+    striker.joints[joint].localToWorld(hand.set(0,kick ? 0 : -.115,kick ? .14 : 0));
     if (twin) {
-      striker.root.getObjectByName("HandL")!.localToWorld(other.set(0,-.115,0));
+      striker.joints.HandL.localToWorld(other.set(0,-.115,0));
       hand.lerp(other,.5);
     }
-    striker.root.getObjectByName("Head")!.localToWorld(fx.faceA.set(0,.25,.113));
-    victim.root.getObjectByName("Head")!.localToWorld(fx.faceB.set(0,.25,.113));
+    striker.joints.Head.localToWorld(fx.faceA.set(0,.25,.113));
+    victim.joints.Head.localToWorld(fx.faceB.set(0,.25,.113));
     hand.x *= direction;
     tip.copy(hand);
     const flight = smooth(t,attack === "ultimate" ? .26 : .23,strikes[0]);

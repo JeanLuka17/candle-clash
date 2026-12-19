@@ -103,9 +103,9 @@ export function exchange(scene: Scene, camera: PerspectiveCamera, lite: boolean)
       actor.rim.material.color.setHex(view.alert && i ? 0xff2a53 : actor.color);
     }
     if (!resting && !ranged && hits === 0 && t > .275 && t <= .44) {
-      const limb = attack === "kick" ? "Foot" : "Hand";
-      striker.root.getObjectByName(limb+"L")!.getWorldPosition(point);
-      striker.root.getObjectByName(limb+"R")!.getWorldPosition(other);
+      const kick = attack === "kick";
+      striker.joints[kick ? "FootL" : "HandL"].getWorldPosition(point);
+      striker.joints[kick ? "FootR" : "HandR"].getWorldPosition(other);
       // Close the gap using the actual reach of the animated rig, including
       // species-specific shoulder turns. Never use a hitbox for game scoring.
       const measured = Math.max(point.x * direction,other.x * direction) - striker.pivot.position.x * direction;

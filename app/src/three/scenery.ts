@@ -304,7 +304,9 @@ function builder(root: THREE.Group, arena: number, low: boolean, pulse: ReturnTy
     const surface = new THREE.Mesh(geometry, material);
     if (!ground) {
       surface.frustumCulled = false;
-      surface.renderOrder = -10;
+      // Run the procedural sky last among opaque surfaces. The far-plane
+      // depth test skips noise and star shading behind actors and scenery.
+      surface.renderOrder = 10;
       material.depthWrite = false;
     }
     root.add(surface);

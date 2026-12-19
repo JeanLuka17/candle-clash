@@ -62,11 +62,36 @@ export function mount(host: HTMLElement, mode: Quality, read: () => View,
   let poseTime = 0, celebration = 0, nextFrame = 0;
   const period = 1000 / (mode === "lite" || (!show && !fight) ? 30 : 60);
   let disposed = false, started = false, dirty = true, request = 0;
-  let last = 0, first = 0, frames = 0, previous = "", wanted = "";
-  const maxRatio = Math.min(devicePixelRatio || 1, lite ? 1.1 : mode === "auto" ? 1.5 : 2);
-  let ratio = maxRatio;
+  let last = 0, first = 0, frames = 0, wanted = "";
+  let inView = true, covered = !show && !!document.querySelector(".cinema");
+  let scale = 1, slow = 0, fast = 0, resizePending = false;
+  const pixels = lite ? 480000 : mode === "auto" ? 1100000 : 1800000;
   const ring = fight && host.closest(".brawl") ? host.parentElement?.querySelector<HTMLElement>(".stage-frame") : null;
+  function wake() {
+    if (!request && !disposed && inView && !covered && !document.hidden) request = requestAnimationFrame(frame);
+  }
+  function refresh() {
+    dirty = true;
+    wake();
+  }
+  function visibilityChanged() {
+    if (!inView || covered || document.hidden) {
+      cancelAnimationFrame(request);
+      request = nextFrame = last = first = frames = 0;
+    } else refresh();
+  }
+  // Cut-ins are body portals. Wake when the overlay leaves instead of polling
+  // the DOM on every animation frame, including through the entire cut-in.
+  const overlay = show ? undefined : new MutationObserver(() => {
+    const next = !!document.querySelector(".cinema");
+    if (next === covered) return;
+    covered = next;
+    visibilityChanged();
+  });
+  overlay?.observe(document.body, {childList:true});
+  document.addEventListener("visibilitychange", visibilityChanged);
   const resize = () => {
+    resizePending = false;
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
     if (ring?.clientWidth && ring.clientHeight) {
@@ -77,16 +102,17 @@ export function mount(host: HTMLElement, mode: Quality, read: () => View,
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
     }
-    const dpr = Math.min(ratio, Math.sqrt((lite ? 480000 : 1800000) / (w*h)));
-    renderer.setSize(Math.round(w*dpr), Math.round(h*dpr), false);
-    dirty = true;
+    const dpr = scale * Math.min(devicePixelRatio || 1, lite ? 1.1 : mode === "auto" ? 1.5 : 2,
+      Math.sqrt(pixels / (w*h)));
+    const width = Math.round(w*dpr), height = Math.round(h*dpr);
+    if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false);
+    refresh();
   };
   const observer = new ResizeObserver(resize);
-  let inView = true;
   const visibility = new IntersectionObserver(entries => {
     // On a cold load, layout and scroll can both change before delivery.
     inView = entries[entries.length - 1].isIntersecting;
-    if (inView) dirty = true;
+    visibilityChanged();
   });
   host.append(canvas);
   observer.observe(host);
@@ -118,31 +144,56 @@ export function mount(host: HTMLElement, mode: Quality, read: () => View,
         scene.add(actors[i].pivot);
       }
       canvas.dataset.actors = ids.join(",");
-      dirty = true;
+      refresh();
     }).catch(() => { if (!disposed && signature === wanted) fail(); });
   }
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  const refresh = () => { dirty = true; };
   motion.addEventListener("change", refresh);
+  function sample(now: number) {
+    if (!first) { first = now; return; }
+    if (++frames < 45) return;
+    const fps = frames * 1000 / (now - first);
+    canvas.dataset.fps = fps.toFixed(1);
+    canvas.dataset.draws = String(renderer.info.render.calls);
+    canvas.dataset.triangles = String(renderer.info.render.triangles);
+    first = now;
+    frames = 0;
+    if (mode !== "auto") return;
+    // One slow window can just be the first shader compile. Step down on
+    // sustained pressure and recover slowly to avoid resizing every second.
+    slow = fps < 54 ? slow + 1 : 0;
+    fast = fps >= 59 ? fast + 1 : 0;
+    const next = fps < 42 || slow >= 2 ? Math.max(.68, scale - .12)
+      : fast >= 5 ? Math.min(1, scale + .06) : scale;
+    if (next !== scale) {
+      scale = next;
+      fast = slow = 0;
+      resizePending = true; // Resizing clears the canvas; do it before the next draw.
+    }
+  }
+  let drawn: View | undefined;
   function frame(now: number) {
+    request = 0;
     if (disposed) return;
     if (now + 1 < nextFrame) {
-      request = requestAnimationFrame(frame);
+      wake();
       return;
     }
     nextFrame = (now - nextFrame >= period ? now : nextFrame) + period;
     try {
       const view = read(), battle = !("ids" in view);
       cast(view);
+      if (!actors.length) return; // The model promise wakes the renderer.
       const reduced = motion.matches;
       if (!battle || !view.winner) celebration = 0;
       const frozen = battle && (!!view.paused || (!view.active && !view.winner) || celebration >= 2.5);
-      const covered = (started && !inView) || document.hidden || (!show && !!document.querySelector(".cinema"));
-      const stamp = battle ? `${view.winner}:${view.environment}:${view.alert}:${view.tick}:${frozen}` : "show";
       const dt = last ? Math.min((now-last)/1000, show ? .16 : .08) : 0;
       last = now;
-      if (actors.length && !covered && (dirty || stamp !== previous || (!frozen && !reduced))) {
-        previous = stamp;
+      const changed = battle && drawn && !("ids" in drawn) &&
+        (view.winner !== drawn.winner || view.environment !== drawn.environment || view.alert !== drawn.alert);
+      if (dirty || changed || (!frozen && !reduced)) {
+        if (resizePending) resize();
+        drawn = view;
         dirty = false;
         const elapsed = frozen || reduced ? 0 : dt;
         if (battle && view.winner) celebration += elapsed;
@@ -154,7 +205,9 @@ export function mount(host: HTMLElement, mode: Quality, read: () => View,
             // Track the actual closing distance, keeping aerial and ranged
             // moves in frame and holding the camera still on pause.
             const gap = Math.abs(actors[0].pivot.position.x - actors[1].pivot.position.x);
-            const zoom = 1.05 + (reduced ? 0 : Math.max(0, 2.1 - gap) * .085);
+            const close = Math.max(0, 2.1 - gap);
+            const portrait = Math.max(0, Math.min(1, (1.5 - camera.aspect) * 2));
+            const zoom = 1.05 + (reduced ? 0 : close * (.085 + portrait * .14));
             if (camera.zoom !== zoom) {
               camera.zoom = zoom;
               camera.updateProjectionMatrix();
@@ -171,38 +224,25 @@ export function mount(host: HTMLElement, mode: Quality, read: () => View,
         renderer.render(scene,camera);
         if (!started) {
           started = true;
-          first = now;
           ready();
         }
-        if (!frozen && !reduced && battle && view.active && ++frames >= 45) {
-          const fps = frames * 1000 / (now - first);
-          canvas.dataset.fps = fps.toFixed(1);
-          canvas.dataset.draws = String(renderer.info.render.calls);
-          canvas.dataset.triangles = String(renderer.info.render.triangles);
-          if (mode === "auto") {
-            const next = fps < 46 ? Math.max(.65, ratio*.8) : fps > 57 ? Math.min(maxRatio,ratio+.05) : ratio;
-            if (next !== ratio) { ratio = next; resize(); }
-          }
-          first = now;
-          frames = 0;
-        }
-      } else if (covered || frozen || reduced) {
-        first = now;
-        frames = 0;
+        if (!frozen && !reduced && battle && view.active) sample(now);
       }
-      request = requestAnimationFrame(frame);
+      if (frozen || reduced) nextFrame = last = first = frames = 0;
+      else wake();
     } catch (error) {
       console.warn("Arena unavailable", error);
       fail();
     }
   }
-  request = requestAnimationFrame(frame);
-  return () => {
+  function dispose() {
     if (disposed) return;
     disposed = true;
     cancelAnimationFrame(request);
     observer.disconnect();
     visibility.disconnect();
+    overlay?.disconnect();
+    document.removeEventListener("visibilitychange", visibilityChanged);
     motion.removeEventListener("change", refresh);
     canvas.removeEventListener("webglcontextlost", fail);
     actors.forEach(a => a.dispose());
@@ -211,5 +251,6 @@ export function mount(host: HTMLElement, mode: Quality, read: () => View,
     world.dispose();
     scene.clear();
     release(renderer);
-  };
+  }
+  return { wake, dispose };
 }

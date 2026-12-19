@@ -34,6 +34,12 @@ export function model(id: number) {
 
 export function actor(template: Group, id: number, rank = 0) {
   const root = clone(template);
+  // Resolve attachment points once per clone, not once per frame per effect.
+  const joints = {
+    Head: root.getObjectByName("Head")!,
+    HandL: root.getObjectByName("HandL")!, HandR: root.getObjectByName("HandR")!,
+    FootL: root.getObjectByName("FootL")!, FootR: root.getObjectByName("FootR")!,
+  };
   const pivot = new Group();
   const skin = id < 5 ? rank : 0;
   const color = lights[skin] || hues[id];
@@ -103,6 +109,6 @@ export function actor(template: Group, id: number, rank = 0) {
     }
     pivot.removeFromParent();
   }
-  return {id, rank, pivot, root, motion, color, rim, charge, dispose};
+  return {id, rank, pivot, root, joints, motion, color, rim, charge, dispose};
 }
 export type Actor = ReturnType<typeof actor>;
