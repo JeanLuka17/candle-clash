@@ -59,14 +59,51 @@
   flex-direction: row; justify-content: center; flex-shrink: 0; gap: 11px; padding: 4px 5px;
 }
 .tactics .tactic-prompt .tactic-name { max-width: 7.5em; }
-@container tactics (max-width: 620px) {
+/* A steady-height dock avoids moving the camera and controls on each
+   counter, synergy or endgame prompt. Text can still wrap at higher zoom. */
+@container battle (min-width: 550px) {
+  .battle .tactics {
+    display: grid;
+    grid-template-columns: minmax(0, 610px) minmax(252px, min(43cqw, 450px));
+    grid-template-rows: auto 1fr;
+    justify-content: center;
+    column-gap: clamp(12px, 3cqw, 56px);
+    padding-bottom: 6px;
+  }
+  .tactic-charge, .tactic-prompt { margin: 0; }
+  .tactic-prompt { min-height: 54px; padding-block: 1px; }
+  .tactic-keys, .tactics > .last-call:not([hidden]) {
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+    width: 100%;
+  }
+  .tactics .orb-tip { bottom: calc(100% + 6px); }
+  @media (max-height: 530px) {
+    .battle .tactics { padding-bottom: 2px; }
+    .battle .tactic-charge button { min-height: 36px; }
+    .battle .tactic-prompt { min-height: 48px; }
+    .battle .tactics > :is(.tactic-keys,.last-call) .tactic-key { --orb-size: 40px; padding-top: 10px; }
+  }
+}
+@container battle (max-width: 549px) {
+  .battle .tactics { padding-bottom: 4px; }
+  .battle .tactic-prompt { min-height: 52px; margin: 0 auto; padding-block: 1px; }
+  .battle .tactic-keys .tactic-key, .battle .last-call .tactic-key { padding-top: 10px; }
+  .battle .tactic-prompt .last-call .tactic-key { padding-top: 3px; }
+  @media (max-height: 670px) {
+    .battle .tactic-prompt { min-height: 46px; }
+    .battle .tactics .tactic-charge button { min-height: 36px; }
+    .battle .tactics > :is(.tactic-keys,.last-call) .tactic-key { --orb-size: 40px; padding-top: 8px; }
+  }
+}
+@container tactics (max-width: 820px) {
   .tactic-charge, .tactic-prompt { gap: 10px; font-size: 12px; }
   .tactic-charge b, .tactic-more { gap: 1px; }
   .tactic-prompt .last-call { gap: 4px; }
   .tactics .tactic-prompt .tactic-key { --orb-size: 34px; padding-inline: 2px; gap: 10px; }
   .tactic-prompt .last-call .tactic-name { max-width: 5em; }
 }
-@container tactics (max-width: 420px) {
+@container tactics (max-width: 420px) or (525px <= width <= 700px) {
   .tactic-charge { gap: 2px; font-size: 11px; }
   .tactic-charge meter { mask: none; height: 7px; }
   .tactics .tactic-prompt .last-call .tactic-key { flex-direction: column; justify-content: flex-start; gap: 3px; }

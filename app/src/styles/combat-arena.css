@@ -1,15 +1,25 @@
-/* The field grows around the controls. Only the arena, HUD and hands share
-   a grid cell: prompts, tutorials and live settlement stay in normal flow. */
+/* Keep page navigation reachable above the ring. In a duel the whole window
+   is available to the camera, including the area behind the skill dock. */
+.app .main:has(> :is(.arcade,.replay) .brawl .fighter-stage) { width: 100%; }
+.app:has(.arcade > .practice .fighter-stage, .replay .fighter-stage) { padding-bottom: 0; }
+.replay:has(.fighter-stage) { display: flex; flex-direction: column; min-height: 100dvh; }
+.replay:has(.fighter-stage) > header { margin: 2px 6px; }
+.replay:has(.fighter-stage) > .brawl { display: flex; flex-direction: column; flex: 1 0 auto; }
+.brawl:has(.fighter-stage) { border: 0; border-radius: 0; }
+.brawl:not(.arcade *,.replay *):has(.fighter-stage):not(:has(.arena-toggle[aria-pressed=true])) {
+  margin-inline: min(0px, 50% - 50vw + 10px);
+}
 .brawl .battle-field {
   --edge-pad: clamp(8px, 1.4cqw, 22px);
-  --hud-height: clamp(56px, 8.5dvh, 76px);
+  --hud-height: clamp(56px, 7.5dvh, 76px);
   --cap: calc(var(--hud-height) + 22px);
-  --rail: clamp(150px, 16cqw, 208px);
+  --rail: clamp(146px, 14cqw, 208px);
   --slot: clamp(82px, 10dvh, 88px);
   --gap: clamp(8px, 1.3dvh, 14px);
   --ring-side: calc(var(--rail) + var(--edge-pad));
   --ring-top: var(--cap);
   --ring-bottom: 0px;
+  --dock: 0px;
   --ring-min: calc(3 * var(--slot) + 2 * var(--gap) + 20px);
   background: #080e20;
 }
@@ -28,16 +38,23 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(calc(var(--ring-top) + var(--ring-min) + var(--ring-bottom)), 1fr);
   grid-auto-rows: max-content;
-  min-height: min(890px, 100dvh - var(--outside, 144px));
+  min-height: calc(100dvh - var(--outside, 96px));
 }
-.practice .brawl { --outside: 52px; }
-.replay .brawl { --outside: 164px; }
 .lesson .brawl { --outside: 288px; }
-.practice:has(.fighter-stage) .practice-bar { margin-bottom: 6px; }
 .battle.brawl .fighter-stage, .battle.brawl .battle-hud, .battle.brawl .battle-board { grid-area: 1 / 1; }
 .battle.brawl .fighter-stage { height: auto; border: 0; }
-.brawl .stage-frame { inset: var(--ring-top) var(--ring-side) var(--ring-bottom); }
-.brawl .stage-scenery { bottom: var(--ring-bottom); }
+.brawl .battle-field:has(> .tactics) { --dock: 110px; }
+.brawl .battle-field:has(> .live-calls) { --dock: 84px; }
+.battle.brawl .battle-field:has(> :is(.tactics,.live-calls)) .fighter-stage { grid-row: 1 / span 2; }
+.battle.brawl :is(.tactics,.live-calls) {
+  grid-area: 2 / 1;
+  min-height: var(--dock);
+  z-index: 2;
+  background: linear-gradient(#050c20a6, #060c20fa 85%);
+  border-top: 1px solid #8bbaff42;
+}
+.brawl .stage-frame { inset: var(--ring-top) var(--ring-side) calc(var(--ring-bottom) + var(--dock)); }
+.brawl .stage-scenery { bottom: calc(var(--ring-bottom) + var(--dock)); }
 .brawl .stage-banner {
   top: var(--hud-height);
   background: linear-gradient(#05091cbb, transparent);
@@ -52,8 +69,8 @@
   top: 17%;
   font-size: clamp(15px, 4.2cqw, 34px);
 }
-.brawl .market-cue { inset: auto var(--ring-side) var(--ring-bottom); }
-.brawl .battle-feed { padding: 6px var(--edge-pad); row-gap: 3px; }
+.brawl .market-cue { inset: auto var(--ring-side) calc(var(--ring-bottom) + var(--dock)); }
+.brawl .battle-feed { padding: 4px var(--edge-pad); row-gap: 3px; }
 .lesson .brawl .battle-field .coach-line { margin: 0; padding: 6px; font-size: 14px; }
 .lesson[data-playing=true] .lesson-actions { position: static; }
 
@@ -189,6 +206,10 @@
   .brawl .battle-hit strong { font-size: clamp(13px, 11cqw, 16px); }
   .brawl .battle-streak { left: 110%; }
   .battle.brawl .battle-value { font-size: 23px; }
+  .brawl .battle-feed .battle-comms { display: none; }
+}
+@container battle (max-width: 549px) {
+  .brawl .battle-field:has(> .tactics) { --dock: 186px; }
 }
 @container battle (max-width: 620px) {
   .battle.brawl .battle-field {
@@ -236,8 +257,46 @@
     --hud-height: 50px;
   }
   @container battle (max-width: 620px) {
+    .battle.brawl.is-tactical .battle-field { --slot: 48px; --ring-min: 122px; }
     .lesson[data-playing=true] .battle.brawl .battle-field { --ring-min: 120px; }
   }
+  @container battle (max-width: 549px) {
+    .battle.brawl.is-tactical .battle-field { --dock: 164px; }
+  }
+}
+/* In phone landscape, a row of cards below the fighters would push skills
+   off screen. Use short side rails instead, leaving the center for contact. */
+@media (max-height: 530px) {
+  @container battle (min-width: 550px) {
+    .battle.brawl.is-tactical .battle-field {
+      --hud-height: 40px;
+      --cap: 54px;
+      --rail: clamp(94px, 17cqw, 142px);
+      --slot: clamp(40px, 12.5dvh, 58px);
+      --gap: 4px;
+      --ring-side: calc(var(--rail) + var(--edge-pad));
+      --ring-top: var(--cap);
+      --ring-bottom: 0px;
+      --ring-min: calc(3 * var(--slot) + 16px);
+      --dock: 90px;
+    }
+    .battle.brawl.is-tactical .battle-board {
+      align-self: center;
+      grid-template-columns: repeat(2, var(--rail));
+      margin-top: var(--cap);
+      padding-block: 4px;
+      background: none;
+    }
+    .is-tactical .battle-deck { grid-template-columns: minmax(0,1fr); }
+    .is-tactical .battle-deck.battle-rival { grid-row: auto; }
+    .battle.brawl.is-tactical .bench-name, .is-tactical .battle-portrait { display: none; }
+    .battle.brawl.is-tactical .battle-readout { display: grid; }
+    .battle.brawl.is-tactical .battle-value { font-size: 18px; margin: 0; }
+    .is-tactical .arena-toggle { height: 36px; }
+    .is-tactical .stage-banner { font-size: 11px; }
+    .battle.brawl.is-tactical .battle-feed { padding-block: 2px; }
+  }
+  .arcade:has(> .practice .fighter-stage) :is(.arc-title,.practice-bar) .btn { min-height: 34px; padding-block: 5px; }
 }
 
 /* Fullscreen uses the document (body portals and modal dialogs stay valid).
@@ -265,16 +324,29 @@ html:has(.arena-toggle[aria-pressed=true]) { overflow: hidden; }
 .brawl:has(.arena-toggle[aria-pressed=true]) { border-radius: 0; border: none; }
 .arcade:has(.arena-toggle[aria-pressed=true]) :is(.arc-title,.practice-bar),
 .replay:has(.arena-toggle[aria-pressed=true]) > header { margin: 0 6px; }
-/* Share one row with pause and speed instead of repeating the mode title. */
-.arcade:has(> .practice > .practice-bar):has(.arena-toggle[aria-pressed=true]) {
+/* Keep pause and speed in the same row as Exit, even outside fullscreen.
+   The field absorbs the rest of the viewport, including after rotation. */
+.arcade:has(> .practice > .brawl .fighter-stage) {
   display: grid;
   grid-template-columns: auto minmax(0,1fr);
   grid-template-rows: auto minmax(min-content,1fr);
+  gap: 0 8px;
+  min-height: 100dvh;
+  background: #070d20;
 }
-.arcade:has(.arena-toggle[aria-pressed=true]) > .practice:has(.practice-bar) { display: contents; }
-.arcade:has(.arena-toggle[aria-pressed=true]) > .practice > .brawl { grid-column: 1 / -1; }
-.arcade:has(.arena-toggle[aria-pressed=true]):has(.practice-bar) > .arc-title h2 { display: none; }
+.arcade > .practice:has(.fighter-stage) { display: contents; }
+.arcade > .practice > .brawl:has(.fighter-stage) { grid-column: 1 / -1; display: flex; flex-direction: column; }
+:is(.arcade > .practice,.replay) > .brawl .battle-field { min-height: 0; flex: 1 0 auto; }
+.arcade:has(> .practice .fighter-stage) > small { grid-column: 1 / -1; grid-row: 3; }
+.arcade:has(> .practice .fighter-stage) :is(.arc-title,.practice-bar) { margin: 2px 6px; }
+.arcade:has(> .practice .fighter-stage) > .arc-title h2 { display: none; }
+.arcade:has(> .practice .fighter-stage) :is(.arc-title,.practice-bar) .btn {
+  background: transparent; border-color: transparent; color: #d0def4;
+}
+.arcade:has(> .practice .fighter-stage) :is(.arc-title,.practice-bar) .btn:hover:not(:disabled) {
+  color: var(--cyan); border-color: #52dfff88; background: #182446;
+}
 @media (max-width: 490px) {
-  .arcade:has(.arena-toggle[aria-pressed=true]) .practice-bar { justify-content: end; }
-  .arcade:has(.arena-toggle[aria-pressed=true]) .practice-bar strong { display: none; }
+  .arcade:has(.fighter-stage) .practice-bar { justify-content: end; }
+  .arcade:has(.fighter-stage) .practice-bar strong { display: none; }
 }

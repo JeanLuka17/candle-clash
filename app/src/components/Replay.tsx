@@ -30,11 +30,11 @@ export function Replay({onExit}: {onExit: () => void}) {
   const done = frame === DUEL_DURATION_S;
   const [round, setRound] = useState(0);
   const restart = () => {
-    window.scrollTo(0, 0);
     setFrame(0);
     setPaused(false);
     setRound(n => n + 1);
   };
+  useEffect(() => { document.querySelector(".replay")?.scrollIntoView({block:"start"}); }, [round]);
   useEffect(() => {
     if (paused || done) return;
     const id = setInterval(() => {

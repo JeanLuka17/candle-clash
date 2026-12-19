@@ -135,7 +135,7 @@ export function PracticeBattle({mode, round:seed, hand, opponent = seed.bot, id,
     playSkill(kind);
   };
   useEffect(() => {
-    if (tactical(mode)) document.querySelector(".practice-bar")?.scrollIntoView({block:"start"});
+    if (!lesson) document.querySelector(".arcade")?.scrollIntoView({block:"start"});
     else window.scrollTo(0, 0);
     sfx.deal();
   }, []);

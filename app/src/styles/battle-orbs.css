@@ -76,7 +76,7 @@
   color: #ffdf73; background: #0a1022; border: 1px solid #65617c; border-radius: 10px;
 }
 .tactic-cost {
-  bottom: -6px; padding: 1px 5px 1px 3px;
+  bottom: -6px; padding: 1px 5px 1px 3px; white-space: nowrap;
   font: 800 12px/1.05 var(--display); font-variant-numeric: tabular-nums;
 }
 .orb:has(.tactic-cost) .orb-icon { translate: 0 -6%; }
