@@ -260,12 +260,14 @@ export function DuelBuilder({ player, table, vaultFree, busy, onStart, rematch, 
           })}
         </div>
         <div className="cc-prize">
-          <Trophy size={17} aria-hidden />{es ? "Si ganas" : "Win payout"} ×2
-          <strong>{stakeError ? "—" : fmtUsdc(stake * 2n)} cUSDC</strong>
+          <Trophy size={17} aria-hidden />{es ? "Ganancia neta" : "Net win"}
+          <strong>{stakeError ? "—" : `+${fmtUsdc(stake)}`} cUSDC</strong>
         </div>
         <p id="stake-info" className="cc-note" role="status">
           {stakeError ? <span className="cc-lobby-warn">{stakeError}</span> : (
             <>
+              {es ? "Pago bruto si ganas" : "Gross win payout"}: {fmtUsdc(stake * 2n)} cUSDC · {es ? "Pérdida" : "Loss"}: −{fmtUsdc(stake)} cUSDC
+              <br/>
               {es ? "Empate: reembolso · Reserva: " : "Tie: refund · Vault: "}
               {vaultFree !== null ? fmtUsdc(vaultFree) : "…"} cUSDC
             </>

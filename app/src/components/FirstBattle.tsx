@@ -7,6 +7,7 @@ import { scenario, type Hand, type simulate } from "../lib/arcade";
 import { ASSETS, fmtPower } from "../lib/config";
 import { sfx } from "../lib/fx";
 import { cardDamage, fmtPrice, fmtPts } from "../lib/prices";
+import { virtualDollars, virtualNet } from "../lib/rewards";
 import { CardView, local as l } from "./CardView";
 import { PracticeBattle } from "./PracticeBattle";
 import { CombatLesson } from "./CombatLesson";
@@ -68,6 +69,11 @@ function BattleReview({ result }: { result: Result }) {
   const move = btc.end > btc.start ? l("BTC rose", "BTC subió")
     : btc.end < btc.start ? l("BTC fell", "BTC bajó") : l("BTC stayed flat", "BTC no cambió");
   return <div className="lesson-review">
+    <div className="lesson-net">
+      <b className={duel.winner === 2 ? "neg" : "pos"}>{virtualDollars(virtualNet("training", duel.winner))}</b>
+      {l("Example in virtual dollars · This lesson doesn't change your total.",
+        "Ejemplo en dólares virtuales · Esta lección no cambia tu acumulado.")}
+    </div>
     <div className="lesson-totals">
       <div>{l("You", "Tú")}<strong>{points(duel.score_a)}</strong></div>
       <Swords aria-hidden/>

@@ -189,6 +189,9 @@
   .lesson .battle-hud { padding: 7px 8px; }
   .lesson .battle-vs { padding: 6px 0; }
 }
+.lesson-net { text-align: center; color: var(--text); font-size: 14px; margin: 10px 0 16px; }
+.lesson-net b { display: block; font: 800 clamp(38px, 6vw, 78px)/1.1 var(--display); }
+.lesson-net .neg { color: #ff8198; }
 .lesson-totals { gap: clamp(8px, 4vw, 42px); font: 700 1rem var(--display); }
 .lesson-totals svg { color: var(--muted); flex: none; }
 .lesson-totals strong { display: block; font-size: clamp(1.125rem, 3vw, 1.875rem); margin-top: 4px; }

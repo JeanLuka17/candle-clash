@@ -4,6 +4,7 @@ import { explorerTx } from "../lib/chain";
 import { numLocale } from "../lib/i18n";
 import { fmtPts } from "../lib/prices";
 import { today, type Profile as Stats } from "../lib/progress";
+import { signedChips, virtualDollars } from "../lib/rewards";
 import { guardians, local as l } from "./CardView";
 import { avatarUrl, badges, modeName, useProfile } from "./ProfileContext";
 import { skillName } from "./TacticsConsole";
@@ -36,6 +37,10 @@ export function Profile() {
       </div>
       <progress aria-label="XP" value={p.xp % 250} max={250}/> {p.xp % 250} / 250 XP
       <p>{l("Local progress on this device. Arcade + live matches. Demo and lessons excluded.", "Progreso local en este dispositivo. Arcade y duelos en vivo. La demo y el tutorial no cuentan.")}</p>
+      <div className="arcade-terms">{l("Arcade · virtual net", "Arcade · neto virtual")}
+        <b className={p.arcadeNet < 0 ? "neg" : "pos"}>{virtualDollars(p.arcadeNet)}</b>
+      </div>
+      <small>{l("Simulated dollars. No cash value.", "Dólares simulados. Sin valor real.")}</small>
       <div className="profile-stats">
         <span><Trophy/>{p.wins}/{p.played} {l("won", "ganados")}</span>
         <span><Flame/>{l("Streak", "Racha")} {p.streak} · {l("best", "récord")} {p.best}</span>
@@ -81,8 +86,13 @@ export function Profile() {
       {!p.history.length && <p>{l("Play in Arcade to start your record.", "Juega en Arcade para empezar tu historial.")}</p>}
       {p.history.map(m => <details key={m.id}>
         <summary>{modeName(m.mode)} · {new Date(m.at).toLocaleDateString(numLocale())}
-          <b className={m.a > m.b ? "pos" : m.a < m.b ? "neg" : ""}>{fmtPts(BigInt(m.a))} vs {fmtPts(BigInt(m.b))}</b>
+          <b className={m.a > m.b ? "pos" : m.a < m.b ? "neg" : ""}>
+            {m.virtualNet !== undefined ? `${virtualDollars(m.virtualNet)} · virtual`
+              : m.chipNet !== undefined ? `${signedChips(BigInt(m.chipNet))} cUSDC · devnet`
+              : `${fmtPts(BigInt(m.a))} vs ${fmtPts(BigInt(m.b))}`}
+          </b>
         </summary>
+        <div>{fmtPts(BigInt(m.a))} vs {fmtPts(BigInt(m.b))} pts</div>
         {m.deck.map((c,i) => <div key={i}>{ASSETS[c.asset]} {c.direction === 1 ? "▲ LONG" : "▼ SHORT"} · {m.damage ? fmtPts(BigInt(m.damage[i])) : "—"}
           {m.moves?.filter(move => move.index === i).map(move => <small key={`${move.frame}:${move.kind}`}>
             {" · "}{move.frame}s {skillName(move.kind)}
