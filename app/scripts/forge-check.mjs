@@ -29,7 +29,7 @@ for(const id of ids) {
     assert(bone.getWorldPosition(v).distanceTo(rest.set(x,y,z).multiplyScalar(.001))<1e-6,name);
   }
   const samples=new Map(), soles=[Infinity,Infinity];
-  let faces=0, height=0, blended=0;
+  let faces=0, height=0, blended=0, headArmor=0;
   for(const mesh of meshes) {
     const {position,normal,skinIndex,skinWeight,color}=mesh.geometry.attributes;
     const {bones}=mesh.skeleton;
@@ -48,6 +48,7 @@ for(const id of ids) {
       height=Math.max(height,v.y);
       const bone=bones[a>b?skinIndex.getX(i):skinIndex.getY(i)];
       assert.equal(root.getObjectByName(bone.name),bone);
+      if(bone.name==="Head" && mesh.material.name==="Armor") headArmor++;
       if(bone.name.startsWith("Foot")) {
         const foot=bone.name==="FootL"?0:1;
         soles[foot]=Math.min(soles[foot],v.y);
@@ -60,6 +61,7 @@ for(const id of ids) {
     }
   }
   assert.equal(samples.size,15);
+  if(id<5) assert(headArmor>0,`${id}: head has no tintable armor`);
   assert(soles.every(y=>Math.abs(y)<1e-6));
   assert(height>1.95 && height<2.3 && blended>0);
   const motion=animator(root,id);

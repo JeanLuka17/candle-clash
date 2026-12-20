@@ -51,7 +51,7 @@ export function actor(template: Group, id: number, rank = 0) {
     if (existing) return existing;
     const mat = source.clone();
     if (mat instanceof MeshStandardMaterial) {
-      // Keep the face, markings and weapons intact across cosmetic variants.
+      // Body and head share Armor, while neutral details retain their contrast.
       if (/armor/i.test(mat.name)) {
         armor = mat;
         if (skin) {

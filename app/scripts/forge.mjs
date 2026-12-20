@@ -14,7 +14,8 @@ for(const id of ids) {
   begin(id);
   body();
   back();
-  fixedColors();
+  // Playable guardians share their skin palette across armor and head.
+  if(id>=5) fixedColors();
   head();
   const {glb,vertices,triangles}=encode();
   writeFileSync(new URL(`${id}.glb`,dir),glb);
