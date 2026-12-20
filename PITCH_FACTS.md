@@ -62,15 +62,16 @@ Las cifras de duelos, latencia y costos de devnet del 17 dic corresponden al pro
 | Medición | Resultado y método |
 |---|---|
 | Geometría | `node app/scripts/forge-check.mjs`: 112 146 triángulos en los 12 archivos, entre 8 584 y 11 954 por modelo. Tres mallas con materiales Armor, Carbon y Glow. |
-| Tamaño de modelos | 4 457 076 bytes en disco; 1 317 348 bytes sumando `gzipSync` por archivo a nivel 6. Es compresión local, no tráfico medido en Vercel. |
-| JS inicial | `yarn --cwd app build`: app 125,39 kB gzip, React 45,44 y Solana/Anchor 112,80. La parte interactiva bajo la portada suma 7,21 kB al acercarse al área visible. Inicio sin Three.js ni GLB. |
-| JS bajo demanda | Gzip: `Arcade` 25,29 kB, `arcade` 33,53, `three.core` 65,91, `rig` 106,80 y `lobby` 1,09; `view` 19,90, `spectacle` 9,94 y `show` 0,83; informe 6,57 y World Boss 7,24. En el lobby 3D se descargó solo `0.glb` hasta cambiar a Aurum; en Clásico no se cargaron los módulos 3D ni los modelos. |
+| Tamaño de modelos | 4 457 084 bytes en disco; 1 315 771 bytes sumando `gzipSync` por archivo a nivel 6. Es compresión local, no tráfico medido en Vercel. |
+| JS inicial | `yarn --cwd app build`: app 124,98 kB gzip, React 45,44 y Solana/Anchor 112,80. La parte interactiva bajo la portada suma 7,21 kB al acercarse al área visible. Inicio sin Three.js ni GLB. |
+| JS bajo demanda | Gzip: `Arcade` 25,29 kB, `arcade` 33,53, `three.core` 65,91, módulo del rig 106,90 y `lobby` 1,05; `view` 19,91, `spectacle` 9,94 y `show` 0,83; informe 6,57 y World Boss 7,24. En el lobby 3D se descargó solo `0.glb` hasta cambiar a Aurum; en Clásico no se cargaron los módulos 3D ni los modelos. |
 | Combate | Compilación de producción local `39f1895`, Chromium, Windows, ANGLE/D3D11 en AMD Radeon Graphics `0x1636`, Auto, ventana 1440×900. Aurum contra NEXUS en Nexus Core, escenario 117 y predicciones indicadas arriba, 4× con ventanas de reacción a 1×. Muestras: 19–24 llamadas de dibujo y 31 820–40 686 triángulos. |
 | Arena | Superficie visible **1440×825** (92 % del alto), antes 1258×641 (71 %). El render interno de Auto empezó en 1386×794, bajó hasta 1053×603 y volvió a 1386×794. El marcador y los controles se dibujan por separado en HTML. |
 | FPS activos | 76 ventanas de 45 fotogramas (`data-fps`), mediana **60,0**, p10 **56,8**. Referencia anterior: 67 ventanas, mediana 56,8 y p10 47,8. |
 | FPS de la partida | Conteo de `gl.clear` del lienzo principal, desde el primer dibujo hasta el último: **3 474 en 62,70 s (55,4 FPS)**, antes 3 058 en 62,20 s (49,2 FPS). Incluye interrupciones. La arena se detiene durante las cinemáticas, que usan otro lienzo. Es una comparación local del mismo escenario, no una garantía de 60 FPS sostenidos. |
 | Ahorro y compatibilidad | En otras partidas: 0 dibujos del lienzo principal durante 500 ms en pausa y 400 ms de cinemática. Comprobados el retorno al 2D al perder WebGL o fallar un GLB, la recuperación al cambiar de guardián y el avance manual del informe con movimiento reducido. |
 | Móvil | Chromium con ventana de [320×720](docs/arcade-fight-320.webp), español, sin desborde horizontal en selección, combate, galería ni informe. También se probaron los controles a 320×568, 568×320 y 844×390. Falta medir FPS en un teléfono físico. |
+| Render móvil | Con Chromium a 390×844 y DPR 3, Auto dibujó el combate a 390×773: 301 470 píxeles por fotograma, un 17 % menos que los 364 650 del límite anterior para ese mismo tamaño visible. Al rotar a 844×390 el lienzo interno midió 844×330. Son medidas del búfer, no de FPS en un teléfono. |
 
 ### World Boss · pendiente de devnet
 

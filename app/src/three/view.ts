@@ -5,7 +5,7 @@ import { actor, model, type Actor } from "./rig";
 import { exchange } from "./exchange";
 import type { presentation } from "./show";
 import { scenery } from "./scenery";
-import type { Quality, View } from "./types";
+import { liteGraphics, type Quality, type View } from "./types";
 
 export function preload(ids: number[]) {
   return Promise.allSettled(ids.map(model));
@@ -36,7 +36,7 @@ function release(renderer: WebGLRenderer) {
 export function mount(host: HTMLElement, mode: Quality, read: () => View,
   ready: () => void, fail: () => void, present?: typeof presentation) {
   const initial = read();
-  const lite = mode === "lite" || (mode === "auto" && (innerWidth < 650 || navigator.hardwareConcurrency <= 4));
+  const lite = liteGraphics(mode);
   if (idle && (idle.getContext().isContextLost() || idle.getContext().getContextAttributes()?.antialias === lite)) {
     idle.dispose();
     idle.forceContextLoss();
@@ -65,7 +65,7 @@ export function mount(host: HTMLElement, mode: Quality, read: () => View,
   let last = 0, first = 0, frames = 0, wanted = "";
   let inView = true, covered = !show && !!document.querySelector(".cinema");
   let scale = 1, slow = 0, fast = 0, resizePending = false;
-  const pixels = lite ? 480000 : mode === "auto" ? 1100000 : 1800000;
+  const pixels = lite ? 360000 : mode === "auto" ? 1100000 : 1800000;
   const ring = fight && host.closest(".brawl") ? host.parentElement?.querySelector<HTMLElement>(".stage-frame") : null;
   function wake() {
     if (!request && !disposed && inView && !covered && !document.hidden) request = requestAnimationFrame(frame);
@@ -102,7 +102,7 @@ export function mount(host: HTMLElement, mode: Quality, read: () => View,
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
     }
-    const dpr = scale * Math.min(devicePixelRatio || 1, lite ? 1.1 : mode === "auto" ? 1.5 : 2,
+    const dpr = scale * Math.min(devicePixelRatio || 1, lite ? 1 : mode === "auto" ? 1.5 : 2,
       Math.sqrt(pixels / (w*h)));
     const width = Math.round(w*dpr), height = Math.round(h*dpr);
     if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false);

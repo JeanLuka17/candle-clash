@@ -1,13 +1,13 @@
 import { DirectionalLight, HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer, type Group } from "three";
 import { actor, type Actor } from "./rig";
-import type { Quality } from "./types";
+import { liteGraphics, type Quality } from "./types";
 
 export { model } from "./rig";
 
 // A transparent portrait lets the 3D rig and the SVG fallback share one skyline
 // and energy platform. Keep one WebGL context while swapping models and skins.
 export function createPortrait(host: HTMLElement, quality: Quality, fail: () => void) {
-  const lite = quality === "lite" || (quality === "auto" && (innerWidth < 650 || navigator.hardwareConcurrency <= 4));
+  const lite = liteGraphics(quality);
   const renderer = new WebGLRenderer({alpha:true, antialias:!lite});
   const canvas = renderer.domElement;
   const scene = new Scene();

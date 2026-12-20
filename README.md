@@ -210,8 +210,8 @@ is not deployed and is not required for browser play.
 8. **Ranking:** every player of the program by wins, losses, ties and win rate, your row highlighted.
    It reads the Player accounts straight from the chain (ER, plus base for the full list), no indexer.
 
-The top bar switches EN / ES, music and sound effects. Use the arrow beside **Music** to
-set the volume independently of effects. The eight original tracks cover the lobby, collection,
+The top bar switches EN / ES and controls audio. Use the arrow beside **Music** to set
+the volume of music and effects together; **0%** silences both. The eight original tracks cover the lobby, collection,
 selection, battle, bosses, final stretch, victory and defeat. Regenerate the local MP3s with
 `uv run app/scripts/music.py` and FFmpeg on PATH. The UI respects reduced motion. The original
 character illustrations live in `art-src/`; the app ships local WebP artwork, fonts and sounds.
@@ -312,7 +312,9 @@ Summons and trails share geometry batches. Cut-ins use a separate camera
 and the original audio clock. Rendering never supplies prices, damage or a settlement trigger.
 
 Use **Arcade → Graphics** for Auto, High, Battery saver or Classic. Auto adjusts the
-internal resolution based on sustained frame times. Combat targets 60 FPS, portraits
+internal resolution based on sustained frame times. On phones and touch-first screens
+it starts with lighter scenery, up to 360,000 pixels and at most one render pixel per
+CSS pixel. Choose High for more detail. Combat targets 60 FPS, portraits
 and Battery saver target 30. Paused, offscreen and covered arenas suspend the animation
 loop until a visible change or resume. The first successful WebGL2
 draw replaces the fallback. Failed imports, missing models and context loss restore 2D.
@@ -320,8 +322,9 @@ Reduced motion uses static poses and manual report stepping. The initial home sc
 and explicit Classic mode fetched no Three.js or GLBs in the production preview. Opening
 the 3D lobby loads the selected guardian; other models load as needed.
 
-**Measured locally, 19 Dec 2026:** 12 GLBs total 4,457,076 bytes (1,317,348 with local gzip).
-In the production preview on Chromium and AMD Radeon, the arena filled **1440×825**
+The current 12 GLBs total 4,457,084 bytes (1,315,771 with local gzip).
+**Measured locally, 19 Dec 2026:** In the production preview on Chromium and AMD Radeon,
+the arena filled **1440×825**
 of a 1440×900 window, up from 1258×641. Auto varied the internal render size between
 1053×603 and 1386×794. In the same Aurum vs NEXUS scenario, active median FPS rose
 from **56.8 to 60.0** and the 10th percentile from **47.8 to 56.8**. The main canvas

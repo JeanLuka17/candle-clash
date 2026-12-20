@@ -67,7 +67,11 @@ const sky = /* glsl */ `
     float t = clockTime;
     vec2 q = p - vec2(0., 1.05);
     float r = length(q);
-    float mist = noise(p*vec2(.38,1.5) + vec2(.046*t,0.));
+    #if LOW_DETAIL
+      float mist = .5 + .18*sin(p.x*.72 + p.y*1.4 + .046*t);
+    #else
+      float mist = noise(p*vec2(.38,1.5) + vec2(.046*t,0.));
+    #endif
     vec3 col = mix(horizon, zenith, smoothstep(-1.8, 5., p.y+.72*mist));
     col *= .68 + .38*mist;
     #if STAGE == 0
@@ -283,7 +287,7 @@ function builder(root: THREE.Group, arena: number, low: boolean, pulse: ReturnTy
   function shader(vertexShader: string, fragmentShader: string, kind?: Shape) {
     const sprite = kind === "glow" || kind === "dust";
     return new THREE.ShaderMaterial({
-      uniforms, defines: { STAGE: arena, DUST: kind === "dust", FLOW: kind === "flow" },
+      uniforms, defines: { STAGE: arena, LOW_DETAIL: Number(low), DUST: kind === "dust", FLOW: kind === "flow" },
       vertexShader: uniformsGLSL + vertexShader,
       fragmentShader: uniformsGLSL + fragmentShader,
       toneMapped: false, transparent: sprite, depthWrite: !sprite,
