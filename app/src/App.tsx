@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
-import { BookOpen, Gamepad2, Layers3, Swords, Trophy, Volume2, VolumeX } from "lucide-react";
-import { isSoundOn, reducedMotion, setMusicScene, setSoundOn, sfx } from "./lib/fx";
+import { BookOpen, Gamepad2, Layers3, Swords, Trophy } from "lucide-react";
+import { reducedMotion, setMusicScene, sfx } from "./lib/fx";
 import { MusicControl } from "./components/MusicControl";
 import { Landing, WalletDialog } from "./components/Landing";
 import { useDimension } from "./components/Graphics";
@@ -171,12 +171,7 @@ function Game({wallet, phantom, setWallet}: {
   const [startTx, setStartTx] = useState<{ id: bigint; sig: string }>();
   const { update } = useProfile();
   const [showHelp, setShowHelp] = useState(() => !tourSeen());
-  const [sound, setSound] = useState(isSoundOn());
   const [replaying, setReplaying] = useState(false);
-  const toggleSound = () => {
-    setSoundOn(!sound); // inside the click: browsers allow audio after a gesture
-    setSound(!sound);
-  };
   const tourTabBefore = useRef<Tab | null>(null);
   const logId = useRef(0);
   const actionId = useRef(0);
@@ -647,15 +642,6 @@ function Game({wallet, phantom, setWallet}: {
             <BookOpen size={18} aria-hidden /><span>{t("tour.howTo")}</span>
           </button>
           <MusicControl/>
-          <button
-            className={`sound-toggle ${sound ? "is-on" : ""}`}
-            onClick={toggleSound}
-            aria-pressed={sound}
-            aria-label={sound ? t("fx.mute") : t("fx.unmute")}
-            title={sound ? t("fx.mute") : t("fx.unmute")}
-          >
-            {sound ? <Volume2 size={16} aria-hidden /> : <VolumeX size={16} aria-hidden />}
-          </button>
           {/* Language codes must not be machine-translated (a phone set to Spanish turned "EN" into "ES"). */}
           <div className="lang-switch notranslate" translate="no" role="group" aria-label={t("lang.switch")}>
             {(["en", "es"] as const).map((l) => (
