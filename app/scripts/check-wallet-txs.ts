@@ -1,4 +1,5 @@
-// Guard: nothing the wallet signs may look like a drainer to Phantom.
+// Guard for the cUSDC flow. The optional, non-financial World Boss signs
+// directly on the ER and is checked separately by smoke-world-boss.mjs.
 //
 // Builds, with the app's own code (src/lib/game.ts), every transaction the
 // wallet can be asked to sign, in every funds situation, and fails if one:
@@ -354,7 +355,7 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(
-  "OK: every wallet-signed transaction is a base transaction with no SPL approval of any kind, the wallet as its only signer " +
+  "OK: every cUSDC wallet-signed transaction is a base transaction with no SPL approval of any kind, the wallet as its only signer " +
     "(session creation: wallet first + session key), an explicit compute budget, simulated before signing",
 );
 process.exit(0);

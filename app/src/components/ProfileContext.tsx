@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useSyncExternalStore, type Dispatch
 import { ASSETS } from "../lib/config";
 import { fresh, type Mode, type Profile } from "../lib/progress";
 import { local as l } from "./CardView";
+import { dimension } from "./Graphics";
 
 type Value = { profile: Profile; update: Dispatch<SetStateAction<Profile>> };
 // Keep the provider and lazy Arcade consumers on the same context across Vite refreshes.
@@ -85,7 +86,7 @@ export function ProfileProvider({ owner, children }: { owner: string; children: 
 }
 
 export const modeName = (mode: Mode) => ({
-  lesson: l("Learn by playing", "Aprender jugando"), training: l("2D Duel", "Duelo 2D"),
+  lesson: l("Learn by playing", "Aprender jugando"), training: l(`${dimension()} Duel`, `Duelo ${dimension()}`),
   pulse: l("Live practice","Práctica en vivo"),
   daily: l("Daily challenge", "Desafío diario"), survival: l("Survival", "Supervivencia"),
   draft: "Draft", boss: l("Bosses","Jefes"), pvp: "PvP", live: l("Live", "En vivo"),

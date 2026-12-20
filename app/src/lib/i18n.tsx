@@ -18,8 +18,6 @@ const en = {
   "wallet.logout": "{addr} · log out",
   "common.close": "Close",
 
-  "fx.mute": "Mute sound effects",
-  "fx.unmute": "Enable sound effects",
   "fx.packWaiting": "Shuffling your pack with verifiable randomness…",
   "tour.howTo": "How to play",
   "tour.count": "{i} of {n}",
@@ -279,8 +277,6 @@ const es: Record<Key, string> = {
   "wallet.logout": "{addr} · salir",
   "common.close": "Cerrar",
 
-  "fx.mute": "Silenciar efectos de sonido",
-  "fx.unmute": "Activar efectos de sonido",
   "fx.packWaiting": "Barajando tu sobre con aleatoriedad verificable…",
   "tour.howTo": "Cómo jugar",
   "tour.count": "{i} de {n}",

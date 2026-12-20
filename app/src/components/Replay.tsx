@@ -30,11 +30,11 @@ export function Replay({onExit}: {onExit: () => void}) {
   const done = frame === DUEL_DURATION_S;
   const [round, setRound] = useState(0);
   const restart = () => {
-    window.scrollTo(0, 0);
     setFrame(0);
     setPaused(false);
     setRound(n => n + 1);
   };
+  useEffect(() => { document.querySelector(".replay")?.scrollIntoView({block:"start"}); }, [round]);
   useEffect(() => {
     if (paused || done) return;
     const id = setInterval(() => {
@@ -72,7 +72,8 @@ export function Replay({onExit}: {onExit: () => void}) {
         <button className="btn" aria-label={es ? "Repetir" : "Replay"} onClick={restart}><RotateCcw size={16}/></button>
       </header>
       <LiveDuel key={round} duel={duel} now={start + frame} busy={null}
-        replay={{prices: prices[frame], history: history.map(h => h.slice(0,frame+1)), paused}}
+        replay={{prices: prices[frame], history: history.map(h => h.slice(0,frame+1)), paused,
+          samples: prices.slice(0,frame+1).map((prices,tick)=>({prices,tick}))}}
         onDone={restart} onCancel={onExit} onSettle={onExit} onExpire={onExit} />
     </section>
   );

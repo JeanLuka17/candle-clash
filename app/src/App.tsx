@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
-import { BookOpen, Gamepad2, Layers3, Swords, Trophy, Volume2, VolumeX } from "lucide-react";
-import { isSoundOn, reducedMotion, setMusicScene, setSoundOn, sfx } from "./lib/fx";
+import { BookOpen, Gamepad2, Layers3, Swords, Trophy } from "lucide-react";
+import { reducedMotion, setMusicScene, sfx } from "./lib/fx";
 import { MusicControl } from "./components/MusicControl";
 import { Landing, WalletDialog } from "./components/Landing";
+import { useDimension } from "./components/Graphics";
 import { ProfileProvider, useProfile } from "./components/ProfileContext";
 import type { Screen } from "./components/Arcade";
 import { collect, snapshotDeck } from "./lib/progress";
@@ -18,6 +19,7 @@ import { base, explorerTx, setBatchNotice, waitFor, type SentTx } from "./lib/ch
 import {
   AIRDROP_SOL,
   ASSETS,
+  BOSS_ROUTE,
   DUEL_PENDING_VRF,
   DUEL_RESOLVED,
   DUEL_RUNNING,
@@ -141,6 +143,7 @@ function Game({wallet, phantom, setWallet}: {
   setWallet: (wallet: PublicKey | null) => void;
 }) {
   const [lang, setLangState] = useState<Lang>(getLang());
+  const dimension = useDimension();
   const chooseLang = (l: Lang) => {
     setLang(l);
     setLangState(l);
@@ -161,18 +164,14 @@ function Game({wallet, phantom, setWallet}: {
   const [airdropError, setAirdropError] = useState<string | null>(null);
   const [now, setNow] = useState(nowS());
   const [tour, setTour] = useState(false);
-  const [arcade, setArcade] = useState<Screen | null>(() => hasInvite() ? "pvp" : null);
+  const [arcade, setArcade] = useState<Screen | null>(() =>
+    hasInvite() ? "pvp" : location.hash === BOSS_ROUTE ? "world" : null);
   const [join, setJoin] = useState(false);
   const [rematch, setRematch] = useState<Duel>();
   const [startTx, setStartTx] = useState<{ id: bigint; sig: string }>();
   const { update } = useProfile();
   const [showHelp, setShowHelp] = useState(() => !tourSeen());
-  const [sound, setSound] = useState(isSoundOn());
   const [replaying, setReplaying] = useState(false);
-  const toggleSound = () => {
-    setSoundOn(!sound); // inside the click: browsers allow audio after a gesture
-    setSound(!sound);
-  };
   const tourTabBefore = useRef<Tab | null>(null);
   const logId = useRef(0);
   const actionId = useRef(0);
@@ -350,7 +349,7 @@ function Game({wallet, phantom, setWallet}: {
     setMusicScene(wallet && tab === "collection" ? "collection" : wallet && tab === "duel" ? "select" : "lobby");
   }, [arcade, replaying, live, tab, !!tracked, !!wallet]);
   const exitArcade = useCallback(() => {
-    if (hasInvite()) history.replaceState(null, "", location.pathname + location.search);
+    if (hasInvite() || location.hash === BOSS_ROUTE) history.replaceState(null, "", location.pathname + location.search);
     setArcade(null);
     window.scrollTo(0, 0);
   }, []);
@@ -370,6 +369,7 @@ function Game({wallet, phantom, setWallet}: {
   }, [player, update]);
   useEffect(() => {
     if (live) {
+      if (location.hash === BOSS_ROUTE) history.replaceState(null, "", location.pathname + location.search);
       setTour(false);
       setArcade(null);
     }
@@ -642,15 +642,6 @@ function Game({wallet, phantom, setWallet}: {
             <BookOpen size={18} aria-hidden /><span>{t("tour.howTo")}</span>
           </button>
           <MusicControl/>
-          <button
-            className={`sound-toggle ${sound ? "is-on" : ""}`}
-            onClick={toggleSound}
-            aria-pressed={sound}
-            aria-label={sound ? t("fx.mute") : t("fx.unmute")}
-            title={sound ? t("fx.mute") : t("fx.unmute")}
-          >
-            {sound ? <Volume2 size={16} aria-hidden /> : <VolumeX size={16} aria-hidden />}
-          </button>
           {/* Language codes must not be machine-translated (a phone set to Spanish turned "EN" into "ES"). */}
           <div className="lang-switch notranslate" translate="no" role="group" aria-label={t("lang.switch")}>
             {(["en", "es"] as const).map((l) => (
@@ -687,7 +678,7 @@ function Game({wallet, phantom, setWallet}: {
             onConnect={() => phantom ? connect() : setJoin(true)}
             onGuide={ready && player && !tracked ? openTour : undefined}/>
         </Suspense> : <>
-        {!wallet && <Landing onPlay={() => setJoin(true)} onLearn={() => openArcade("lesson")} onArcade={() => openArcade("hub")} onDuel={() => openArcade("training")}
+        {!wallet && <Landing onConnect={() => setJoin(true)} onMode={openArcade}
           replaying={replaying} setReplaying={setReplaying} />}
         {wallet && !ready && !tracked && <button className="btn" disabled={!!busy} onClick={() => openArcade("hub")}>
           Arcade · {lang === "es" ? "Practicar sin saldo" : "Practice without funds"}
@@ -784,7 +775,7 @@ function Game({wallet, phantom, setWallet}: {
               ) : (<>
                 <div className="training-hint">
                   <button className="btn" disabled={!!busy || live} onClick={() => openArcade("training")}>
-                    <Gamepad2 size={20}/> {lang === "es" ? "Duelo 2D · Usa habilidades en combate · Sin apuesta" : "2D duel · Use skills in battle · No stakes"}
+                    <Gamepad2 size={20}/> {lang === "es" ? `Duelo ${dimension} · Usa habilidades en combate · Sin apuesta` : `${dimension} duel · Use skills in battle · No stakes`}
                   </button>
                 </div>
                 <DuelBuilder

@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pause, Play } from "lucide-react";
 import { simulate, tactical, type Hand, type Move, type Rule, type Scenario } from "../lib/arcade";
 import { DUEL_DURATION_S } from "../lib/config";
 import { confetti, playSkill, sfx } from "../lib/fx";
-import { fetchPrices, fmtPts, toNumber } from "../lib/prices";
+import { fetchPrices, toNumber } from "../lib/prices";
+import { synergy } from "../lib/synergies";
 import { local as l } from "./CardView";
 import { tactics, type Skill } from "../lib/tactics";
-import { TacticsConsole, skillName } from "./TacticsConsole";
+import { TacticsConsole } from "./TacticsConsole";
 import { fighters } from "./FighterStage";
 import { LiveDuel } from "./LiveDuel";
 import { modeName } from "./ProfileContext";
@@ -80,12 +81,15 @@ export function PracticeBattle({mode, round:seed, hand, opponent = seed.bot, id,
   const pulse = mode==="pulse";
   const [sample, setSample] = useState({round:seed, published:seed.start});
   const [delayed,setDelayed] = useState(false);
-  const round = pulse ? sample.round : seed;
+  const base = pulse ? sample.round : seed;
+  const round = useMemo(() => ({
+    ...base, market: tactical(mode) && base.market !== false,
+  }), [base, mode]);
   const [replayFrame, setFrame] = useState(0);
   const frame = pulse ? round.prices.length - 1 : replayFrame;
   const [manualPause, setPaused] = useState(false);
   const [reading,setReading] = useState(false);
-  const [moves, setMoves] = useState<Move[]>([]);
+  const [inputs, setMoves] = useState<Move[]>([]);
   const [remaining, setRemaining] = useState(6);
   const [tips,setTips] = useState(beginner);
   const [readTip,setReadTip] = useState(-1);
@@ -94,35 +98,44 @@ export function PracticeBattle({mode, round:seed, hand, opponent = seed.bot, id,
   const done = frame === DUEL_DURATION_S;
   const turn = tactical(mode) && frame === 30 && remaining > 0;
   const lesson = mode === "lesson";
-  const battle = simulate(round, hand, opponent, frame, moves);
+  const battle = useMemo(() => {
+    const result = simulate(round,hand,opponent,frame,inputs);
+    if (!done) return result;
+    const review = { round, hand, opponent, moves: result.log.accepted };
+    return { ...result, replay: { ...result.replay, review } };
+  },[round,hand,opponent,frame,inputs,done]);
+  const moves = battle.log.accepted;
   const won = battle.duel.winner === 1;
-  const passive = done && tactical(mode) ? simulate(round,hand,opponent,frame,[]).duel.score_a : null;
   const survival = mode === "survival";
   const rival = opponentName ?? (mode === "boss" ? boss===5 ? "NEXUS Ω" : fighters[boss ?? 5] : survival ? `NEXUS ${stage}` : "NEXUS");
   const proceed = () => onDone(won, battle);
   const action = lesson ? l("Continue", "Continuar")
     : survival && won && stage < 5 ? l("Next rival", "Siguiente rival")
-    : l("Back to modes", "Volver a modos");
+    : l("Back to lobby", "Volver al lobby");
   const {trailing} = battle;
-  const status = tactics(frame,moves,battle.replay.side.lines.map(line => line.damage),trailing,battle.log);
+  const status = tactics(frame,moves,battle.replay.side.lines.map(line => line.damage),trailing,battle.log,slot);
+  const assets = hand.cards.map(card => card.asset);
   const fighter = hand.cards[slot].asset;
   const attack = tactical(mode) && status.attack;
   const tip = tips && frame !== readTip && (frame===12 && attack || frame===30 || frame===50);
   const paused = lesson ? lessonPaused : manualPause || tip || reading;
-  const pace = attack || turn || (tactical(mode) && frame >= 50) ? 1 : speed;
+  const warning = battle.replay.events.some(e => e.warn <= frame && frame < e.start);
+  const normalPace = attack || turn || warning || (tactical(mode) && frame >= 50);
+  const pace = normalPace ? 1 : speed;
   const tickMs = tactical(mode) ? normalTick/pace : 1000/pace;
   const reactionSeconds = Math.ceil(status.seconds * normalTick/1000);
   useEffect(() => { if (attack) playSkill("alert"); }, [attack]);
-  const useMove = (kind: Skill) => {
-    if (paused || done || !tactical(mode) || !status.ready[kind] || turn !== (kind === "turn")) return;
+  const useMove = (kind: Skill, partner?: number) => {
+    const ready = partner === undefined ? status.ready[kind]
+      : kind === "combo" && status.pairReady && synergy(fighter,assets[partner]);
+    if (paused || done || !tactical(mode) || !ready || turn !== (kind === "turn")) return;
     const locked = Number(battle.replay.side.lines[slot].damage);
-    setMoves(old => old.some(m => m.frame === frame) ? old : [...old, { index:slot, frame, locked, kind, fighter }]);
+    setMoves(old => old.some(m => m.frame === frame) ? old : [...old, { index:slot, frame, locked, kind, fighter, partner }]);
     if (turn) setRemaining(0);
     playSkill(kind);
   };
   useEffect(() => {
-    if (tactical(mode)) document.querySelector(".practice-bar")?.scrollIntoView({block:"start"});
-    else window.scrollTo(0, 0);
+    if (!lesson) document.querySelector(".arcade")?.scrollIntoView({block:"start"});
     sfx.deal();
   }, []);
   useEffect(() => {
@@ -170,6 +183,7 @@ export function PracticeBattle({mode, round:seed, hand, opponent = seed.bot, id,
   }, [turn, done]);
 
   const powerControls = tactical(mode) && !done && <TacticsConsole status={status} asset={hand.cards[slot].asset}
+    assets={assets} slot={slot} market={round.market}
     fighter={fighter} frame={frame} paused={paused} remaining={turn ? remaining : 0} moves={moves}
     selectedScore={battle.replay.side.lines[slot].damage} direction={battle.duel.deck_a[slot].direction}
     beginner={tips} reactionSeconds={reactionSeconds} onGuide={setReading}
@@ -182,7 +196,7 @@ export function PracticeBattle({mode, round:seed, hand, opponent = seed.bot, id,
       <small>{pulse ? l("MagicBlock · fresh samples","MagicBlock · muestras nuevas") : l("Recorded · market clock","Histórico · reloj de mercado")}</small>
       {delayed && <span role="status">{l("Waiting for quotes…","Esperando precios…")}</span>}
       {!done && <>
-          {!pulse && <button className="btn" disabled={turn || attack || (tactical(mode) && frame>=50)}
+          {!pulse && <button className="btn" disabled={normalPace}
             onClick={() => setSpeed(s => s === 4 ? 1 : s * 2)}
             aria-label={l("Speed","Velocidad")}>{pace}×</button>}
         <button className="btn" onClick={() => setPaused(!paused)} aria-label={paused ? l("Resume","Continuar") : l("Pause","Pausar")}>
@@ -202,15 +216,6 @@ export function PracticeBattle({mode, round:seed, hand, opponent = seed.bot, id,
             : l("Watch BTC. You picked Down, so you score if it falls.", "Mira BTC. Elegiste Baja: sumas puntos si baja."))
           : l("Only the final prices count. The higher total at 0 s wins.", "Solo cuentan los precios finales. Gana quien tenga más puntos al llegar a 0 s.")}
       </div>}
-      {passive !== null && <div className="coach-line">
-        {l("Without your actions","Sin tus acciones")}: {fmtPts(passive)} · {l("Your impact","Tu impacto")}:{" "}
-        <strong className={battle.duel.score_a>=passive ? "pos" : "neg"}>{fmtPts(battle.duel.score_a-passive)} pts</strong>
-      </div>}
-      {done && !!moves.length && <div className="action-trace">{moves.map(m => {
-        const asset = hand.cards[m.index].asset;
-        return <span key={m.frame}>{m.frame}s · {fighters[m.fighter ?? asset]} · {skillName(m.kind)}
-          {m.frame > 0 && ` · ${fmtPts(BigInt(m.locked))} ${l("pts before","pts antes")}`}</span>;
-      })}</div>}
       {done && survival && <div className="coach-line">{won ? (stage === 5 ? l("All five defeated!", "¡Venciste a los cinco!") : l("Round cleared!", "¡Ronda superada!"))
         : l(`Run over · ${stage - 1}/5`, `Fin de la racha · ${stage - 1}/5`)}</div>}
       {done && children}

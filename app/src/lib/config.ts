@@ -12,6 +12,15 @@ export const ER_VALIDATOR = new PublicKey(
 );
 
 export const PROGRAM_ID = new PublicKey(idl.address);
+export function parseBossEventId(value?: string): bigint | null {
+  if (!value || !/^[1-9]\d{0,19}$/.test(value)) return null;
+  const id = BigInt(value);
+  return id <= 0xffff_ffff_ffff_ffffn ? id : null;
+}
+export const WORLD_BOSS_EVENT = parseBossEventId(env.VITE_WORLD_BOSS_EVENT);
+// A Phantom connection remounts the account-specific React tree. Only resume
+// the public event configured by the operator; a link cannot select another PDA.
+export const BOSS_ROUTE = WORLD_BOSS_EVENT ? `#world-boss=${WORLD_BOSS_EVENT}` : null;
 export const DELEGATION_PROGRAM = new PublicKey("DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh");
 export const SESSION_PROGRAM = new PublicKey("KeyspM2ssCJbqUhQ4k7sveSiY4WjnYsrXkC8oDbwde5");
 

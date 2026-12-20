@@ -24,11 +24,15 @@ mod error;
 pub mod oracle;
 pub mod state;
 pub mod tactical;
+pub mod world_boss;
 
 pub use cusdc::*;
 use error::ErrorCode;
 pub use state::*;
 pub use tactical::{PracticePick, TacticalPractice, PRACTICE_SEED};
+pub use world_boss::{
+    BossContribution, BossRank, BossResult, WorldBoss, BOSS_SEED, CONTRIBUTION_SEED,
+};
 
 // cUSDC edition: a separate program from the chips edition (5jyX…), with its own Arena.
 declare_id!("3G3C6WuV1bTQgFAF7aWvviJ1ngz9rtMuexktfbrjziw6");
@@ -849,6 +853,296 @@ pub mod candle_clash {
             .practice
             .finish(round_id, now, || ctx.accounts.feeds.read_all(now))
     }
+
+    /// Base only. The upgrade authority designates a separate ER operator.
+    pub fn init_world_boss(
+        ctx: Context<InitWorldBoss>,
+        event_id: u64,
+        validator: Pubkey,
+        operator: Pubkey,
+    ) -> Result<()> {
+        require!(
+            event_id != 0 && validator != Pubkey::default() && operator != Pubkey::default(),
+            ErrorCode::InvalidBossEvent
+        );
+        let boss = &mut ctx.accounts.boss;
+        boss.event_id = event_id;
+        boss.authority = operator;
+        boss.validator = validator;
+        boss.max_hp = world_boss::MAX_HP;
+        boss.hp = world_boss::MAX_HP;
+        // The event pays its own bounded Hydra rent. No shared sponsor.
+        transfer(
+            CpiContext::new(
+                ctx.accounts.system_program.key(),
+                Transfer {
+                    from: ctx.accounts.authority.to_account_info(),
+                    to: boss.to_account_info(),
+                },
+            ),
+            world_boss::crank_fund()?,
+        )
+    }
+
+    pub fn delegate_world_boss(ctx: Context<DelegateWorldBoss>, event_id: u64) -> Result<()> {
+        let boss = WorldBoss::try_deserialize(&mut &ctx.accounts.boss.try_borrow_data()?[..])?;
+        require_keys_eq!(
+            boss.authority,
+            ctx.accounts.authority.key(),
+            ErrorCode::Unauthorized
+        );
+        require!(boss.event_id == event_id, ErrorCode::InvalidBossEvent);
+        ctx.accounts.delegate_boss(
+            &ctx.accounts.authority,
+            &[BOSS_SEED, &event_id.to_le_bytes()],
+            DelegateConfig {
+                validator: Some(boss.validator),
+                ..Default::default()
+            },
+        )?;
+        Ok(())
+    }
+
+    /// Base. Only immutable metadata is read from the delegated boss's base copy.
+    pub fn init_boss_contribution(ctx: Context<InitBossContribution>, event_id: u64) -> Result<()> {
+        let boss = WorldBoss::try_deserialize(&mut &ctx.accounts.boss.try_borrow_data()?[..])?;
+        require!(boss.event_id == event_id, ErrorCode::InvalidBossEvent);
+        let entry = &mut ctx.accounts.contribution;
+        entry.authority = ctx.accounts.authority.key();
+        entry.event_id = event_id;
+        entry.validator = boss.validator;
+        Ok(())
+    }
+
+    pub fn delegate_boss_contribution(
+        ctx: Context<DelegateBossContribution>,
+        event_id: u64,
+    ) -> Result<()> {
+        let entry = BossContribution::try_deserialize(
+            &mut &ctx.accounts.contribution.try_borrow_data()?[..],
+        )?;
+        require_keys_eq!(
+            entry.authority,
+            ctx.accounts.authority.key(),
+            ErrorCode::Unauthorized
+        );
+        require!(entry.event_id == event_id, ErrorCode::InvalidBossEvent);
+        ctx.accounts.delegate_contribution(
+            &ctx.accounts.authority,
+            &[
+                CONTRIBUTION_SEED,
+                &event_id.to_le_bytes(),
+                entry.authority.as_ref(),
+            ],
+            DelegateConfig {
+                validator: Some(entry.validator),
+                ..Default::default()
+            },
+        )?;
+        Ok(())
+    }
+
+    /// ER. Only the operator pays for and opens the next VRF request.
+    pub fn request_boss_round(ctx: Context<RequestBossRound>, round_id: u64) -> Result<()> {
+        let boss = &mut ctx.accounts.boss;
+        let key = boss.key();
+        let crank = world_boss::crank_address(&key, round_id);
+        boss.request(round_id, crank, Clock::get()?.unix_timestamp)?;
+        let ix = create_request_randomness_ix_const(
+            RequestRandomnessParams {
+                payer: ctx.accounts.authority.key(),
+                oracle_queue: ctx.accounts.oracle_queue.key(),
+                callback_program_id: crate::ID,
+                callback_discriminator: instruction::BossRoundCallback::DISCRIMINATOR.to_vec(),
+                caller_seed: caller_seed(&key, round_id),
+                accounts_metas: Some(vec![
+                    meta(key, true),
+                    meta(crank, true),
+                    meta(EPHEMERAL_VAULT_ID, true),
+                    meta(MAGIC_PROGRAM_ID, false),
+                    meta(
+                        Pubkey::new_from_array(hydra_api::ephemeral::ID.to_bytes()),
+                        false,
+                    ),
+                ]),
+                callback_args: Some(round_id.to_le_bytes().to_vec()),
+            },
+            PROGRAM_IDENTITY,
+        );
+        ctx.accounts
+            .invoke_signed_vrf(&ctx.accounts.authority.to_account_info(), &ix)?;
+        Ok(())
+    }
+
+    /// ER. Open predictions and atomically schedule both price captures.
+    pub fn boss_round_callback(
+        ctx: Context<BossRoundCallback>,
+        randomness: [u8; 32],
+        round_id: u64,
+    ) -> Result<()> {
+        let clock = Clock::get()?;
+        ctx.accounts
+            .boss
+            .open(round_id, randomness, clock.unix_timestamp)?;
+        world_boss::schedule(ctx.accounts, ctx.bumps.boss, clock.slot)
+    }
+
+    pub fn commit_boss_prediction(
+        ctx: Context<CommitBossPrediction>,
+        round_id: u64,
+        directions: [i8; 3],
+    ) -> Result<()> {
+        ctx.accounts.boss.commit(
+            &mut ctx.accounts.contribution,
+            round_id,
+            directions,
+            Clock::get()?.unix_timestamp,
+        )
+    }
+
+    /// ER. Permissionless materialization from a locked receipt; no live oracle.
+    pub fn sync_boss_contribution(ctx: Context<SyncBossContribution>) -> Result<()> {
+        ctx.accounts.boss.sync(&mut ctx.accounts.contribution)
+    }
+
+    /// ER. A manual call can only void a missed round, never take a snapshot.
+    pub fn expire_boss_round(ctx: Context<ExpireBossRound>, round_id: u64) -> Result<()> {
+        ctx.accounts
+            .boss
+            .expire(round_id, Clock::get()?.unix_timestamp)
+    }
+
+    /// ER. Only the expected round's Hydra trigger may capture prices.
+    pub fn crank_boss_round(ctx: Context<CrankBossRound>, round_id: u64) -> Result<()> {
+        let caller = hydra_crank_caller(&ctx.accounts.instructions_sysvar.to_account_info(), 0)?
+            .ok_or(ProgramError::IncorrectAuthority)?;
+        let now = Clock::get()?.unix_timestamp;
+        let feeds = &ctx.accounts.feeds;
+        ctx.accounts
+            .boss
+            .tick(round_id, caller, now, || feeds.read_all(now))
+    }
+}
+
+#[derive(Accounts)]
+#[instruction(event_id: u64)]
+pub struct InitWorldBoss<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(
+        seeds = [crate::ID.as_ref()], bump, seeds::program = ProgramData::owner(),
+        constraint = program_data.upgrade_authority_address == Some(authority.key()) @ ErrorCode::Unauthorized
+    )]
+    pub program_data: Account<'info, ProgramData>,
+    #[account(init, payer = authority, space = 8 + WorldBoss::INIT_SPACE,
+        seeds = [BOSS_SEED, &event_id.to_le_bytes()], bump)]
+    pub boss: Box<Account<'info, WorldBoss>>,
+    pub system_program: Program<'info, System>,
+}
+
+#[delegate]
+#[derive(Accounts)]
+#[instruction(event_id: u64)]
+pub struct DelegateWorldBoss<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    /// CHECK: canonical, program-owned, deserialized and authority checked before delegation.
+    #[account(mut, del, seeds = [BOSS_SEED, &event_id.to_le_bytes()], bump, owner = crate::ID)]
+    pub boss: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
+#[instruction(event_id: u64)]
+pub struct InitBossContribution<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    /// CHECK: delegated base copy of our canonical PDA, discriminator and event checked.
+    #[account(seeds = [BOSS_SEED, &event_id.to_le_bytes()], bump,
+        owner = ephemeral_rollups_sdk::cpi::DELEGATION_PROGRAM_ID)]
+    pub boss: UncheckedAccount<'info>,
+    #[account(init, payer = authority, space = 8 + BossContribution::INIT_SPACE,
+        seeds = [CONTRIBUTION_SEED, &event_id.to_le_bytes(), authority.key().as_ref()], bump)]
+    pub contribution: Account<'info, BossContribution>,
+    pub system_program: Program<'info, System>,
+}
+
+#[delegate]
+#[derive(Accounts)]
+#[instruction(event_id: u64)]
+pub struct DelegateBossContribution<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    /// CHECK: canonical, program-owned, deserialized and authority checked before delegation.
+    #[account(mut, del, owner = crate::ID,
+        seeds = [CONTRIBUTION_SEED, &event_id.to_le_bytes(), authority.key().as_ref()], bump)]
+    pub contribution: UncheckedAccount<'info>,
+}
+
+#[vrf]
+#[derive(Accounts)]
+pub struct RequestBossRound<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(mut, seeds = [BOSS_SEED, &boss.event_id.to_le_bytes()], bump,
+        has_one = authority @ ErrorCode::Unauthorized)]
+    pub boss: Box<Account<'info, WorldBoss>>,
+    /// CHECK: SDK's ER VRF queue.
+    #[account(mut, address = DEFAULT_EPHEMERAL_QUEUE)]
+    pub oracle_queue: UncheckedAccount<'info>,
+}
+
+#[vrf_callback]
+#[derive(Accounts)]
+pub struct BossRoundCallback<'info> {
+    #[account(mut, seeds = [BOSS_SEED, &boss.event_id.to_le_bytes()], bump)]
+    pub boss: Box<Account<'info, WorldBoss>>,
+    /// CHECK: derived from the boss and round ID at request time.
+    #[account(mut, address = boss.crank @ ErrorCode::InvalidCrank)]
+    pub crank: UncheckedAccount<'info>,
+    /// CHECK: MagicBlock ephemeral rent vault.
+    #[account(mut, address = EPHEMERAL_VAULT_ID)]
+    pub vault: UncheckedAccount<'info>,
+    /// CHECK: SDK program ID.
+    #[account(address = MAGIC_PROGRAM_ID)]
+    pub magic_program: UncheckedAccount<'info>,
+    /// CHECK: target of the authenticated Hydra CPI.
+    #[account(address = hydra_api::ephemeral::ID)]
+    pub hydra_program: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
+pub struct CommitBossPrediction<'info> {
+    pub authority: Signer<'info>,
+    #[account(mut, seeds = [BOSS_SEED, &boss.event_id.to_le_bytes()], bump)]
+    pub boss: Box<Account<'info, WorldBoss>>,
+    #[account(mut, has_one = authority @ ErrorCode::Unauthorized,
+        seeds = [CONTRIBUTION_SEED, &boss.event_id.to_le_bytes(), authority.key().as_ref()], bump)]
+    pub contribution: Account<'info, BossContribution>,
+}
+
+#[derive(Accounts)]
+pub struct SyncBossContribution<'info> {
+    #[account(mut, seeds = [BOSS_SEED, &boss.event_id.to_le_bytes()], bump)]
+    pub boss: Box<Account<'info, WorldBoss>>,
+    #[account(mut, seeds = [CONTRIBUTION_SEED, &boss.event_id.to_le_bytes(),
+        contribution.authority.as_ref()], bump)]
+    pub contribution: Account<'info, BossContribution>,
+}
+
+#[derive(Accounts)]
+pub struct ExpireBossRound<'info> {
+    #[account(mut, seeds = [BOSS_SEED, &boss.event_id.to_le_bytes()], bump)]
+    pub boss: Box<Account<'info, WorldBoss>>,
+}
+
+#[derive(Accounts)]
+pub struct CrankBossRound<'info> {
+    #[account(mut, seeds = [BOSS_SEED, &boss.event_id.to_le_bytes()], bump)]
+    pub boss: Box<Account<'info, WorldBoss>>,
+    pub feeds: PriceFeeds<'info>,
+    /// CHECK: SDK checks the top-level trigger at position zero and returns the crank.
+    #[account(address = Instructions::id())]
+    pub instructions_sysvar: UncheckedAccount<'info>,
 }
 
 #[derive(Accounts)]

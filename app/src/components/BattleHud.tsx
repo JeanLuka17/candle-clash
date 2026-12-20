@@ -1,9 +1,12 @@
-import { AudioLines, Coins, Crown, Hourglass, Shield, Swords, Trophy } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AudioLines, Coins, Crown, Hourglass, Maximize, Minimize, Shield, Swords, Trophy } from "lucide-react";
 import { DUEL_PENDING_VRF, DUEL_RESOLVED, fmtUsdc, isVoid, VRF_TIMEOUT_S } from "../lib/config";
 import type { Duel } from "../lib/game";
 import { numLocale, t } from "../lib/i18n";
 import { fmtPts } from "../lib/prices";
 import { avatarUrl, badges, useProfile } from "./ProfileContext";
+import { local as l } from "./CardView";
+import "../styles/combat-arena.css";
 
 type Props = { duel: Duel; left: number; now: number; a: bigint; b: bigint; replay: boolean;
   player: string; rival: string; watch?: boolean; pvp?: boolean; practice?: boolean; lesson?: boolean; pulse?: boolean; boss?: number };
@@ -25,11 +28,60 @@ function Fighter({ rival, score, energy, name, neutral, boss }: { rival?: boolea
           {leading && <Crown size={16} fill="currentColor" aria-hidden />}
           {custom && profile.title >= 0 && <small>{badges[profile.title]}</small>}
         </div>
-        <strong className={`battle-value ${value.length > 7 ? "is-wide" : ""}`}>{value}</strong>
+        <strong className={`battle-value ${value.length > 6 ? "is-wide" : ""}`}>{value}</strong>
         <div className="battle-energy" aria-hidden><i style={{ transform: `scaleX(${energy})` }} /></div>
       </div>
     </div>
   );
+}
+
+function ArenaToggle() {
+  const [expanded, setExpanded] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const ownsScreen = useRef(false);
+  const scroll = useRef(0);
+
+  function exit() {
+    if (ownsScreen.current && document.fullscreenElement === document.documentElement) {
+      void document.exitFullscreen().catch(() => {});
+    }
+    ownsScreen.current = false;
+  }
+  useEffect(() => {
+    if (!expanded) return;
+    const change = () => {
+      if (ownsScreen.current && !document.fullscreenElement) setExpanded(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector("dialog[open], .cinema")) return;
+      e.stopPropagation(); // Esc leaves immersive mode before leaving a replay.
+      setExpanded(false);
+    };
+    document.addEventListener("fullscreenchange", change);
+    window.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("fullscreenchange", change);
+      window.removeEventListener("keydown", escape, true);
+      exit();
+      if (button.current?.isConnected) window.scrollTo(0, scroll.current);
+    };
+  }, [expanded]);
+
+  function toggle() {
+    if (!expanded) scroll.current = window.scrollY;
+    setExpanded(!expanded);
+    if (expanded || !document.fullscreenEnabled || document.fullscreenElement) return;
+    // Cinematics portal to body; fullscreening only the canvas would hide them.
+    // Keep the CSS viewport mode on phones or embeds that deny the request.
+    void document.documentElement.requestFullscreen().then(() => {
+      ownsScreen.current = true;
+      if (button.current?.getAttribute("aria-pressed") !== "true") exit();
+    }).catch(() => {});
+  }
+  const Icon = expanded ? Minimize : Maximize;
+  const label = expanded ? l("Exit fullscreen", "Salir de pantalla completa") : l("Fullscreen", "Pantalla completa");
+  return <button ref={button} className="arena-toggle" type="button" aria-label={label} title={label}
+    aria-pressed={expanded} onClick={toggle}><Icon size={19} aria-hidden/></button>;
 }
 
 export function BattleHud({ duel, now, left, a, b, player, rival, watch, pvp, lesson, boss }: Props) {
@@ -55,6 +107,7 @@ export function BattleHud({ duel, now, left, a, b, player, rival, watch, pvp, le
         )}
       </div>
       <Fighter rival score={b} energy={1 - energy} name={rival} neutral={pvp} boss={boss} />
+      {!pending && <ArenaToggle/>}
     </header>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { Move } from "../lib/arcade";
+import type { BattleView as Props } from "../three/types";
+import { Viewport } from "./Graphics";
 import { playContact, reducedMotion, setMusicArena } from "../lib/fx";
 import { fmtPts } from "../lib/prices";
 import { guardians, local as l } from "./CardView";
@@ -10,12 +11,6 @@ export const fighters = [...guardians, "NEXUS", "Frostfang", "Venom", "Raijin", 
 export const arenas = ["Neon District", "Solar Forge", "Crystal Palace", "Toxic Jungle", "Void Dimension", "Nexus Core"];
 const tones = ["#bc81ff","#ffbd35","#50dcff","#ff8935","#a4ff52","#ff3861","#8cecff","#b6f544","#ffc93f","#ce8dff","#d473ff","#ff6673"];
 export const fighterArt = (id:number) => `/fighters/${id}.svg`;
-
-type Props = {
-  arena: number; ally: number; enemy: number; active: boolean; winner: number;
-  tick: number; a: bigint; b: bigint; action?: Move; alert?: number; paused?: boolean;
-  allyRank?: number; enemyRank?: number;
-};
 
 // Signature opener, follow-ups and idle cadence in roster order.
 const styles = [
@@ -49,12 +44,33 @@ function ScoreChanges({tick, a, b, active}: Pick<Props,"tick"|"a"|"b"|"active">)
     </strong>)}</>;
 }
 
-export function FighterStage({arena, ally, enemy, allyRank, enemyRank, active, winner, tick, a, b, action, alert, paused}: Props) {
-  const [{round,command},setExchange] = useState<{round:number;command?:Move["kind"]}>({round:0});
+export function FighterStage(props: Props & { notice?: React.ReactNode }) {
+  const { arena, ally, enemy, tick, a, b, active, alert, paused, winner, notice } = props;
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     setMusicArena(arena);
     return () => setMusicArena(0);
   }, [arena]);
+  return <div className="fighter-stage" data-paused={!!paused} data-warning={!!alert}
+    data-renderer={ready ? "3d" : "2d"} data-market={props.environment}>
+    <Viewport view={props} ready={setReady}/>
+    {!ready && <StageScenery arena={arena} paused={!active || !!paused}/>}
+    {/* Both renderers use the same unobstructed space between the floating decks. */}
+    <div className="stage-frame">
+      {!ready && <FlatExchange {...props}/>}
+      {!winner && <ScoreChanges tick={tick} a={a} b={b} active={active && !paused}/>}
+    </div>
+    <div className="stage-banner">
+      <b>{fighters[ally]}</b>
+      <span>{paused ? l("Paused","En pausa") : alert ? `${l("Attack","Ataque")} · ${alert}s` : arenas[arena]}</span>
+      <b>{fighters[enemy]}</b>
+    </div>
+    {notice}
+  </div>;
+}
+
+function FlatExchange({ally, enemy, allyRank, enemyRank, active, winner, tick, action, alert, paused}: Props) {
+  const [{round,command},setExchange] = useState<{round:number;command?:NonNullable<Props["action"]>["kind"]}>({round:0});
   // Act on the click, rather than waiting for the next price or idle cycle.
   useEffect(() => {
     if (!action || reducedMotion()) return;
@@ -63,7 +79,7 @@ export function FighterStage({arena, ally, enemy, allyRank, enemyRank, active, w
     setExchange(({round}) => ({
       round:round + ((round % 2 === 1) === defend ? 2 : 1), command:action.kind,
     }));
-  }, [action]);
+  }, [action?.frame,action?.kind]);
   const acting = action && action.fighter === ally && tick - action.frame >= 0 && tick - action.frame < 5 ? action.kind : "";
   const block = ["shield","guard","freeze"].includes(acting);
   const frozen = !!paused || (!active && !winner);
@@ -73,15 +89,10 @@ export function FighterStage({arena, ally, enemy, allyRank, enemyRank, active, w
   const blocked = (right && (block || !!command)) || (!command && round % 3 === 1);
   const knockdown = !blocked && (command === "counter" || round % 8 === 3);
   const ranged = !command && (attacker===2 || attacker===4 || attacker===5) && Math.floor(round/2)%3===1;
-  return <div className="fighter-stage" data-paused={!!paused} data-warning={!!alert}
-    style={{"--strike":tones[attacker]} as CSSProperties}>
-    <StageScenery arena={arena} paused={!active || !!paused}/>
-    <div className="stage-banner">
-      <b>{fighters[ally]}</b>
-      <span>{paused ? l("Paused","En pausa") : alert ? `${l("Attack","Ataque")} · ${alert}s` : arenas[arena]}</span>
-      <b>{fighters[enemy]}</b>
-    </div>
+  return (
     <div className="stage-play" data-frozen={frozen} data-technique={technique} data-block={blocked}
+      data-reverse={right} data-finished={!!winner}
+      style={{"--strike":tones[attacker]} as CSSProperties}
       data-knockdown={knockdown} data-command={command} data-ranged={ranged} data-attacker={attacker} aria-hidden>
       {[ally,enemy].map((id, i) => {
         const attack = !!i === right;
@@ -115,7 +126,6 @@ export function FighterStage({arena, ally, enemy, allyRank, enemyRank, active, w
           {Array.from({length:9},(_,i) => <i key={i} style={{transform:`rotate(${i*40}deg)`}}/>)}
         </div>
       </div>}
-      {!winner && <ScoreChanges tick={tick} a={a} b={b} active={!frozen}/>}
     </div>
-  </div>;
+  );
 }

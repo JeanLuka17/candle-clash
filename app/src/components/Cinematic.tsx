@@ -9,6 +9,7 @@ import { avatarUrl } from "./ProfileContext";
 import { SolarMoves } from "./SolarMoves";
 import { ChaosMoves } from "./ChaosMoves";
 import { ExtraMoves, FusionEffect } from "./ExtraMoves";
+import { Viewport } from "./Graphics";
 import "../styles/cinematic.css";
 
 export const actors = [...fighters.slice(0, COMBO), "Combos", ...fighters.slice(COMBO)];
@@ -79,22 +80,27 @@ function ComboMoves({ids, variant, ranks}: {ids: number[]; variant: number; rank
 }
 
 type Board = { a: bigint; b: bigint; left: number; player: string; rival: string };
-export function Cinematic({shot, close, board, ranks}: {
-  shot: Shot; close: () => void; board?: Board; ranks?:number[];
+export function Cinematic({shot, close, board, ranks, arena=0}: {
+  shot: Shot; close: () => void; board?: Board; ranks?:number[]; arena?: number;
 }) {
+  const [ready,setReady] = useState(false);
+  const [startedAt] = useState(() => performance.now());
   const ref = useRef<HTMLDivElement>(null);
   const {asset, variant, cards, rival, duration} = shot;
   const final = victory(shot);
   const combo = asset === COMBO;
-  const ids = cards.length ? cards.map(c => c.card.asset) : combo ? comboActors[variant] : [asset];
+  const ids = cards.length ? cards.map(c => c.card.asset) : combo ? shot.previewPair ?? comboActors[variant] : [asset];
   const tone = palette[combo ? ids[0] : asset];
   const owner = board ? rival ? board.rival : board.player : "";
   const name = combo ? ids.map(a => actors[a]).join(" × ") : actors[asset];
   const label = final ? `${owner} · ${shot.comeback ? l("Comeback win","¡Remontada!") : l("Victory","Victoria")}` : shot.comeback ? `${owner} · ${l("Comeback","Remontada")}`
-    : combo ? `${owner} · ${variant === TRIPLE ? l("Three hits","Tres aciertos") : "Combo"}`
+    : combo ? `${owner} · ${shot.synergy ? l("Synergy","Sinergia") : variant === TRIPLE ? l("Three hits","Tres aciertos") : "Combo"}`
+    : shot.ultimate ? `${owner} · ${l("Ultimate","Definitiva")}`
     : rival ? l("Rival attack","Ataque rival") : `${owner} · ${l("On fire","En racha")}`;
   const legendary = cards.some(c => c.card.rarity === 3);
-  const text = attacks[asset][variant];
+  const borrowed = combo && ids.length === 2 && !comboActors[variant].every(id => ids.includes(id));
+  const text = shot.ultimate ?? shot.synergy ?? (borrowed ? l("Team combo", "Combo de equipo") : attacks[asset][variant]);
+  const models = (combo ? ids : [asset]).map(n => n > COMBO ? n - 1 : n);
   const latest = useRef(close);
   latest.current = close;
   useLayoutEffect(() => {
@@ -122,13 +128,14 @@ export function Cinematic({shot, close, board, ranks}: {
   }, [shot, asset, variant, duration, rival]);
 
   return createPortal(<div ref={ref} className={`cinema${rival ? " is-rival" : ""}${legendary ? " is-legend" : ""}`}
-    data-move={text} style={{"--tone":tone, "--dur":`${duration}ms`} as CSSProperties}>
-    <div className="cine-frame" onClick={close}>
+    data-move={text} style={{"--tone":tone, "--dur":`${duration}ms`} as CSSProperties} onClick={close}>
+    <div className="cine-frame">
       <div className="cine-stage" data-rank={asset < NEXUS ? ranks?.[0] : undefined} aria-hidden>
-        <div className="cine-rays"/>
-        {combo ? <ComboMoves ids={ids} variant={variant} ranks={ranks}/> : asset > COMBO
+        <Viewport view={{ids:models, ranks, arena, variant, duration, rival, startedAt, synergy:!!shot.synergy}} ready={setReady}/>
+        {!ready && <div className="cine-rays"/>}
+        {!ready && (combo ? <ComboMoves ids={ids} variant={variant} ranks={ranks}/> : asset > COMBO
           ? <ExtraMoves asset={asset} variant={variant} src={actorArt(asset)}/> : asset < 3
-          ? <SolarMoves asset={asset} variant={variant}/> : <ChaosMoves asset={asset} variant={variant}/>}
+          ? <SolarMoves asset={asset} variant={variant}/> : <ChaosMoves asset={asset} variant={variant}/>)}
         {legendary && <div className="cine-gilded"/>}
       </div>
       {board && <div className="cine-score" aria-hidden>
@@ -144,7 +151,7 @@ export function Cinematic({shot, close, board, ranks}: {
           {final && "MVP · "}{actors[card.asset]} {pick.direction > 0 ? "↑" : "↓"} {fmtPts(damage)} pts
         </span>)}</div>}
       </div>
-      <button className="cine-skip" type="button">{l("Skip","Saltar")} ›</button>
     </div>
+    <button className="cine-skip" type="button">{l("Skip","Saltar")} ›</button>
   </div>, document.body);
 }

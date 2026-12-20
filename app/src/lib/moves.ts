@@ -27,6 +27,15 @@ export function cinemaId(fighter: number): number {
 // during a battle any three positive cards qualify, regardless of guardian.
 export const pairs = [[0,1], [0,2], [1,2], [3,4], [0,3], [2,4]];
 export const comboActors = [...pairs, [0,1,2], [7,2], [3,9], [4,8], [10,1], [11,12]];
+// Preserve the original musical cue and 2D cut-in where a pairing existed.
+// The other pairs borrow a related cue; their 3D effects use both fighter IDs.
+export function comboVariant(ids: number[]) {
+  if (ids.length === 3) return TRIPLE;
+  const existing = pairs.findIndex(pair => pair.every(id => ids.includes(id)));
+  if (existing !== -1) return existing;
+  const key = Math.min(...ids) * 10 + Math.max(...ids);
+  return key === 4 ? 5 : key === 13 ? 4 : key === 14 ? 2 : key === 23 ? 1 : 0;
+}
 type Team = ReturnType<typeof scoreSide>;
 
 // A shuffled bag for each guardian. Finish all four before starting a new
@@ -65,7 +74,7 @@ function combination(lines: CardLine[]) {
 
 export type Shot = {
   asset: number; variant: number; cards: CardLine[]; rival: boolean;
-  duration: number; comeback?: boolean;
+  duration: number; comeback?: boolean; synergy?: string; ultimate?: string; previewPair?: [number, number];
 };
 
 type Sample = {

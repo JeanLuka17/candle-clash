@@ -1,5 +1,6 @@
 import type { Card, Pick } from "./game";
 import type { Move, Rule } from "./arcade";
+import { virtualNet } from "./rewards";
 
 export type Mode = Rule | "live";
 export type SavedCard = { asset: number; rarity: number; direction: number };
@@ -17,6 +18,8 @@ export type Match = {
   challengeDay?: number;
   comeback: boolean;
   sig?: string;
+  virtualNet?: number;
+  chipNet?: string; // base units; bigint cannot be serialized into localStorage
 };
 export type Profile = {
   alias: string;
@@ -25,6 +28,7 @@ export type Profile = {
   title: number;
   glow: boolean;
   xp: number;
+  arcadeNet: number;
   played: number;
   wins: number;
   streak: number;
@@ -42,7 +46,7 @@ export type Profile = {
 };
 export const today = () => Math.floor(Date.now() / 86400000);
 export const fresh = (): Profile => ({
-  alias: "", avatar: -1, trophies: [], title: -1, glow: false, xp: 0, played: 0, wins: 0, streak: 0, best: 0,
+  alias: "", avatar: -1, trophies: [], title: -1, glow: false, xp: 0, arcadeNet: 0, played: 0, wins: 0, streak: 0, best: 0,
   stats: Array.from({ length: 5 }, () => ({ uses: 0, hits: 0, points: 0 })),
   badges: Array(6).fill(false), day: today(), missions: Array(4).fill(false), history: [], signedMatches: [], replies: {}, decks: [],
 });
@@ -75,6 +79,7 @@ export function record(p: Profile, m: Match): Profile {
   if (!previous && (p.lastLive === m.id || (m.mode === "pvp" && p.signedMatches.includes(m.id)))) return p;
   // A live result may arrive before its exact price log. Enrich it once.
   if (previous) m = { ...previous, damage: m.damage, sig: m.sig };
+  else if (m.mode !== "live") m = { ...m, virtualNet: virtualNet(m.mode, m.a > m.b ? 1 : m.a < m.b ? 2 : 0) };
   const win = m.a > m.b;
   const streak = previous ? p.streak : win ? p.streak + 1 : 0;
   const shorts = m.deck.filter(c => c.direction < 0).length;
@@ -97,6 +102,7 @@ export function record(p: Profile, m: Match): Profile {
     trophies: win && m.mode === "boss" && m.boss && m.boss >= 6 && m.boss <= 11
       ? [...new Set([...p.trophies, m.boss])] : p.trophies,
     played: p.played + (previous ? 0 : 1), wins: p.wins + (!previous && win ? 1 : 0),
+    arcadeNet: p.arcadeNet + (previous || m.mode === "live" ? 0 : m.virtualNet ?? 0),
     xp: p.xp + (previous ? 0 : (win ? 50 : 20) + (m.mode==="live" ? m.callXP ?? 0 : 0)) + bonus,
     badges: p.badges.map((v, i) => v || feats[i]),
     lastLive: m.mode === "live" && !previous ? m.id : p.lastLive,

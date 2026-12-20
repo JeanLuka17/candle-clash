@@ -264,7 +264,7 @@
 }
 
 /* Transmission and match states */
-.battle-feed, .battle-feed > span, .battle-controls, .battle-controls span, .battle-result {
+.battle-feed, .battle-feed > span, .battle-controls, .battle-controls span {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -294,7 +294,7 @@
 .battle-comms span { animation: battle-rise .3s ease-out; }
 .battle-stake svg { color: var(--accent); }
 .battle-stake b { color: white; }
-.battle-controls, .battle-result {
+.battle-controls {
   padding: 12px var(--pad);
   margin-bottom: 14px;
   background: #060c20d9;
@@ -307,21 +307,6 @@
 }
 .battle-controls svg { flex: none; color: var(--ice); animation: battle-spin 1.1s linear infinite; }
 .battle .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }
-.battle-result {
-  --outcome: var(--accent);
-  animation: battle-rise .38s both;
-  background: linear-gradient(90deg, #05091ce6, color-mix(in srgb, var(--outcome) 14%, #070c20), #05091ce6);
-}
-.battle-result.is-win { --outcome: var(--long); }
-.battle-result.is-loss { --outcome: var(--short); }
-.battle-result h2 {
-  font: 800 clamp(19px, 2.7cqw, 32px)/1 var(--hud);
-  text-transform: uppercase;
-  color: var(--outcome);
-}
-.battle-result.is-anomaly h2 { font-size: clamp(15px, 1.9cqw, 22px); line-height: 1.25; text-transform: none; }
-.battle-result strong { font: 800 clamp(16px, 2cqw, 24px)/1 var(--hud); }
-.battle-result span { color: var(--copy); }
 
 /* Result ledger */
 .battle-summary { padding: clamp(14px, 2.5cqw, 30px); text-align: center; }
@@ -394,8 +379,6 @@
   .battle-vs::after { order: 2; background: linear-gradient(white, var(--ion)); }
   .battle-vs b { order: 1; }
   .battle-feed { padding-block: 10px; row-gap: 10px; }
-  .battle-result { row-gap: 6px; }
-  .battle-result span { flex-basis: 100%; font-size: 12px; }
   .battle-summary .btn { width: 100%; }
 }
 @container battle (max-width: 500px) {

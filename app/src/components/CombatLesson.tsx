@@ -9,6 +9,7 @@ import { sfx } from "../lib/fx";
 import { getLang } from "../lib/i18n";
 import { combatLog, describe, effect, tactics } from "../lib/tactics";
 import { guardians, local as l } from "./CardView";
+import { ArcadeTerms } from "./MatchReview";
 import { skillName } from "./TacticsConsole";
 import "../styles/combat-lesson.css";
 
@@ -44,8 +45,8 @@ function drills(selected: number): Drill[] {
       title: l("Charge your energy", "Recarga tu energía"),
       intro: l("Your team starts with 30 energy and gains 3 per second, up to 100. Fast-forward five seconds.",
         "Tu equipo empieza con 30 de energía y recupera 3 por segundo, hasta 100. Avanza cinco segundos."),
-      result: l("30 + 15 = 45. The number on each skill is its energy cost.",
-        "30 + 15 = 45. El número de cada habilidad indica cuánta energía gasta."),
+      result: l("30 + 15 = 45. That’s enough for an Ultimate! Each skill shows its energy cost.",
+        "30 + 15 = 45. ¡Ya te alcanza para una definitiva! Cada habilidad indica su coste de energía."),
     },
     {
       kind: "shield", frame: 5, target: 1, choices: ["shield", "boost"],
@@ -225,6 +226,7 @@ export function CombatLesson({ onComplete, onBack }: { onComplete: () => void; o
       </div>
       <p>{l("Your three cards are ready to face NEXUS. Tap a card, watch your energy and use your skills. The higher score wins.",
         "Tus tres cartas ya están listas para enfrentarse a NEXUS. Toca una carta, vigila tu energía y usa tus habilidades. Gana quien sume más puntos.")}</p>
+      <ArcadeTerms mode="training"/>
       <p className="combat-ready">{l("Continue to start the beginner match.", "Pulsa Continuar para iniciar la partida principiante.")}</p>
     </> : <>
       <p>{drill.intro}</p>

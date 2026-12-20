@@ -1,0 +1,51 @@
+.pair-list {
+  grid-column: 1/-1;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.pair-title, .pair-title b {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.pair-title {
+  font: 750 15px/1.2 var(--display);
+  color: #5bf5bc;
+}
+.pair-title b { color: var(--accent); margin-left: 3px; gap: 2px; }
+.pair-title > span:not(.tactic-lock) { color: var(--text); font-size: 12px; font-weight: 550; }
+.pair-list ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pair-list li {
+  padding: 8px 10px;
+  background: #0b2032;
+  border: 1px solid #275464;
+  border-radius: 9px;
+  line-height: 1.3;
+  font-size: 13px;
+}
+.pair-list strong { color: #5bf5bc; margin-right: 7px; }
+.pair-list li span { display: block; color: #d9e6ff; text-wrap: balance; }
+.pair-keys {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 4px;
+}
+.pair-keys .pair-title { grid-column: 1/-1; justify-content: center; }
+.pair-keys .tactic-key { min-height: 56px; overflow-wrap: anywhere; }
+.pair-keys .tactic-key:enabled strong { color: #5bf5bc; }
+.pair-keys .tactic-key:only-of-type { grid-column: 1/-1; }
+@container tactics (max-width: 620px) {
+  .pair-keys .pair-title { font-size: 12px; }
+  .pair-keys .tactic-key { padding-inline: 4px; }
+}

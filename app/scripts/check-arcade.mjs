@@ -9,7 +9,7 @@ import { Keypair } from "@solana/web3.js";
 
 const { outputFiles } = await build({
   stdin: {
-    contents: ["arcade", "challenge", "progress", "moves", "tactics"].map(name => `export * from "./${name}";`).join("\n"),
+    contents: ["arcade", "challenge", "progress", "moves", "tactics", "rewards"].map(name => `export * from "./${name}";`).join("\n"),
     resolveDir: fileURLToPath(new URL("../src/lib/", import.meta.url)),
   },
   define: { "import.meta.env": "{}" }, write: false, platform: "node", format: "cjs", bundle: true,
@@ -64,6 +64,11 @@ for (const mode of ["lesson","pvp"]) {
   assert.equal(duelAt(60,rescue,scoped).duel.score_a,0n);
 }
 assert.deepEqual(duelAt(60,[cast("ultimate",0),cast("combo",2),cast("turn",29),cast("invert",8)]).log.accepted,[]);
+// With no other spending, the fifth market tick charges one team-wide ultimate.
+const earlyUlt = [cast("ultimate",4),cast("ultimate",5),cast("ultimate",35,1)];
+assert.equal(duelAt(5,earlyUlt).log.energy,0);
+assert.deepEqual(duelAt(60,earlyUlt).log.accepted.map(m=>m.frame),[5]);
+assert.deepEqual(duelAt(10,[cast("shield",0),...earlyUlt,cast("ultimate",10)]).log.accepted.map(m=>m.frame),[0,10]);
 const finalCall = duelAt(60,[cast("risk",49),cast("guard",50),cast("risk",52)]);
 assert.deepEqual(finalCall.log.accepted.map(m=>m.kind),["guard"]);
 const tilt = {...flat,prices:flat.prices.map((row,t)=>row.map((v,i)=>i===0 && t>=5?v-100n:v))};
@@ -109,6 +114,21 @@ assert.equal(withCalls.xp,recorded.xp+15);
 assert.equal(record(withCalls,{...entry,damage:[4,5,3]}).xp,record(recorded,{...entry,damage:[4,5,3]}).xp+15);
 const full = {...entry,damage:[4,5,3]};
 const enriched = record(recorded,full);
+// Count net results, never the returned stake. A late price log must not
+// credit a match twice, and simulated dollars cannot leak into cUSDC play.
+const { chipNet, signedChips, virtualDollars } = mod.exports;
+assert.deepEqual([1,2,0,3,4].map(w => chipNet(5000001n,w)),[5000001n,-5000001n,0n,0n,0n]);
+assert.equal(signedChips(-5000001n).replace(",","."),"−5.000001");
+assert.equal(virtualDollars(0).replace(",","."),"$0.00");
+assert.equal(enriched.arcadeNet,0);
+assert.equal(trophies.arcadeNet,250);
+const changed = record(trophies,{...boss,damage:[4,5,3]});
+assert.equal(changed.arcadeNet,250);
+assert.equal(changed.history[0].virtualNet,250);
+const losing = record(changed,{...entry,mode:"pulse",id:"down",a:8,b:10});
+assert.equal(losing.arcadeNet,150);
+assert.equal(losing.history[0].virtualNet,-100);
+assert.equal(record(losing,{...entry,mode:"draft",id:"tie",a:5,b:5}).arcadeNet,150);
 assert.equal(enriched.wins, 1);
 assert.equal(enriched.stats[0].uses, 1);
 assert.equal(enriched.xp, 50 + 3*40);
@@ -121,6 +141,7 @@ for(let i=0; i<50; i++) profile = record(profile,{...full,id:`practice${i}`,mode
 assert.equal(profile.history.length,50);
 assert.equal(profile.dailyBest.score,12);
 assert.equal(record(profile,signed),profile);
+assert.equal(profile.arcadeNet,5250);
 assert.equal(record(profile,full),profile);
 assert.equal(profile.xp, 53*50 + 3*40);
 

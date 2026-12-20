@@ -5,7 +5,6 @@
 .arcade .btn svg { width: 18px; }
 .arc-title h2 { margin-right: auto; }
 .arc-title .btn { font-size: 14px; }
-.arc-note { font-size: 15px; color: var(--text); margin: 0; max-width: 850px; }
 .arcade .arc-panel {
   padding: clamp(14px, 2.2vw, 28px);
   border-radius: 18px; border: 1px solid var(--line-strong);
@@ -23,28 +22,6 @@
 .feed-picker button[aria-pressed=true] { color: var(--cyan); border-color: currentColor; background: #0c273e; }
 .arc-panel p, .arc-panel li { color: var(--text); line-height: 1.5; }
 .arcade small { color: #b2bfdb; line-height: 1.4; }
-.mode-grid { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0,1fr)); }
-.mode-grid button {
-  padding: 24px; min-height: 168px; display: flex; align-items: center; gap: 10px; justify-content: space-between;
-  border: 1px solid var(--line-strong); box-shadow: inset 0 1px #ffffff16; border-radius: 16px;
-  background: #121934; isolation: isolate; overflow: hidden; position: relative; text-align: left;
-}
-.mode-grid button:first-child { border-color: #ffcb47a6; }
-.mode-grid img {
-  position: absolute; right: 0; top: 0; width: 64%; height: 100%; object-fit: cover; object-position: center 30%;
-  mask-image: linear-gradient(90deg, transparent, black 79%); opacity: .8; z-index: -2;
-}
-.mode-grid button::after {
-  content: ""; position: absolute; z-index: -1; inset: 0;
-  background: linear-gradient(25deg, #0b0b22 14%, #0c1536cc 43%, transparent 77%);
-}
-.mode-grid span { display: grid; gap: 6px; max-width: 82%; }
-.mode-grid svg { color: var(--cyan); filter: drop-shadow(0 1px 3px #030519); }
-.mode-grid button:first-child svg, .mode-grid button:nth-child(6) svg { color: var(--accent); }
-.mode-grid strong { font: 800 clamp(19px,1.9vw,26px) var(--display); text-shadow: 0 2px 5px #070720; }
-.mode-grid small { font-size: 14px; max-width: 220px; color: #e2e7ff; }
-.mode-grid button:hover { border-color: var(--cyan); }
-.mode-grid button > svg { align-self: end; }
 .move-gallery > p { margin-top: 0; }
 .gallery-roster { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 .gallery-roster button, .gallery-list button {
@@ -149,8 +126,6 @@
   border-block: 1px solid #63b9ff45; font-size: 15px; line-height: 1.4;
 }
 .coach-line b { color: var(--cyan); }
-.action-trace { font-size: 13px; margin: 6px auto; text-shadow: 0 1px 4px #000; }
-.action-trace span { padding: 6px 9px; border-radius: 6px; background: #0c1027de; }
 .profile-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
 .fighter-trophies { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin-bottom: 18px; }
 .fighter-trophies button {
@@ -198,13 +173,9 @@
 .invite-box { margin: 12px auto; padding: 16px; max-width: 760px; background: #0b0e24; border-radius: 14px; }
 .invite-box input { flex: 1; }
 @media(prefers-reduced-motion:no-preference) {
-  .mode-grid button, .arc-panel { animation: cc-enter .34s both; }
-  .mode-grid img { transition: transform .35s; }
-  .mode-grid button:hover img { transform: scale(1.07); }
-  .action-trace span { animation: battle-rise .32s; }
+  .arc-panel { animation: cc-enter .34s both; }
 }
 @media(max-width: 940px) {
-  .mode-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .profile-grid { grid-template-columns: minmax(0,1fr); }
   .loan-cards, .loan-cards[data-count="6"] { grid-template-columns: repeat(3,minmax(0,175px)); }
 }
@@ -222,12 +193,6 @@
   .launch-round small { font-size: 12px; text-align: center; width: 100%; }
 }
 @media(max-width: 560px) {
-  .mode-grid { gap: 10px; grid-template-columns: minmax(0,1fr); }
-  .mode-grid button { min-height: 112px; padding: 14px 18px; }
-  .mode-grid span { gap: 3px; }
-  .mode-grid small { font-size: 13px; }
-  .mode-grid button > svg { align-self: center; }
-  .mode-grid button img { width: 55%; }
   .avatar-menu { gap: 3px; }
   .avatar-menu button { font-size: 10px; }
   .mission { padding: 7px 3px; font-size: 13px; }

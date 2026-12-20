@@ -5,47 +5,43 @@ import { COMBO } from "./moves";
 import { createSoundtrack } from "./soundtrack";
 
 // ------------------------------------------------------------------ settings
-const SOUND_KEY = "candle-clash:sound";
-const MUSIC_KEY = "candle-clash:music";
+const volumeKey = "candle-clash:music-volume";
+const musicKey = "candle-clash:music";
+const defaultVolume = 80;
 
-function enabled(key: string) {
+function readVolume() {
   try {
-    return localStorage.getItem(key) === "on";
+    const saved = localStorage.getItem(volumeKey);
+    if (localStorage.getItem(musicKey) === "on" || localStorage.getItem("candle-clash:sound") === "on") {
+      const value = saved === null ? defaultVolume : Number(saved);
+      if (Number.isFinite(value) && value >= 0 && value <= 100) return value;
+      return defaultVolume;
+    }
   } catch {
-    return false;
+    /* private mode */
   }
+  return 0;
 }
 
-function save(key: string, on: boolean) {
+let audioVolume = readVolume();
+export const getAudioVolume = () => audioVolume;
+export function setAudioVolume(value: number) {
+  if (!Number.isFinite(value)) return;
+  audioVolume = Math.max(0, Math.min(100, value));
   try {
-    localStorage.setItem(key, on ? "on" : "off");
+    localStorage.setItem(volumeKey, String(audioVolume));
+    localStorage.setItem(musicKey, audioVolume > 0 ? "on" : "off");
   } catch {
     /* private mode: keep it for this visit */
   }
+  music?.setVolume(audioVolume / 100);
   syncAudio();
 }
 
-let soundOn = enabled(SOUND_KEY);
-let musicOn = enabled(MUSIC_KEY);
-let musicVolume = 1;
 let musicArena = 0;
 type MusicScene = "lobby" | "collection" | "select" | "battle" | "clutch" | "boss" | "win" | "lose";
 let scene: MusicScene = "lobby";
 let arenaScene: MusicScene | undefined;
-
-export const isSoundOn = () => soundOn;
-export const isMusicOn = () => musicOn;
-
-export function setSoundOn(on: boolean) {
-  soundOn = on;
-  save(SOUND_KEY, on);
-  if (on) blip();
-}
-
-export function setMusicOn(on: boolean) {
-  musicOn = on;
-  save(MUSIC_KEY, on);
-}
 
 export function setMusicScene(next: MusicScene) {
   if (scene === next) return;
@@ -68,14 +64,6 @@ export function setMusicArena(arena: number) {
   music?.scene(arenaScene ?? scene, musicArena);
 }
 
-export function setMusicVolume(value: number) {
-  if (!Number.isFinite(value)) return;
-  const muted = musicVolume === 0;
-  musicVolume = Math.max(0, Math.min(1, value));
-  music?.setVolume(musicVolume);
-  if (muted !== (musicVolume === 0)) syncAudio();
-}
-
 export const reducedMotion = () =>
   typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -94,7 +82,7 @@ if (typeof document !== "undefined") {
   const unlock = (event: Event) => {
     if (!event.isTrusted || document.hidden) return;
     unlocked = true;
-    if ((musicOn || soundOn) && ctx?.state !== "running") syncAudio();
+    if (audioVolume > 0 && ctx?.state !== "running") syncAudio();
   };
   for (const event of ["pointerdown", "pointerup", "keydown", "click"]) {
     document.addEventListener(event, unlock, true);
@@ -105,8 +93,7 @@ if (typeof document !== "undefined") {
 function syncAudio() {
   if (!unlocked) return;
   try {
-    const playMusic = !document.hidden && musicOn && musicVolume > 0;
-    const active = playMusic || (!document.hidden && soundOn);
+    const active = !document.hidden && audioVolume > 0;
     if (!ctx) {
       if (!active) return;
       const C = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -114,37 +101,34 @@ function syncAudio() {
       ctx = new C();
     }
     // Discard pending one-shots; keep the soundtrack's position during suspension.
-    if (!soundOn || document.hidden) {
+    if (!active) {
       effects?.disconnect();
       effects = undefined;
       commonHits = undefined;
       contact = undefined;
       activeMove = undefined;
     }
-    if (!playMusic && musicPlaying) {
+    if (!active && musicPlaying) {
       music?.pause();
       musicPlaying = false;
-    }
-    if (!musicOn) {
-      music?.stop();
-      music = undefined;
     }
     if (!active) {
       void ctx.suspend().catch(() => {});
       return;
     }
     void ctx.resume().catch(() => {});
-    if (soundOn && !effects) {
+    if (!effects) {
       effects = ctx.createGain();
       effects.connect(ctx.destination);
       commonHits = ctx.createGain();
       commonHits.connect(effects);
       loadSamples(ctx);
     }
-    if (playMusic && !musicPlaying) {
+    effects.gain.setTargetAtTime(audioVolume / 100, ctx.currentTime, .025);
+    if (!musicPlaying) {
       if (!music) {
         music = createSoundtrack(ctx);
-        music.setVolume(musicVolume);
+        music.setVolume(audioVolume / 100);
         music.scene(arenaScene ?? scene, musicArena);
       }
       music.start();
@@ -441,6 +425,14 @@ export const sfx = {
 
 // Short tactical cues share the hit bus so cinematics can duck them too.
 const skills: Record<string, Tone[]> = {
+  "market-bull": [330, 494, 659].map((f,i)=>({f,at:i*.075,type:"triangle",dur:.27,vol:.13})),
+  "market-bear": [311, 233, 147].map((f,i)=>({f,at:i*.1,type:"triangle",dur:.34,vol:.14})),
+  "market-storm": [130,740,82,494].map((f,i)=>({f,f2:f/2,at:i*.07,type:"sawtooth",dur:.1,vol:.07})),
+  "market-freeze": [1175,1760,2349].map((f,i)=>({f,at:i*.11,attack:.04,dur:.58,vol:.065})),
+  "market-reversal": [
+    {f:659,f2:247,type:"triangle",dur:.19,vol:.15},
+    {f:247,f2:880,at:.15,type:"triangle",dur:.26,vol:.15},
+  ],
   shield: [
     { f: 196, f2: 392, dur: 0.24, vol: 0.15 },
     { f: 588, at: 0.05, dur: 0.36, vol: 0.1 },

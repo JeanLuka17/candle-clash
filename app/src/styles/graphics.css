@@ -1,0 +1,40 @@
+.graphic-quality {
+  display: inline-flex; gap: 9px; align-items: center; color: var(--muted);
+  font-size: 13px; margin: 0 0 10px;
+}
+.graphic-quality select {
+  font: 700 13px var(--display); color: #c9faff; background: #101833;
+  border: 1px solid #51f3fa66; padding: 7px 10px; border-radius: 9px; min-height: 36px;
+}
+.clash-viewport, .clash-viewport canvas {
+  display: block; position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none;
+}
+.clash-viewport { z-index: 1; visibility: hidden; }
+.clash-viewport[data-state=ready] { visibility: visible; }
+.cine-stage .clash-viewport { z-index: 0; }
+.stage-select .clash-viewport { height: calc(100% - 44px); }
+.gallery-poster strong { z-index: 2; }
+.cine-stage .cine-gilded { z-index: 1; }
+.market-cue {
+  --cue: #ffcd5d; position: absolute; z-index: 3; inset: auto 0 0;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 1px 12px; padding: 4px; background: linear-gradient(90deg,#04091b90,#030818fa 35% 65%,#04091b90);
+  text-shadow: 0 2px 3px #000; font: 600 clamp(11px,1.35cqw,15px)/1.2 var(--display);
+  color: #f6faff; border-bottom: 2px solid var(--cue);
+}
+.market-cue b, .market-cue b span { display: inline-flex; align-items: center; gap: 5px; color: var(--cue); }
+.market-cue[data-kind=bear] { --cue:#ff8898; }
+.market-cue[data-kind=storm] { --cue:#dab3ff; }
+.market-cue[data-kind=freeze] { --cue:#91faff; }
+.market-cue[data-kind=reversal] { --cue:#6dffc4; }
+.market-cue[data-pending=true] { border-bottom-style:dashed; }
+.fighter-stage[data-market=bull] .stage-scenery { filter: sepia(.56) saturate(1.6); }
+.fighter-stage[data-market=bear] .stage-scenery { filter: hue-rotate(130deg) brightness(.7); }
+.fighter-stage[data-market=storm] .stage-scenery { filter: hue-rotate(42deg) saturate(1.9); }
+.fighter-stage[data-market=freeze] .stage-scenery { filter: saturate(.5) brightness(1.25); }
+.fighter-stage[data-market=reversal] .stage-scenery { filter: hue-rotate(-55deg); }
+@container (max-width: 480px) {
+  .market-cue { padding: 2px; column-gap: 5px; }
+  .market-cue b { gap: 2px; }
+}

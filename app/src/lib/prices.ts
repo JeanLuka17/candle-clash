@@ -87,6 +87,11 @@ export const cardDamage = (card: Card, pick: Pick, start: bigint, end: bigint) =
 
 export type CardLine = { card: Card; pick: Pick; start: bigint; end: bigint; move: bigint; damage: bigint };
 
+// Score the opening call against the raw close, before modifiers, flips or rounding.
+export function callResult({ start, end, pick }: CardLine) {
+  return end === start ? "flat" : (end > start) === (pick.direction > 0) ? "hit" : "miss";
+}
+
 export function scoreSide(cards: Card[], deck: Pick[], start: bigint[], end: bigint[]) {
   const lines: CardLine[] = cards.map((card, i) => {
     const s = start[card.asset];

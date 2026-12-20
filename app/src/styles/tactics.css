@@ -1,22 +1,24 @@
 .tactics {
   container: tactics / inline-size;
-  padding: 0 clamp(6px, 1.4vw, 14px) 9px;
-  background: #080e20;
+  position: relative;
+  padding: 0 clamp(6px, 1.4vw, 14px) 7px;
+  background: radial-gradient(ellipse at 50% 100%, #15244388, transparent 70%), #080e20;
   color: var(--ink);
   font: 600 14px/1.2 var(--display);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.tactic-charge, .tactic-charge b, .tactic-charge button, .tactic-name, .tactic-cost {
+.tactic-charge, .tactic-charge b, .tactic-charge button {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
 }
+.tactic-charge, .tactic-prompt { max-width: 780px; margin-inline: auto; }
 .tactic-charge { gap: 10px; color: var(--accent); }
 .tactic-charge strong, .skill-book strong { color: var(--cyan); }
 .tactic-charge meter {
-  flex: 1; min-width: 22px; height: 11px; appearance: none;
+  flex: 1; min-width: 22px; height: 11px; margin-inline: 3px; appearance: none;
   border: none; border-radius: 3px; background: #263250; transform: skewX(-15deg);
   mask: repeating-linear-gradient(to right, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
 }
@@ -25,70 +27,85 @@
 .tactic-charge meter::-moz-meter-bar { background: linear-gradient(90deg,#ff933c,#ffdb60); }
 .tactic-more, .skill-help {
   background: transparent; color: var(--text); border: 0; border-radius: 6px;
-  min-width: 36px; min-height: 36px; padding: 4px;
+  min-width: 44px; min-height: 44px; padding: 4px;
 }
 .tactic-more[aria-expanded=true], .tactics .skill-help:hover, .tactic-more:hover { color: var(--cyan); background: #172544; }
 .tactic-more[aria-expanded=true] svg { transform: rotate(180deg); }
 
 .tactic-prompt {
   display: flex; justify-content: center; align-items: center; gap: 12px;
-  min-height: 48px; padding: 2px 4px; margin-bottom: 6px; border-radius: 10px;
-  background: #131e39; color: #deebff; text-wrap: balance;
+  min-height: 32px; padding: 3px 5px; margin-bottom: 3px; border-radius: 10px;
+  background: linear-gradient(90deg, #131e3966, #172646, #131e3966);
+  color: #deebff; text-wrap: balance;
 }
 .tactics[data-alert=true] .tactic-prompt {
   color: #fff; background: #531830; box-shadow: inset 3px 0 #ff638c; font-weight: 750;
 }
-.tactic-keys, .last-call:not([hidden]) {
-  display: grid; gap: 7px; grid-template-columns: repeat(3, minmax(0,1fr)) minmax(0,1.85fr);
+.tactic-keys, .tactics > .last-call:not([hidden]) {
+  margin-inline: auto; max-width: 500px;
+  display: grid; grid-template-columns: repeat(4, minmax(0,1fr));
 }
-.last-call:not([hidden]) { grid-template-columns: repeat(2, minmax(0,1fr)); }
-.tactic-extra { min-height: 82px; }
-.tactic-key {
-  --tone: var(--cyan);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  min-height: 82px; padding: 7px 4px;
-  border: 1px solid color-mix(in srgb,var(--tone) 46%,#1c294b); border-radius: 11px;
-  background: linear-gradient(color-mix(in srgb,var(--tone) 16%,#12203c), #101931);
-  box-shadow: inset 0 1px #ffffff1f, inset 0 -3px #02071b70;
-  font: 750 clamp(13px,2cqw,17px)/1.15 var(--display); color: #f6f9ff; text-wrap: balance;
+.tactics > .last-call:not(.tactic-extra) {
+  max-width: 300px; grid-template-columns: repeat(2, minmax(0,1fr));
 }
-.tactic-key[data-skill=boost], .tactic-key[data-skill=combo] { --tone: #5bf5bc; }
-.tactic-key[data-skill=invert], .tactic-key[data-skill=power] { --tone: #cfadff; }
-.tactic-key[data-skill=risk] { --tone: #ff839c; }
-.tactic-key:is([data-skill=ultimate],[data-skill=turn],[data-skill=counter]) { --tone: #ffd669; }
-.tactic-name svg { color: var(--tone); }
-.tactic-cost { gap: 2px; color: var(--accent); font-size: 13px; }
-.tactic-cost span { color: #d9e2fc; margin-left: 2px; }
-.tactic-hint, .tactic-lock { color: #d9e6ff; font-size: 13px; font-weight: 550; }
-.tactic-key:disabled {
-  color: #c2cce2; border-color: #394362; background: #141d33; box-shadow: none;
+.tactic-extra .pair-keys {
+  grid-column: span 2; display: flex; align-items: center; justify-content: center;
+  gap: 0; border-left: 1px solid var(--line); color: var(--text); font-size: 12px;
 }
-.tactic-key:disabled .tactic-name svg { color: #a3afca; }
-.tactic-key:disabled .tactic-cost { color: #e2cc9f; }
-.tactic-lock { color: #ffbf9b; font-weight: 700; }
-.tactic-key[data-skill=ultimate] { flex-flow: row wrap; align-content: center; column-gap: 9px; }
-.tactic-key[data-skill=ultimate] .tactic-name { width: 100%; color: var(--tone); }
-.tactic-key[data-skill=ultimate] .tactic-hint { width: 100%; }
-.tactic-key:is([data-skill=ultimate],[data-skill=turn],[data-skill=counter]):enabled {
-  --tone: #301600;
-  color: var(--tone); border-color: #ffe399; background: linear-gradient(#ffe588,#ffb538);
-  box-shadow: inset 0 1px #ffffc4, inset 0 -3px #cc750b, 0 0 16px #ffa70020;
+.tactic-extra .pair-keys .tactic-key { flex: 0 0 50%; padding-inline: 0; }
+.tactic-prompt .last-call { display: flex; flex-shrink: 0; gap: 12px; }
+.tactics .tactic-prompt .tactic-key {
+  --orb-size: 38px;
+  flex-direction: row; justify-content: center; flex-shrink: 0; gap: 11px; padding: 4px 5px;
 }
-.tactic-key:is([data-skill=ultimate],[data-skill=counter]):enabled :is(.tactic-cost,.tactic-cost span,.tactic-hint) {
-  color: var(--tone); font-weight: 700;
+.tactics .tactic-prompt .tactic-name { max-width: 7.5em; }
+/* A steady-height dock avoids moving the camera and controls on each
+   counter, synergy or endgame prompt. Text can still wrap at higher zoom. */
+@container battle (min-width: 550px) {
+  .battle .tactics {
+    display: grid;
+    grid-template-columns: minmax(0, 610px) minmax(252px, min(43cqw, 450px));
+    grid-template-rows: auto 1fr;
+    justify-content: center;
+    column-gap: clamp(12px, 3cqw, 56px);
+    padding-bottom: 6px;
+  }
+  .tactic-charge, .tactic-prompt { margin: 0; }
+  .tactic-prompt { min-height: 54px; padding-block: 1px; }
+  .tactic-keys, .tactics > .last-call:not([hidden]) {
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+    width: 100%;
+  }
+  .tactics .orb-tip { bottom: calc(100% + 6px); }
+  @media (max-height: 530px) {
+    .battle .tactics { padding-bottom: 2px; }
+    .battle .tactic-charge button { min-height: 36px; }
+    .battle .tactic-prompt { min-height: 46px; }
+    .battle .tactics > :is(.tactic-keys,.last-call) .tactic-key { --orb-size: 40px; padding-top: 10px; }
+  }
 }
-.tactic-prompt .tactic-key, .last-call:not(.tactic-extra) .tactic-key {
-  flex-flow: row wrap; min-height: 44px; padding: 5px 12px; font-size: 14px; gap: 3px 7px;
+@container battle (max-width: 549px) {
+  .battle .tactics { padding-bottom: 4px; }
+  .battle .tactic-prompt { min-height: 52px; margin: 0 auto; padding-block: 1px; }
+  .battle .tactic-keys .tactic-key, .battle .last-call .tactic-key { padding-top: 10px; }
+  @media (max-height: 670px) {
+    .battle .tactic-prompt { min-height: 46px; }
+    .battle .tactics .tactic-charge button { min-height: 36px; }
+    .battle .tactics > :is(.tactic-keys,.last-call) .tactic-key { --orb-size: 40px; padding-top: 8px; }
+  }
 }
-.tactic-prompt .tactic-key, .tactic-prompt .last-call { flex-shrink: 0; }
-.last-call:not(.tactic-extra) .tactic-hint { font-size: inherit; font-weight: 800; color: var(--tone); }
-.tactic-key:enabled:active { box-shadow: inset 0 2px 5px #0006; }
-@media (hover:hover) {
-  .tactic-key:enabled:hover { border-color: white; filter: brightness(1.13); }
+@container tactics (max-width: 900px) {
+  .tactic-charge, .tactic-prompt { gap: 5px; font-size: 12px; }
+  .tactic-charge b, .tactic-more { gap: 1px; }
+  .tactic-prompt .last-call { gap: 4px; }
+  .tactics .tactic-prompt .tactic-key { --orb-size: 34px; padding-inline: 2px; gap: 10px; }
+  .tactics .tactic-prompt .last-call .tactic-key { --orb-size: 30px; gap: 4px; padding: 2px; }
+  .tactics .tactic-prompt .last-call .tactic-name { max-width: 4.4em; font-size: 11px; }
 }
-@media (prefers-reduced-motion:no-preference) {
-  .tactic-key { transition: filter .12s, border-color .12s; }
-  .tactic-key:enabled:active { transform: translateY(1px); }
+@container tactics (max-width: 420px) or (525px <= width <= 700px) {
+  .tactic-charge { gap: 2px; font-size: 11px; }
+  .tactic-charge meter { mask: none; height: 7px; }
 }
 
 .skill-book {
@@ -107,38 +124,4 @@
 .skill-book .btn { margin-top: 12px; width: 100%; }
 @media (prefers-reduced-motion:reduce) {
   .skill-book .btn { transition: none; transform: none; }
-}
-.tactic-key[data-recommended=true]:enabled {
-  outline: 2px solid var(--accent); outline-offset: 1px; box-shadow: 0 0 14px #ffbf3038;
-}
-.tactics:has(> .last-call:not(.tactic-extra)) { min-height: 181px; }
-@media (max-width:760px) {
-  .tactics:has(> .last-call:not(.tactic-extra)) { min-height: 220px; }
-}
-
-@container tactics (max-width: 620px) {
-  .tactic-charge, .tactic-prompt { gap: 4px; font-size: 12px; }
-  .tactic-charge b, .tactic-more { gap: 1px; }
-  .tactic-prompt { margin-bottom: 4px; }
-  .tactic-prompt .tactic-key, .last-call:not(.tactic-extra) .tactic-key { padding: 3px 6px; font-size: 12px; }
-  .tactic-prompt > .tactic-key { flex: 0 0 42%; padding: 3px 2px; gap: 2px 4px; }
-  .tactic-prompt > .tactic-key .tactic-name { width: 100%; }
-  .tactic-prompt .last-call { flex: 1 0 50%; }
-  .tactic-keys, .last-call:not([hidden]) { gap: 4px; }
-  .tactic-keys { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .tactic-extra { min-height: 122px; }
-  .tactic-key { min-height: 64px; padding: 4px 2px 6px; gap: 2px; border-radius: 8px; }
-  .tactic-key[data-skill=ultimate] { grid-column: 1/-1; min-height: 48px; }
-  .tactic-name { gap: 2px; }
-  .tactic-name svg { width: 15px; height: 15px; }
-  .tactic-cost, .tactic-lock, .tactic-hint { font-size: 12px; }
-}
-@container tactics (max-width: 335px) {
-  .tactic-charge { gap: 2px; font-size: 11px; }
-  .tactic-charge meter { mask: none; height: 7px; }
-  .tactic-key { font-size: 12px; }
-  .tactic-cost, .tactic-lock, .tactic-hint { font-size: 11px; }
-  .tactic-cost { gap: 1px; letter-spacing: -.04em; }
-  .tactic-cost span { margin: 0; }
-  .tactic-prompt .last-call .tactic-name svg { display: none; }
 }
