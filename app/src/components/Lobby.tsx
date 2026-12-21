@@ -13,7 +13,7 @@ import type { Quality } from "../three/types";
 import type { Screen } from "./Arcade";
 import { guardians, local as l, skinNames } from "./CardView";
 import { fighterArt } from "./FighterStage";
-import { Graphics, useQuality } from "./Graphics";
+import { Graphics, useQuality, useSlowLoad } from "./Graphics";
 import { avatarUrl, badges, modeName, useProfile } from "./ProfileContext";
 import "../styles/arcade-lobby.css";
 
@@ -81,7 +81,12 @@ function Figure({ id, rank, quality }: { id: number; rank: number; quality: Qual
   const host = useRef<HTMLDivElement>(null);
   const portrait = useRef<ReturnType<typeof createPortrait>>();
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [paused, setPaused] = useState(false);
+  // Keep the stage while the model loads; the 2D guardian stands in only in
+  // Classic mode, on failure, or after a slow load.
+  const slow = useSlowLoad(quality !== "2d" && !ready && !failed);
+  const flat = quality === "2d" || (!ready && (failed || slow));
   const drag = useRef(0);
   useEffect(() => { portrait.current?.pause(paused); }, [paused, ready]);
   useEffect(() => () => {
@@ -93,10 +98,12 @@ function Figure({ id, rank, quality }: { id: number; rank: number; quality: Qual
     let stale = false;
     function fail() {
       setReady(false);
+      setFailed(true);
       portrait.current?.dispose();
       portrait.current = undefined;
     }
     setReady(false);
+    setFailed(false);
     void import("../three/lobby").then(async ({createPortrait, model}) => {
       if (stale) return;
       const source = await model(id);
@@ -120,7 +127,7 @@ function Figure({ id, rank, quality }: { id: number; rank: number; quality: Qual
         portrait.current?.turn((e.clientX - drag.current) * .018);
         drag.current = e.clientX;
       }}/>
-    {!ready && <img key={id} className="al-flat fighter-skin" data-rank={rank} src={fighterArt(id)} alt=""/>}
+    {flat && <img key={id} className="al-flat fighter-skin" data-rank={rank} src={fighterArt(id)} alt=""/>}
     <button className="al-turn al-pause" aria-pressed={paused} aria-label={l("Pause animations", "Pausar animaciones")}
       onClick={() => setPaused(!paused)}>{paused ? <Play size={18}/> : <Pause size={18}/>}</button>
     {ready && <button className="al-turn" aria-label={rotate} title={rotate}

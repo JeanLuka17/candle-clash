@@ -19,8 +19,7 @@ export function FighterSetup({assets, skins, arena, setArena, styleCard}: {
   const styles = skinNames();
   return <section className="fighter-setup">
     <div className="stage-select">
-      <Portrait id={id} rank={skins[slot]} arena={arena}>
-        <StageScenery arena={arena} paused={false}/>
+      <Portrait id={id} rank={skins[slot]} arena={arena} scenery={<StageScenery arena={arena} paused={false}/>}>
         <img className="fighter-skin" data-rank={skins[slot]} src={fighterArt(id)} alt={fighters[id]} key={id}/>
       </Portrait>
       <div>
