@@ -46,36 +46,67 @@ export function warmUp(ids: number[]) {
   void import("../three/show").catch(() => {});
 }
 
-export function Portrait({id, rank=0, arena=0, celebrate, children}: {
-  id: number; rank?: number; arena?: number; celebrate?: boolean; children: React.ReactNode;
+export type RenderState = "off" | "pending" | "ready" | "fallback";
+/** How long a 3D load may stay pending before the 2D figure stands in. */
+export const SLOW_3D_MS = 4000;
+
+/** True once `pending` has held for SLOW_3D_MS without interruption. */
+export function useSlowLoad(pending: boolean) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!pending) return;
+    const timer = window.setTimeout(() => setSlow(true), SLOW_3D_MS);
+    return () => clearTimeout(timer);
+  }, [pending]);
+  return slow;
+}
+
+/** While 3D loads, the scenery stays and the 2D fighter stays hidden. The 2D
+ * fighter appears in Classic mode, on failure, or after SLOW_3D_MS pending. */
+export function useRender() {
+  const mode = useQuality();
+  const [state, report] = useState<RenderState>("pending");
+  const slow = useSlowLoad(mode !== "2d" && state === "pending");
+  const ready = mode !== "2d" && state === "ready";
+  const flat = mode === "2d" || state === "off" || state === "fallback" || (state === "pending" && slow);
+  return {ready, flat, report};
+}
+
+export function Portrait({id, rank=0, arena=0, celebrate, scenery, children}: {
+  id: number; rank?: number; arena?: number; celebrate?: boolean;
+  /** Shown until the 3D layer is ready. */ scenery?: React.ReactNode;
+  /** The 2D figure. */ children: React.ReactNode;
 }) {
-  const [ready, setReady] = useState(false);
+  const {ready, flat, report} = useRender();
   return <>
-    <Viewport key={`${id}:${!!celebrate}`} view={{arena,ids:[id],ranks:[rank],celebrate}} ready={setReady}/>
-    {!ready && children}
+    <Viewport key={`${id}:${!!celebrate}`} view={{arena,ids:[id],ranks:[rank],celebrate}} ready={report}/>
+    {!ready && scenery}
+    {flat && children}
   </>;
 }
 
-/** Render one layer over the existing arena. CSS drops the SVG only after
- * the first draw succeeds, and restores it on import, model or context failure. */
-export function Viewport({view, ready}: {view: View; ready: (ok: boolean) => void}) {
+/** Render one layer over the existing arena. CSS reveals the canvas only after
+ * the first draw succeeds; `ready` reports each state so callers can decide
+ * when the 2D figure stands in (see useRender). */
+export function Viewport({view, ready}: {view: View; ready: (state: RenderState) => void}) {
   const mode = useQuality();
   const host = useRef<HTMLDivElement>(null);
   const latest = useRef(view);
   const renderer = useRef<ReturnType<typeof import("../three/view").mount>>();
   latest.current = view;
   const cinema = "variant" in view;
-  const [state, setState] = useState("pending");
+  const [state, setState] = useState<RenderState>("pending");
   useEffect(() => {
     let disposed = false;
     const release = () => {
       renderer.current?.dispose();
       renderer.current = undefined;
     };
-    const status = (value: string) => {
+    const status = (value: RenderState) => {
       if (disposed) return;
       setState(value);
-      ready(value === "ready");
+      ready(value);
     };
     status(mode === "2d" ? "off" : "pending");
     if (mode === "2d") return;

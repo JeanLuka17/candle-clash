@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { BattleView as Props } from "../three/types";
-import { Viewport } from "./Graphics";
+import { useRender, Viewport } from "./Graphics";
 import { playContact, reducedMotion, setMusicArena } from "../lib/fx";
 import { fmtPts } from "../lib/prices";
 import { guardians, local as l } from "./CardView";
@@ -46,18 +46,18 @@ function ScoreChanges({tick, a, b, active}: Pick<Props,"tick"|"a"|"b"|"active">)
 
 export function FighterStage(props: Props & { notice?: React.ReactNode }) {
   const { arena, ally, enemy, tick, a, b, active, alert, paused, winner, notice } = props;
-  const [ready, setReady] = useState(false);
+  const {ready, flat, report} = useRender();
   useEffect(() => {
     setMusicArena(arena);
     return () => setMusicArena(0);
   }, [arena]);
   return <div className="fighter-stage" data-paused={!!paused} data-warning={!!alert}
     data-renderer={ready ? "3d" : "2d"} data-market={props.environment}>
-    <Viewport view={props} ready={setReady}/>
+    <Viewport view={props} ready={report}/>
     {!ready && <StageScenery arena={arena} paused={!active || !!paused}/>}
     {/* Both renderers use the same unobstructed space between the floating decks. */}
     <div className="stage-frame">
-      {!ready && <FlatExchange {...props}/>}
+      {flat && <FlatExchange {...props}/>}
       {!winner && <ScoreChanges tick={tick} a={a} b={b} active={active && !paused}/>}
     </div>
     <div className="stage-banner">

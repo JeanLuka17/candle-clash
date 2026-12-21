@@ -9,7 +9,7 @@ import { avatarUrl } from "./ProfileContext";
 import { SolarMoves } from "./SolarMoves";
 import { ChaosMoves } from "./ChaosMoves";
 import { ExtraMoves, FusionEffect } from "./ExtraMoves";
-import { Viewport } from "./Graphics";
+import { useRender, Viewport } from "./Graphics";
 import "../styles/cinematic.css";
 
 export const actors = [...fighters.slice(0, COMBO), "Combos", ...fighters.slice(COMBO)];
@@ -83,7 +83,7 @@ type Board = { a: bigint; b: bigint; left: number; player: string; rival: string
 export function Cinematic({shot, close, board, ranks, arena=0}: {
   shot: Shot; close: () => void; board?: Board; ranks?:number[]; arena?: number;
 }) {
-  const [ready,setReady] = useState(false);
+  const {ready, flat, report} = useRender();
   const [startedAt] = useState(() => performance.now());
   const ref = useRef<HTMLDivElement>(null);
   const {asset, variant, cards, rival, duration} = shot;
@@ -131,9 +131,9 @@ export function Cinematic({shot, close, board, ranks, arena=0}: {
     data-move={text} style={{"--tone":tone, "--dur":`${duration}ms`} as CSSProperties} onClick={close}>
     <div className="cine-frame">
       <div className="cine-stage" data-rank={asset < NEXUS ? ranks?.[0] : undefined} aria-hidden>
-        <Viewport view={{ids:models, ranks, arena, variant, duration, rival, startedAt, synergy:!!shot.synergy}} ready={setReady}/>
+        <Viewport view={{ids:models, ranks, arena, variant, duration, rival, startedAt, synergy:!!shot.synergy}} ready={report}/>
         {!ready && <div className="cine-rays"/>}
-        {!ready && (combo ? <ComboMoves ids={ids} variant={variant} ranks={ranks}/> : asset > COMBO
+        {flat && (combo ? <ComboMoves ids={ids} variant={variant} ranks={ranks}/> : asset > COMBO
           ? <ExtraMoves asset={asset} variant={variant} src={actorArt(asset)}/> : asset < 3
           ? <SolarMoves asset={asset} variant={variant}/> : <ChaosMoves asset={asset} variant={variant}/>)}
         {legendary && <div className="cine-gilded"/>}
