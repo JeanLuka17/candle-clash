@@ -1,5 +1,8 @@
 # Candle Clash — Especificación del MVP
 
+> **Nota:** esta es la especificación inicial del MVP, escrita antes de construirlo. `commit_player`
+> no está implementado. El estado actual del proyecto está en el [README](README.md).
+
 Hackathon: Solana Blitz v11 (MagicBlock) · Tema: Play the Market
 Cierre: 22 dic 2026, 05:00 hora Lima (10:00 UTC) · Red: **devnet**
 Requisito obligatorio: integrar Ephemeral Rollup (ER) **y/o** VRF de MagicBlock → usamos ambos.

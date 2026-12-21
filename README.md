@@ -19,8 +19,8 @@ Built for **Solana Blitz v11 (MagicBlock) · theme: Play the Market**.
 
 **Live demo: <https://candle-clash-two.vercel.app>** (free, devnet only, no real money)
 
-The public demo includes Arcade and the three-chapter tutorial. [Run this branch
-locally](#run-it-locally) for the **3D lobby, enlarged arena, guardian powers and net results**.
+The public demo includes Arcade, the three-chapter tutorial and the **3D combat**: the 3D lobby,
+enlarged arena, guardian powers and net results. **2D Classic** stays available under Graphics.
 **World Boss is disabled**: its program passed local MagicSVM tests but still needs an
 authorized upgrade and a live devnet test.
 
@@ -593,12 +593,25 @@ Next:
 - A real stablecoin instead of the test token on mainnet, with the same flow.
 - Close exhausted crank accounts to recover their rent.
 
+## Team
+
+- **Jean Luka Terrazo** ([@JeanLuka17](https://github.com/JeanLuka17)): the Solana program (Arena, duels
+  vs the bot, oracle scoring, VRF decks and packs, Hydra settlement, session keys), cUSDC with the
+  Ephemeral SPL Token and the game-account vault, devnet deployment and smoke tests, the first Vite +
+  React frontend (live duel, leaderboard, mobile layout, tutorial, language selector, sounds), the
+  oracle anomaly guard, the volatility analysis, and the README, `PROGRESS.md` and `PITCH_FACTS.md`.
+- **Steve Ricapa** ([@steve-ricapa](https://github.com/steve-ricapa)): the visual redesign and the vault's
+  refund reserves, the Arcade expansion, the 3D combat (Three.js, twelve original skinned GLB models,
+  six arenas, cinematics, the 3D lobby and the 2D Classic fallback), market phases, guardian synergies
+  and skills, the post-fight report, the World Boss program and client, mobile performance, and the
+  3D docs and gameplay captures.
+
 ## Credits
 
 - **Visual redesign** (screens, cards, characters, animations and the wallet-free replay) and the
   vault's refund reserves: **Steve Ricapa** ([@steve-ricapa](https://github.com/steve-ricapa)).
-- **Illustrations:** SVG artwork generated with AI and directed by Steve Ricapa. Tool, as reported and
-  still **to be confirmed**: GPT 6.3 Astra Max. The character sources are in `art-src/`; the app ships WebP versions.
+- **Illustrations:** SVG artwork generated with AI and directed by Steve Ricapa. The character sources
+  are in `art-src/`; the app ships WebP versions.
 - **Sound effects and particles:** edited from [Kenney](https://kenney.nl)'s CC0 packs
   ([audio](app/public/audio/LICENSE.txt), [particles](app/public/fx/LICENSE.txt)). The original
   MP3 soundtrack is generated with `app/scripts/music.py` and mixed by `app/src/lib/soundtrack.ts`.

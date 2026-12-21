@@ -55,7 +55,7 @@ programa a su ProgramData. Compara los bytes del ejecutable en base y estima la 
 saldo y la compilación. Establecer `BOSS_UPGRADE_AUTHORITY` con la ruta local al
 firmante. Agave 4.5.0 acepta el ID público para actualizar un programa existente y
 amplía automáticamente ProgramData si hace falta. Se actualiza el programa completo,
-incluidas las instrucciones de práctica táctica de esta rama. `scripts/deploy-devnet.sh`
+incluidas las instrucciones de práctica táctica de `main`. `scripts/deploy-devnet.sh`
 también inicializa recursos financieros y no corresponde a esta operación.
 
 ```sh
