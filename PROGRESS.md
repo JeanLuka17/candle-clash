@@ -1,12 +1,14 @@
 # Candle Clash — Progreso
 
-Estado al 16 dic 2026. **`main`** = versión que se entrega: **cUSDC, programa `3G3C…`** (plan B,
+Estado al 21 dic 2026. **`main`** = versión que se entrega: **cUSDC, programa `3G3C…`** (plan B,
 cuenta de juego sin approve), app en vivo en **https://candle-clash-two.vercel.app**. La rama
 `feature/cusdc` se fusionó en `main` el 16 dic, después de que el usuario probara con Phantom real la
 entrada, sobres, duelo y el retiro (195 cUSDC llegaron a la wallet). La **versión anterior con fichas**
 es el programa `5jyX…`: sigue desplegado en devnet pero la app ya no lo usa. `feature/polish` (ranking, UI móvil,
 un firmante por transacción con simulación previa, ayuda para usar Phantom móvil en devnet) se fusionó en `main` el 16 dic,
-después de que el usuario la probara en la PC con la extensión. Especificación: [SPEC.md](SPEC.md).
+después de que el usuario la probara en la PC con la extensión. `feature/clash-arcade` se fusionó en `main` el
+18 dic (PR #2, `de9ada8`), `feature/clash-3d` el 20 dic (PR #3, `547730a`) y `fix/no-2d-flash` el 21 dic
+(PR #4, `33b08b1`). Especificación: [SPEC.md](SPEC.md).
 
 ## Despliegue actual (devnet)
 
@@ -502,7 +504,7 @@ Solo frontend, el programa no cambia. Sin librerías nuevas (`lucide-react` ya e
 - `47HQ…`: airdrop de 1 SOL; gasto total 0,0768 SOL (incluye 0,037 al jugador del smoke); quedan 3,3369 SOL.
 - El smoke falla con `FaucetCooldown` si se repite con el mismo jugador antes de 10 min.
 
-### Rama `feature/clash-arcade` (17 dic) — sin desplegar
+### Rama `feature/clash-arcade` (17 dic) — fusionada en `main` el 18 dic (PR #2, `de9ada8`)
 
 - **Aprender jugando**: tres capítulos sin Phantom. Cartas y predicciones con revancha de 15 s,
   11 ejercicios de habilidades a tu ritmo y una partida principiante con pausas opcionales.
@@ -525,6 +527,10 @@ Solo frontend, el programa no cambia. Sin librerías nuevas (`lucide-react` ya e
   de otra predicción, tarjeta para compartir y revancha con revisión del mazo.
 - Datos: `analysis/data/er_samples.csv` → `app/scripts/arcade-prices.mjs` → `app/src/data/arcade.json`.
   Comprobación sin red: `node app/scripts/check-arcade.mjs`.
+
+### Rama `feature/clash-3d` — fusionada en `main` el 20 dic (PR #3, `547730a`)
+
+Combate 3D, lobby 3D y modo 2D Clásico; detalle y mediciones en el README y en PITCH_FACTS.
 
 ### Precio anómalo del oracle (17 dic) — corregido y desplegado (`fca2aef`)
 - Duelo 19: BONK pasó de `191` a `19129` (100x). Pyth firmó bien (19117 × 10⁻¹⁰); fue el programa oracle de

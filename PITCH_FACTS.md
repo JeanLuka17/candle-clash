@@ -12,9 +12,10 @@ máximo vistos, no garantías. Las latencias de cliente salen de una sola ubicac
 Explorer del ER: `https://explorer.solana.com/tx/<firma>?cluster=custom&customUrl=https%3A%2F%2Fdevnet-as.magicblock.app%2F`.
 Explorer de base: `https://explorer.solana.com/tx/<firma>?cluster=devnet`.
 
-## Combate 3D y Arcade · rama `feature/clash-3d`, 19 dic 2026
+## Combate 3D y Arcade · en `main` desde el 20 dic 2026
 
-Pruebas locales de la rama. La web pública ya incluye el Arcade anterior y el tutorial.
+La rama `feature/clash-3d` se fusionó en `main` el 20 dic (PR #3) y está en la web pública. Las cifras
+de esta sección se midieron en local sobre esa rama el 18 y 19 dic, antes de la fusión.
 Las cifras de duelos, latencia y costos de devnet del 17 dic corresponden al programa financiero.
 
 - [**Jugar gratis**](docs/arcade-home.webp) abre el [lobby](docs/arcade-lobby.webp) con seis
@@ -197,7 +198,7 @@ en el futuro"), así que se cambió a la cuenta de juego en PDA.
 
 ## Calidad
 
-- **Rama 3D, 18 dic:** 52 pruebas de integración en MagicSVM y 32 nativas aprobadas
+- **Versión 3D (antes de la fusión), 18 dic:** 52 pruebas de integración en MagicSVM y 32 nativas aprobadas
   (35 al compilar con `idl-build`, no adicionales). Build de producción con TypeScript,
   ABI del cliente vs. IDL generado y 70 casos estáticos de firmas de cUSDC aprobados.
 - **Versión del 17 dic:** 51 tests de integración (MagicSVM: base + ER en proceso con los programas de oracle, VRF, Hydra,
