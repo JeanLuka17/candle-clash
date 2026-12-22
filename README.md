@@ -610,12 +610,20 @@ Next:
 
 - **Visual redesign** (screens, cards, characters, animations and the wallet-free replay) and the
   vault's refund reserves: **Steve Ricapa** ([@steve-ricapa](https://github.com/steve-ricapa)).
-- **Illustrations:** SVG artwork generated with AI and directed by Steve Ricapa. The character sources
-  are in `art-src/`; the app ships WebP versions.
+- **Character illustrations:** AI-generated SVGs under Steve Ricapa's art direction, with sources in
+  [`art-src/`](art-src/) and WebP versions in the app. The AI tool and model are unconfirmed.
+- **Backgrounds:** `city.webp`, `arena.webp` and `vault.webp` were added in
+  [the visual redesign](https://github.com/JeanLuka17/candle-clash/commit/6762db81073fef188f58ae25b93139e0aa820367).
+  The repository contains the WebP files, but no source files or documented creation workflow for them.
+- **3D fighters:** the project's [Node.js forge](app/scripts/forge.mjs) generates all 12 skinned
+  glTF 2.0 binaries from procedural geometry, materials and skeletons. Three.js loads and renders
+  them in the app, with animations defined in [`app/src/three/motion.ts`](app/src/three/motion.ts).
 - **Sound effects and particles:** edited from [Kenney](https://kenney.nl)'s CC0 packs
   ([audio](app/public/audio/LICENSE.txt), [particles](app/public/fx/LICENSE.txt)). The original
   MP3 soundtrack is generated with `app/scripts/music.py` and mixed by `app/src/lib/soundtrack.ts`.
-- **Fonts:** Exo 2, Oxanium and Space Grotesk ([licenses](app/public/licenses/)).
+- **Fonts:** Exo 2, Oxanium and Space Grotesk, all under the SIL Open Font License 1.1
+  ([notices and upstream sources](app/public/licenses/)).
+- **UI icons:** [Lucide](https://lucide.dev/) (ISC; includes portions from Feather under MIT).
 
 ## License
 
